@@ -1,0 +1,220 @@
+#pragma once
+
+#include <JuceHeader.h>
+
+// Visual theme, matching ancient-fx: an old, bugged, glitching CRT terminal.
+namespace ancient::theme
+{
+    inline const juce::Colour background { 0xff070a06 };
+    inline const juce::Colour box        { 0xff0f1810 };
+    inline const juce::Colour boxOutline { 0xff2d4d36 };
+    inline const juce::Colour text       { 0xffc8ffd4 };
+    inline const juce::Colour phosphor   { 0xff7dff9a }; // title, envelope, master
+    inline const juce::Colour amber      { 0xffffb13b }; // wave 1
+    inline const juce::Colour glitch     { 0xffff3d6b }; // wave 3
+    inline const juce::Colour cyan       { 0xff38f0ff }; // wave 2
+    inline const juce::Colour purple     { 0xffb47aff }; // LFO
+
+    inline juce::Font mono (float size, bool bold = true)
+    {
+        return juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(),
+                                              size,
+                                              bold ? juce::Font::bold : juce::Font::plain));
+    }
+
+    // Tick-ring knobs with a block pointer, and monospace text throughout.
+    class LookAndFeel : public juce::LookAndFeel_V4
+    {
+    public:
+        LookAndFeel()
+        {
+            setColour (juce::ComboBox::backgroundColourId, box.brighter (0.05f));
+            setColour (juce::ComboBox::textColourId, text);
+            setColour (juce::ComboBox::outlineColourId, boxOutline.brighter (0.2f));
+            setColour (juce::ComboBox::arrowColourId, phosphor);
+
+            setColour (juce::PopupMenu::backgroundColourId, box);
+            setColour (juce::PopupMenu::textColourId, text);
+            setColour (juce::PopupMenu::highlightedBackgroundColourId, phosphor.withAlpha (0.25f));
+            setColour (juce::PopupMenu::highlightedTextColourId, text);
+        }
+
+        juce::Font getComboBoxFont (juce::ComboBox&) override { return mono (14.0f); }
+        juce::Font getPopupMenuFont() override { return mono (14.0f); }
+
+        void drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height,
+                               float sliderPos, float startAngle, float endAngle,
+                               juce::Slider& slider) override
+        {
+            auto bounds = juce::Rectangle<float> ((float) x, (float) y, (float) width, (float) height).reduced (4.0f);
+            const auto centre = bounds.getCentre();
+            const float radius = juce::jmin (bounds.getWidth(), bounds.getHeight()) * 0.5f;
+            const auto accent = slider.findColour (juce::Slider::rotarySliderFillColourId);
+            const float angle = startAngle + sliderPos * (endAngle - startAngle);
+
+            // Ring of ticks, lit up to the current value.
+            const int ticks = 28;
+            for (int t = 0; t < ticks; ++t)
+            {
+                const float p = (float) t / (float) (ticks - 1);
+                const float a = startAngle + p * (endAngle - startAngle);
+                const bool lit = p <= sliderPos + 0.001f;
+
+                g.setColour (lit ? accent : boxOutline.brighter (0.4f));
+                g.drawLine (juce::Line<float> (centre.getPointOnCircumference (radius * 0.80f, a),
+                                               centre.getPointOnCircumference (radius, a)),
+                            lit ? 2.5f : 1.5f);
+            }
+
+            // Pixel-style pointer and centre block.
+            g.setColour (accent);
+            g.drawLine (juce::Line<float> (centre, centre.getPointOnCircumference (radius * 0.6f, angle)), 3.0f);
+            g.fillRect (juce::Rectangle<float> (6.0f, 6.0f).withCentre (centre));
+        }
+    };
+
+    // A square box with a double border and optional centred text.
+    class Box : public juce::Component
+    {
+    public:
+        Box (const juce::String& boxText, juce::Colour accentColour, float fontSize = 15.0f)
+            : text_ (boxText), accent_ (accentColour), textSize (fontSize)
+        {
+        }
+
+        void paint (juce::Graphics& g) override
+        {
+            auto b = getLocalBounds().toFloat().reduced (1.0f);
+            g.setColour (box);
+            g.fillRect (b);
+            g.setColour (boxOutline);
+            g.drawRect (b, 1.0f);
+            g.setColour (accent_.withAlpha (0.55f));
+            g.drawRect (b.reduced (4.0f), 1.0f);
+
+            if (text_.isNotEmpty())
+            {
+                g.setColour (accent_);
+                g.setFont (mono (textSize));
+                g.drawText (text_, getLocalBounds(), juce::Justification::centred);
+            }
+        }
+
+    private:
+        juce::String text_;
+        juce::Colour accent_;
+        float textSize;
+    };
+
+    // The title, with occasional glitch frames: colour split and sliced bands.
+    class GlitchTitle : public juce::Component, private juce::Timer
+    {
+    public:
+        explicit GlitchTitle (const juce::String& titleText_, float size = 28.0f)
+            : titleText (titleText_), fontSize (size)
+        {
+            startTimerHz (18);
+        }
+
+        void paint (juce::Graphics& g) override
+        {
+            auto b = getLocalBounds().toFloat().reduced (1.0f);
+            g.setColour (box);
+            g.fillRect (b);
+            g.setColour (boxOutline);
+            g.drawRect (b, 1.0f);
+            g.setColour (phosphor.withAlpha (0.55f));
+            g.drawRect (b.reduced (4.0f), 1.0f);
+
+            const auto area = getLocalBounds();
+            g.setFont (mono (fontSize));
+
+            g.setColour (phosphor);
+            g.drawText (titleText, area, juce::Justification::centred);
+
+            if (glitchFrames > 0)
+            {
+                // Colour split: red and cyan ghosts.
+                g.setColour (glitch.withAlpha (0.8f));
+                g.drawText (titleText, area.translated (-4, 0), juce::Justification::centred);
+                g.setColour (cyan.withAlpha (0.8f));
+                g.drawText (titleText, area.translated (4, 0), juce::Justification::centred);
+
+                // Sliced bands shifted sideways.
+                for (int k = 0; k < 3; ++k)
+                {
+                    const int bandY = random.nextInt (juce::jmax (1, area.getHeight()));
+                    const int bandH = 3 + random.nextInt (6);
+                    const int dx    = random.nextInt (juce::Range<int> (-16, 17));
+
+                    g.saveState();
+                    g.reduceClipRegion (juce::Rectangle<int> (area.getX(), area.getY() + bandY, area.getWidth(), bandH));
+                    g.setColour (text);
+                    g.drawText (titleText, area.translated (dx, 0), juce::Justification::centred);
+                    g.restoreState();
+                }
+            }
+        }
+
+    private:
+        void timerCallback() override
+        {
+            if (glitchFrames > 0)
+                --glitchFrames;
+            else if (random.nextFloat() < 0.07f)
+                glitchFrames = 2 + random.nextInt (4);
+
+            repaint();
+        }
+
+        juce::String titleText;
+        float fontSize;
+        int glitchFrames = 0;
+        juce::Random random;
+    };
+
+    // Scanlines, a vignette and a faint flicker, drawn over everything. Ignores the mouse.
+    class ScanlineOverlay : public juce::Component, private juce::Timer
+    {
+    public:
+        ScanlineOverlay()
+        {
+            setInterceptsMouseClicks (false, false);
+            startTimerHz (12);
+        }
+
+        void paint (juce::Graphics& g) override
+        {
+            const auto b = getLocalBounds();
+
+            // Vignette: darker towards the corners.
+            juce::ColourGradient vignette (juce::Colours::transparentBlack, b.getCentre().toFloat(),
+                                           juce::Colours::black.withAlpha (0.55f), b.getBottomRight().toFloat(),
+                                           true);
+            g.setGradientFill (vignette);
+            g.fillRect (b);
+
+            // Scanlines, flickering slightly.
+            g.setColour (juce::Colours::black.withAlpha (flicker));
+            for (int y = 0; y < b.getHeight(); y += 3)
+                g.fillRect (0, y, b.getWidth(), 1);
+
+            // Occasional rolling bar, like a bad CRT refresh.
+            if (random.nextFloat() < 0.04f)
+            {
+                g.setColour (phosphor.withAlpha (0.05f));
+                g.fillRect (0, random.nextInt (juce::jmax (1, b.getHeight())), b.getWidth(), 8);
+            }
+        }
+
+    private:
+        void timerCallback() override
+        {
+            flicker = 0.10f + 0.07f * random.nextFloat();
+            repaint();
+        }
+
+        float flicker = 0.14f;
+        juce::Random random;
+    };
+}

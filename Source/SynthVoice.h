@@ -1,0 +1,295 @@
+#pragma once
+
+#include <JuceHeader.h>
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include "Parameters.h"
+
+namespace ancient
+{
+constexpr int maxChunkSize = 512;
+
+struct OscSettings
+{
+    Wave wave = Wave::Saw;
+    int voices = 1;               // unison voices
+    float detuneCents = 0.0f;     // total spread across the unison stack
+    float pitchSemitones = 0.0f;  // transposes the whole wave
+    float level = 0.5f;
+    FilterType filterType = FilterType::Off;
+    float cutoffHz = 2500.0f;
+    float resonance = 0.2f;       // 0..1, mapped to Q
+};
+
+struct SynthSettings
+{
+    std::array<OscSettings, numOscs> osc;
+    juce::ADSR::Parameters amp;
+    float masterGain = 0.5f;
+};
+
+//==============================================================================
+// Oscillator waveforms. Saw and square use PolyBLEP to reduce aliasing.
+inline double polyBlep (double t, double dt) noexcept
+{
+    if (t < dt)
+    {
+        t /= dt;
+        return t + t - t * t - 1.0;
+    }
+    if (t > 1.0 - dt)
+    {
+        t = (t - 1.0) / dt;
+        return t * t + t + t + 1.0;
+    }
+    return 0.0;
+}
+
+inline float oscSample (Wave wave, double phase, double dt) noexcept
+{
+    switch (wave)
+    {
+        case Wave::Sine:
+            return (float) std::sin (juce::MathConstants<double>::twoPi * phase);
+
+        case Wave::Triangle:
+            return (float) (2.0 * std::abs (2.0 * phase - 1.0) - 1.0);
+
+        case Wave::Square:
+        {
+            double s = phase < 0.5 ? 1.0 : -1.0;
+            s += polyBlep (phase, dt);
+            double shifted = phase + 0.5;
+            if (shifted >= 1.0) shifted -= 1.0;
+            s -= polyBlep (shifted, dt);
+            return (float) s;
+        }
+
+        case Wave::Saw:
+        default:
+            return (float) (2.0 * phase - 1.0 - polyBlep (phase, dt));
+    }
+}
+
+//==============================================================================
+// Topology-preserving state variable filter (Zavalishin). Stable at any Q.
+struct StateVariableFilter
+{
+    void setCoefficients (float cutoffHz, float q, float sampleRate) noexcept
+    {
+        const float fc = juce::jlimit (20.0f, sampleRate * 0.49f, cutoffHz);
+        g  = std::tan (juce::MathConstants<float>::pi * fc / sampleRate);
+        k  = 1.0f / q;
+        a1 = 1.0f / (1.0f + g * (g + k));
+        a2 = g * a1;
+        a3 = g * a2;
+    }
+
+    void reset() noexcept
+    {
+        ic1.fill (0.0f);
+        ic2.fill (0.0f);
+    }
+
+    float process (int channel, float x, FilterType type) noexcept
+    {
+        const float v3 = x - ic2[(size_t) channel];
+        const float v1 = a1 * ic1[(size_t) channel] + a2 * v3;
+        const float v2 = ic2[(size_t) channel] + a2 * ic1[(size_t) channel] + a3 * v3;
+        ic1[(size_t) channel] = 2.0f * v1 - ic1[(size_t) channel];
+        ic2[(size_t) channel] = 2.0f * v2 - ic2[(size_t) channel];
+
+        switch (type)
+        {
+            case FilterType::LowPass:  return v2;
+            case FilterType::HighPass: return x - k * v1 - v2;
+            case FilterType::BandPass: return v1;
+            case FilterType::Off:
+            default:                   return x;
+        }
+    }
+
+    float g = 0.0f, k = 1.0f, a1 = 1.0f, a2 = 0.0f, a3 = 0.0f;
+    std::array<float, 2> ic1 {}, ic2 {};
+};
+
+inline float qFromResonance (float r) noexcept
+{
+    return 0.5f + r * 11.5f; // 0.5 .. 12
+}
+
+//==============================================================================
+// One polyphonic voice: three waves, each with unison + detune + its own filter,
+// summed and shaped by a shared amplitude envelope.
+class SynthVoice
+{
+public:
+    void prepare (double sr)
+    {
+        sampleRate = sr;
+        env.setSampleRate (sr);
+        for (auto& b : oscBuffers)
+            b.setSize (2, maxChunkSize);
+        mixBuffer.setSize (2, maxChunkSize);
+        kill();
+    }
+
+    void setSettings (const SynthSettings& s)
+    {
+        settings = s;
+        env.setParameters (settings.amp);
+    }
+
+    void noteOn (int newNote, float velocity, uint64_t stamp)
+    {
+        note = newNote;
+        vel = velocity;
+        startStamp = stamp;
+        held = true;
+        baseFrequency = juce::MidiMessage::getMidiNoteInHertz (newNote);
+
+        // Spread the starting phases so unison voices don't cancel at the attack.
+        for (int o = 0; o < numOscs; ++o)
+            for (int u = 0; u < maxUnison; ++u)
+                phase[(size_t) o][(size_t) u] = std::fmod (0.618034 * u + 0.137 * o, 1.0);
+
+        for (auto& f : filters)
+            f.reset();
+
+        env.noteOn();
+    }
+
+    void noteOff()
+    {
+        held = false;
+        env.noteOff();
+    }
+
+    void kill()
+    {
+        held = false;
+        env.reset();
+    }
+
+    bool isActive() const noexcept { return env.isActive(); }
+    bool isHeld() const noexcept { return held; }
+    int getNote() const noexcept { return note; }
+    uint64_t getStartStamp() const noexcept { return startStamp; }
+
+    // Adds this voice's output into `out` (expects stereo).
+    void render (juce::AudioBuffer<float>& out, int startSample, int numSamples)
+    {
+        if (! env.isActive())
+            return;
+
+        for (int done = 0; done < numSamples;)
+        {
+            const int n = std::min (maxChunkSize, numSamples - done);
+            renderChunk (out, startSample + done, n);
+            done += n;
+        }
+    }
+
+private:
+    void renderChunk (juce::AudioBuffer<float>& out, int start, int n)
+    {
+        mixBuffer.clear (0, n);
+
+        for (int o = 0; o < numOscs; ++o)
+        {
+            const auto& os = settings.osc[(size_t) o];
+            if (os.level <= 0.0f)
+                continue;
+
+            renderOscillator (o, n);
+
+            for (int ch = 0; ch < 2; ++ch)
+                mixBuffer.addFrom (ch, 0, oscBuffers[(size_t) o], ch, 0, n, os.level);
+        }
+
+        env.applyEnvelopeToBuffer (mixBuffer, 0, n);
+
+        for (int ch = 0; ch < 2; ++ch)
+            mixBuffer.applyGain (ch, 0, n, vel);
+
+        const int outChannels = juce::jmin (2, out.getNumChannels());
+        for (int ch = 0; ch < outChannels; ++ch)
+            out.addFrom (ch, start, mixBuffer, ch, 0, n);
+    }
+
+    void renderOscillator (int o, int n)
+    {
+        auto& buf = oscBuffers[(size_t) o];
+        buf.clear (0, n);
+
+        float* left  = buf.getWritePointer (0);
+        float* right = buf.getWritePointer (1);
+
+        const auto& os = settings.osc[(size_t) o];
+        const int numUnison = juce::jlimit (1, maxUnison, os.voices);
+        const float norm = 1.0f / std::sqrt ((float) numUnison);
+        const double oscFrequency = baseFrequency * std::pow (2.0, os.pitchSemitones / 12.0);
+        // Low notes stay centred so the bass keeps its weight in mono; the stereo
+        // spread fades in above roughly 110 Hz.
+        const float stereoWidth = juce::jlimit (0.0f, 1.0f, (float) ((oscFrequency - 110.0) / 150.0));
+
+        for (int u = 0; u < numUnison; ++u)
+        {
+            // Unison voices are spread evenly from -detune to +detune and
+            // panned from left to right, so wide stacks sound wide.
+            const float spread = numUnison > 1
+                                   ? 2.0f * (float) u / (float) (numUnison - 1) - 1.0f
+                                   : 0.0f;
+            const double ratio = std::pow (2.0, spread * os.detuneCents / 1200.0);
+            const double inc   = oscFrequency * ratio / sampleRate;
+
+            const float angle = (spread * stereoWidth + 1.0f) * juce::MathConstants<float>::pi * 0.25f;
+            const float gainL = std::cos (angle) * norm;
+            const float gainR = std::sin (angle) * norm;
+
+            double& ph = phase[(size_t) o][(size_t) u];
+
+            for (int i = 0; i < n; ++i)
+            {
+                const float s = oscSample (os.wave, ph, inc);
+                left[i]  += s * gainL;
+                right[i] += s * gainR;
+
+                ph += inc;
+                if (ph >= 1.0)
+                    ph -= 1.0;
+            }
+        }
+
+        if (os.filterType != FilterType::Off)
+        {
+            auto& f = filters[(size_t) o];
+            f.setCoefficients (os.cutoffHz, qFromResonance (os.resonance), (float) sampleRate);
+
+            for (int i = 0; i < n; ++i)
+            {
+                left[i]  = f.process (0, left[i],  os.filterType);
+                right[i] = f.process (1, right[i], os.filterType);
+            }
+        }
+    }
+
+    SynthSettings settings;
+    juce::ADSR env;
+
+    std::array<juce::AudioBuffer<float>, numOscs> oscBuffers;
+    juce::AudioBuffer<float> mixBuffer;
+
+    std::array<std::array<double, maxUnison>, numOscs> phase {};
+    std::array<StateVariableFilter, numOscs> filters {};
+
+    double sampleRate = 44100.0;
+    double baseFrequency = 440.0;
+    float vel = 0.0f;
+    int note = -1;
+    bool held = false;
+    uint64_t startStamp = 0;
+};
+}
