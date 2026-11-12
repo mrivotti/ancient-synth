@@ -33,7 +33,16 @@ Knobs that can be modulated are the voices, detune, pitch, level, cutoff and res
 
 ## Presets
 
-The dropdown at the top has 20 presets: a **Default**, long and short basses, pads, and a range of leads and plucks (Supersaw Lead, Screamer, Acid Pluck, Kalimba, Glass Bell and more). Presets set knob positions and the envelope, but they leave LFO assignments alone.
+The dropdown at the top lists 37 presets, grouped by category and labelled with the category as a prefix (for example `Bass: Deep Bass (Long)`):
+
+- **Default:** the starting patch.
+- **Bass:** Deep Bass (Long), Sub Bass, Reese Bass, Acid Bass, Rubber Bass, Growl Bass, Hollow Sub, Pluck Bass.
+- **Pad:** Warm Pad, Air Pad, Dark Pad, Glass Pad, String Ensemble.
+- **Lead:** Saw Lead, Supersaw Lead, Screamer, Legato Swell, Laser Lead, Wobble Lead, Air Lead, Flute Lead, Sync Lead.
+- **Pluck:** Pluck, Bright Pluck, Kalimba, Marimba, Acid Pluck, Sitar Buzz, Hollow Stab, Harp Pluck, Pizzicato.
+- **Other:** Glass Bell, Organ, Brass Stab, Riser FX, Sci-fi Drone, Chiptune.
+
+Presets set knob positions and the envelope, but they leave LFO assignments alone.
 
 ## Build (macOS)
 

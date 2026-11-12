@@ -55,7 +55,13 @@ AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
 
     const int numPresets = (int) (sizeof (ancient::presetList) / sizeof (ancient::presetList[0]));
     for (int i = 0; i < numPresets; ++i)
-        presetBox.addItem (ancient::presetList[i].name, i + 1);
+    {
+        const auto& preset = ancient::presetList[i];
+        const juce::String category (preset.category);
+        presetBox.addItem (category.isEmpty() ? juce::String (preset.name)
+                                              : category + ": " + preset.name,
+                           i + 1);
+    }
     presetBox.setSelectedId (1, juce::dontSendNotification);
 
     presetBox.onChange = [this, &p]
