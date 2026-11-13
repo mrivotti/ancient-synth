@@ -29,12 +29,18 @@ void AncientSynthProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
     const int numSamples = buffer.getNumSamples();
 
     // The LFO advances once per block; the modulated settings below use its value.
+    readHost();
     updateLfo (numSamples);
 
     // Snapshot the parameters once per block; voices render from this copy.
     const auto settings = readSettings();
     for (auto& v : voices)
         v.setSettings (settings);
+
+    mpeDepth.bend     = apvts.getRawParameterValue ("mpe_bend")->load();
+    mpeDepth.pressure = apvts.getRawParameterValue ("mpe_pressure")->load();
+    mpeDepth.slide    = apvts.getRawParameterValue ("mpe_slide")->load();
+    mpeForced         = apvts.getRawParameterValue ("mpe_mode")->load() >= 0.5f;
 
     int pos = 0;
 
@@ -54,44 +60,202 @@ void AncientSynthProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
         renderVoices (buffer, pos, numSamples - pos);
 
     buffer.applyGain (settings.masterGain);
+
+    publishFingers();
+}
+
+void AncientSynthProcessor::publishFingers()
+{
+    for (size_t i = 0; i < voices.size(); ++i)
+    {
+        const auto& v = voices[i];
+        auto& f = fingers[i];
+
+        float bend = 0.0f, pressure = 0.0f, slide = 0.0f;
+        const int ch = v.getMidiChannel();
+        if (mpeActive() && isMpeMember (ch))
+        {
+            const auto& c = mpeChannels[(size_t) ch];
+            bend     = (float) (c.pitchWheel - 8192) / 8192.0f * (float) c.bendRange;
+            pressure = c.pressure;
+            slide    = c.slide;
+        }
+
+        f.note.store (v.getNote());
+        f.bend.store (bend);
+        f.pressure.store (pressure);
+        f.slide.store (slide);
+        f.active.store (v.isHeld());
+    }
+
+    zoneLower.store (lowerMembers());
+    zoneUpper.store (upperMembers());
+}
+
+void AncientSynthProcessor::readHost()
+{
+    hostHasPpq = false;
+
+    if (auto* playHead = getPlayHead())
+        if (auto position = playHead->getPosition())
+        {
+            if (auto bpm = position->getBpm())
+                if (*bpm > 0.0)
+                    hostBpm = *bpm;
+
+            if (auto ppq = position->getPpqPosition())
+            {
+                hostPpq = *ppq;
+                hostHasPpq = true;
+            }
+        }
 }
 
 void AncientSynthProcessor::updateLfo (int numSamples)
 {
     static const Wave shapes[] { Wave::Sine, Wave::Triangle, Wave::Saw, Wave::Square };
 
-    const int shapeIndex = juce::jlimit (0, 3, juce::roundToInt (apvts.getRawParameterValue ("lfo_shape")->load()));
-    const float rate = apvts.getRawParameterValue ("lfo_rate")->load();
+    const double secondsPerBlock = (double) numSamples / sampleRate;
 
-    lfoValue = oscSample (shapes[shapeIndex], lfoPhase, 0.0);
+    for (int l = 0; l < numLfos; ++l)
+    {
+        const int shapeIndex = juce::jlimit (0, 3, juce::roundToInt (apvts.getRawParameterValue (lfoShapeId (l))->load()));
+        const float speed = apvts.getRawParameterValue (lfoRateId (l))->load();
+        const int mode = juce::jlimit (0, 2, juce::roundToInt (apvts.getRawParameterValue (lfoModeId (l))->load()));
 
-    lfoPhase += rate * (double) numSamples / sampleRate;
-    lfoPhase -= std::floor (lfoPhase);
+        auto& phase = lfoPhase[(size_t) l];
+
+        if (mode == 2)
+        {
+            // Tempo: one cycle is a fixed number of beats. With a host position, the LFO
+            // follows it, so it stays in time with the song. Without one, it runs at 120 BPM.
+            const int division = juce::jlimit (0, numLfoDivisions - 1,
+                                               juce::roundToInt (apvts.getRawParameterValue (lfoDivisionId (l))->load()));
+            const double beatsPerCycle = lfoDivisionBeats[division];
+
+            if (hostHasPpq)
+                phase = hostPpq / beatsPerCycle;
+            else
+                phase += (hostBpm / 60.0) * secondsPerBlock / beatsPerCycle;
+        }
+        else
+        {
+            // Hz: the value is the frequency. Seconds: the value is the cycle length.
+            const double hz = mode == 1 ? 1.0 / (double) speed : (double) speed;
+            phase += hz * secondsPerBlock;
+        }
+
+        phase -= std::floor (phase);
+
+        lfoValue[(size_t) l] = oscSample (shapes[shapeIndex], phase, 0.0);
+        lfoOut[(size_t) l].store (lfoValue[(size_t) l]);
+    }
 }
 
 void AncientSynthProcessor::renderVoices (juce::AudioBuffer<float>& buffer, int start, int numSamples)
 {
     for (auto& v : voices)
+    {
+        // A held note follows its channel's expression. A released note keeps the
+        // expression it had at release, because its channel may already be reused.
+        if (v.isHeld())
+            v.setExpression (expressionFor (v.getMidiChannel()));
+
         v.render (buffer, start, numSamples);
+    }
+}
+
+bool AncientSynthProcessor::isMpeMember (int channel) const noexcept
+{
+    // Lower zone: channels 2..(1 + lower). Upper zone: channels 15 down to (15 - upper), 0-based 14..(15 - upper).
+    if (channel >= 1 && channel <= lowerMembers())
+        return true;
+
+    return channel <= 14 && channel >= 15 - upperMembers();
+}
+
+ancient::MpeExpression AncientSynthProcessor::expressionFor (int channel) const
+{
+    ancient::MpeExpression e;
+
+    if (! mpeActive() || ! isMpeMember (channel))
+        return e;
+
+    const auto& c = mpeChannels[(size_t) channel];
+    e.bendSemitones = (float) (c.pitchWheel - 8192) / 8192.0f * (float) c.bendRange * mpeDepth.bend;
+    e.pressure      = c.pressure * mpeDepth.pressure;
+    e.slide         = c.slide * mpeDepth.slide;
+    return e;
+}
+
+bool AncientSynthProcessor::sameKey (const SynthVoice& v, int note, int channel) const noexcept
+{
+    // With MPE every note has its own channel, so the channel must match too.
+    return v.getNote() == note && (! mpeActive() || v.getMidiChannel() == channel);
 }
 
 void AncientSynthProcessor::handleMidi (const juce::MidiMessage& m)
 {
+    const int channel = juce::jlimit (0, 15, m.getChannel() - 1);
+
     if (m.isNoteOn())
-        noteOn (m.getNoteNumber(), m.getFloatVelocity());
+        noteOn (m.getNoteNumber(), m.getFloatVelocity(), channel);
     else if (m.isNoteOff())
-        noteOff (m.getNoteNumber());
+        noteOff (m.getNoteNumber(), channel);
     else if (m.isAllNotesOff() || m.isAllSoundOff())
+    {
+        // On an MPE member channel this only silences that channel's note.
+        const bool single = mpeActive() && isMpeMember (channel);
         for (auto& v : voices)
-            v.kill();
+            if (! single || v.getMidiChannel() == channel)
+                v.kill();
+    }
+    else if (m.isPitchWheel())
+        mpeChannels[(size_t) channel].pitchWheel = m.getPitchWheelValue();
+    else if (m.isChannelPressure())
+        mpeChannels[(size_t) channel].pressure = m.getChannelPressureValue() / 127.0f;
+    else if (m.isController())
+        handleController (channel, m.getControllerNumber(), m.getControllerValue());
 }
 
-void AncientSynthProcessor::noteOn (int note, float velocity)
+void AncientSynthProcessor::handleController (int channel, int controller, int value)
+{
+    auto& c = mpeChannels[(size_t) channel];
+
+    switch (controller)
+    {
+        case 101: c.rpnMsb = value; break;
+        case 100: c.rpnLsb = value; break;
+
+        case 74:
+            c.slide = juce::jlimit (-1.0f, 1.0f, (value - 64) / 64.0f);
+            break;
+
+        case 6:  // data entry, MSB
+            if (c.rpnMsb == 0 && c.rpnLsb == 0)
+                c.bendRange = juce::jlimit (0, 96, value);  // RPN 0: pitch bend sensitivity, semitones
+
+            // MPE Configuration Message: RPN 6 on the master channel sets the zone size.
+            if (c.rpnMsb == 0 && c.rpnLsb == 6)
+            {
+                if (channel == 0)
+                    mpeLowerMembers = juce::jlimit (0, 15, value);
+                else if (channel == 15)
+                    mpeUpperMembers = juce::jlimit (0, 15, value);
+            }
+            break;
+
+        default:
+            break;
+    }
+}
+
+void AncientSynthProcessor::noteOn (int note, float velocity, int channel)
 {
     // Retrigger a voice already playing this note.
     SynthVoice* target = nullptr;
     for (auto& v : voices)
-        if (v.isHeld() && v.getNote() == note)
+        if (v.isHeld() && sameKey (v, note, channel))
         {
             target = &v;
             break;
@@ -116,27 +280,52 @@ void AncientSynthProcessor::noteOn (int note, float velocity)
                 target = &v;
     }
 
-    target->noteOn (note, velocity, ++stampCounter);
+    target->noteOn (note, velocity, ++stampCounter, channel);
 }
 
-void AncientSynthProcessor::noteOff (int note)
+void AncientSynthProcessor::noteOff (int note, int channel)
 {
     for (auto& v : voices)
-        if (v.isHeld() && v.getNote() == note)
+        if (v.isHeld() && sameKey (v, note, channel))
             v.noteOff();
 }
 
-// The knob's value, with the LFO applied if the knob is assigned to it.
+// A knob's normalised value with every LFO assigned to it added. Each LFO adds its
+// value times its amount, and the sum is clamped to the knob's range.
+float AncientSynthProcessor::modulatedNorm (const juce::String& paramId,
+                                            const std::array<float, numLfos>& values) const
+{
+    float n = apvts.getParameter (paramId)->getValue();
+
+    for (int l = 0; l < numLfos; ++l)
+    {
+        const float amount = apvts.getRawParameterValue (modId (paramId, l))->load();
+        if (amount != 0.0f)
+            n += values[(size_t) l] * amount;
+    }
+
+    return juce::jlimit (0.0f, 1.0f, n);
+}
+
+// The knob's value, with the LFOs applied.
 float AncientSynthProcessor::modded (const juce::String& paramId) const
 {
+    return apvts.getParameter (paramId)->convertFrom0to1 (modulatedNorm (paramId, lfoValue));
+}
+
+float AncientSynthProcessor::displayNormalised (const juce::String& paramId) const
+{
     auto* param = apvts.getParameter (paramId);
-    float n = param->getValue();
 
-    const float amount = apvts.getRawParameterValue (modId (paramId))->load();
-    if (amount != 0.0f)
-        n = juce::jlimit (0.0f, 1.0f, n + lfoValue * amount);
+    // Parameters without LFO amounts (the LFO rates) show their own value.
+    if (apvts.getParameter (modId (paramId, 0)) == nullptr)
+        return param->getValue();
 
-    return param->convertFrom0to1 (n);
+    std::array<float, numLfos> values {};
+    for (size_t l = 0; l < values.size(); ++l)
+        values[l] = lfoOut[l].load();
+
+    return modulatedNorm (paramId, values);
 }
 
 SynthSettings AncientSynthProcessor::readSettings() const

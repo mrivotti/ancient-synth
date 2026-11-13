@@ -31,13 +31,17 @@ void applyPreset (juce::AudioProcessorValueTreeState& apvts, const ancient::Pres
     setParam (apvts, "amp_sustain", preset.sustain);
     setParam (apvts, "amp_release", preset.release);
     setParam (apvts, "master",      preset.master);
+
+    setParam (apvts, "mpe_bend",     preset.depth.bend);
+    setParam (apvts, "mpe_pressure", preset.depth.pressure);
+    setParam (apvts, "mpe_slide",    preset.depth.slide);
 }
 }
 
 AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
     : AudioProcessorEditor (&p),
       envGraph (p.apvts, ancient::theme::phosphor),
-      lfoPanel (p.apvts, [this] (juce::Point<int> pos, bool dropped) { lfoDragged (pos, dropped); })
+      mpeKeyboard (p)
 {
     setLookAndFeel (&laf);
 
@@ -53,16 +57,7 @@ AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
     presetBox.setColour (juce::ComboBox::outlineColourId, ancient::theme::boxOutline.brighter (0.2f));
     presetBox.setColour (juce::ComboBox::arrowColourId, ancient::theme::phosphor);
 
-    const int numPresets = (int) (sizeof (ancient::presetList) / sizeof (ancient::presetList[0]));
-    for (int i = 0; i < numPresets; ++i)
-    {
-        const auto& preset = ancient::presetList[i];
-        const juce::String category (preset.category);
-        presetBox.addItem (category.isEmpty() ? juce::String (preset.name)
-                                              : category + ": " + preset.name,
-                           i + 1);
-    }
-    presetBox.setSelectedId (1, juce::dontSendNotification);
+    refreshPresetList();
 
     presetBox.onChange = [this, &p]
     {
@@ -72,17 +67,55 @@ AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
     };
     addAndMakeVisible (presetBox);
 
+    // Three radio buttons side by side: ALL, MPE, NON-MPE.
+    const char* filterLabels[] { "ALL", "MPE", "NON-MPE" };
+    for (int i = 0; i < 3; ++i)
+    {
+        auto& button = presetFilterButtons[i];
+        button.setButtonText (filterLabels[i]);
+        button.setColour (juce::TextButton::buttonColourId, ancient::theme::box.brighter (0.05f));
+        button.setColour (juce::TextButton::buttonOnColourId, ancient::theme::phosphor.darker (0.55f));
+        button.setColour (juce::TextButton::textColourOffId, ancient::theme::text);
+        button.setColour (juce::TextButton::textColourOnId, ancient::theme::background);
+        button.onClick = [this, i]
+        {
+            presetFilter = (ancient::PresetFilter) i;
+            for (int j = 0; j < 3; ++j)
+                presetFilterButtons[j].setToggleState (j == i, juce::dontSendNotification);
+            refreshPresetList();
+        };
+        addAndMakeVisible (button);
+    }
+    presetFilterButtons[0].setToggleState (true, juce::dontSendNotification);
+
     // Each wave gets its own section colour from the ancient-fx palette.
     const juce::Colour waveColours[] { ancient::theme::amber, ancient::theme::cyan, ancient::theme::glitch };
 
     for (int i = 0; i < ancient::numOscs; ++i)
     {
-        oscPanels.push_back (std::make_unique<OscPanel> (p.apvts, i, waveColours[i]));
+        oscPanels.push_back (std::make_unique<OscPanel> (p, i, waveColours[i]));
         addAndMakeVisible (*oscPanels.back());
     }
 
     addAndMakeVisible (envGraph);
-    addAndMakeVisible (lfoPanel);
+    // One LFO panel per LFO, with a tab for each. The tabs show one panel at a time.
+    for (int l = 0; l < ancient::numLfos; ++l)
+    {
+        lfoPanels.push_back (std::make_unique<LfoPanel> (p, l, [this, l] (juce::Point<int> pos, bool dropped)
+                                                             { lfoDragged (pos, dropped, l); }));
+        addAndMakeVisible (*lfoPanels.back());
+
+        auto& tab = lfoTabs[l];
+        tab.setButtonText ("LFO " + juce::String (l + 1));
+        tab.setColour (juce::TextButton::buttonColourId, ancient::theme::box.brighter (0.05f));
+        tab.setColour (juce::TextButton::buttonOnColourId, ancient::theme::purple.darker (0.55f));
+        tab.setColour (juce::TextButton::textColourOffId, ancient::theme::text);
+        tab.setColour (juce::TextButton::textColourOnId, ancient::theme::text);
+        tab.onClick = [this, l] { showLfo (l); };
+        addAndMakeVisible (tab);
+    }
+    showLfo (0);
+    addAndMakeVisible (mpeKeyboard);
 
     const std::pair<const char*, const char*> bottom[] {
         { "amp_attack",  "Attack" },
@@ -94,7 +127,20 @@ AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
 
     for (const auto& [id, caption] : bottom)
     {
-        bottomKnobs.push_back (std::make_unique<Knob> (p.apvts, id, caption, ancient::theme::phosphor));
+        bottomKnobs.push_back (std::make_unique<Knob> (p, id, caption, ancient::theme::phosphor));
+        addAndMakeVisible (*bottomKnobs.back());
+    }
+
+    // MPE depth knobs. They are not LFO targets, so they sit outside modKnobs.
+    const std::pair<const char*, const char*> mpe[] {
+        { "mpe_bend",     "MPE Bend" },
+        { "mpe_pressure", "MPE Press" },
+        { "mpe_slide",    "MPE Slide" },
+    };
+
+    for (const auto& [id, caption] : mpe)
+    {
+        bottomKnobs.push_back (std::make_unique<Knob> (p, id, caption, ancient::theme::cyan, false));
         addAndMakeVisible (*bottomKnobs.back());
     }
 
@@ -108,7 +154,7 @@ AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
     addAndMakeVisible (overlay);
 
     // Set the size last: this runs resized(), which needs all children in place.
-    setSize (1240, 836);
+    setSize (1500, 966);
 }
 
 AncientSynthEditor::~AncientSynthEditor()
@@ -118,7 +164,16 @@ AncientSynthEditor::~AncientSynthEditor()
 }
 
 // Follows the LFO tile's pointer: highlights the knob under it, and assigns the LFO on release.
-void AncientSynthEditor::lfoDragged (juce::Point<int> screenPos, bool dropped)
+void AncientSynthEditor::showLfo (int lfoIndex)
+{
+    for (int l = 0; l < (int) lfoPanels.size(); ++l)
+        lfoPanels[(size_t) l]->setVisible (l == lfoIndex);
+    // Set every tab explicitly, so exactly the selected one is lit.
+    for (int l = 0; l < ancient::numLfos; ++l)
+        lfoTabs[l].setToggleState (l == lfoIndex, juce::dontSendNotification);
+}
+
+void AncientSynthEditor::lfoDragged (juce::Point<int> screenPos, bool dropped, int lfoIndex)
 {
     AncientSynthEditor::Knob* target = nullptr;
     for (auto* knob : modKnobs)
@@ -133,7 +188,38 @@ void AncientSynthEditor::lfoDragged (juce::Point<int> screenPos, bool dropped)
         knob->setDropHighlight (knob == target && ! dropped);
 
     if (dropped && target != nullptr)
-        target->assignLfo();
+        target->assignLfo (lfoIndex);
+}
+
+// Fills the dropdown with the presets that pass the filter. Item IDs stay the
+// preset's index in presetList, so onChange can look the preset up directly.
+void AncientSynthEditor::refreshPresetList()
+{
+    const int previous = presetBox.getSelectedId();
+
+    presetBox.clear (juce::dontSendNotification);
+
+    const int numPresets = (int) (sizeof (ancient::presetList) / sizeof (ancient::presetList[0]));
+    bool previousShown = false;
+
+    for (int i = 0; i < numPresets; ++i)
+    {
+        const auto& preset = ancient::presetList[i];
+        if (! ancient::presetMatches (preset, presetFilter))
+            continue;
+
+        const juce::String category (preset.category);
+        presetBox.addItem (category.isEmpty() ? juce::String (preset.name)
+                                              : category + ": " + preset.name,
+                           i + 1);
+
+        if (i + 1 == previous)
+            previousShown = true;
+    }
+
+    // Keep the current selection if the filter still shows it. Otherwise leave the
+    // box blank rather than claiming a preset that is not loaded.
+    presetBox.setSelectedId (previousShown ? previous : 0, juce::dontSendNotification);
 }
 
 void AncientSynthEditor::paint (juce::Graphics& g)
@@ -151,10 +237,26 @@ void AncientSynthEditor::resized()
     top.removeFromLeft (16);
     presetLabel.setBounds (top.removeFromLeft (80));
     presetBox.setBounds (top.removeFromLeft (260).reduced (0, 6));
+    top.removeFromLeft (8);
+    const int filterWidths[] { 56, 68, 96 };
+    for (int i = 0; i < 3; ++i)
+        presetFilterButtons[i].setBounds (top.removeFromLeft (filterWidths[i]).reduced (2, 6));
     area.removeFromTop (8);
 
+    // The MPE display spans the full width along the bottom.
+    mpeKeyboard.setBounds (area.removeFromBottom (120));
+    area.removeFromBottom (10);
+
     // The LFO column runs down the right-hand side, beside the wave panels.
-    lfoPanel.setBounds (area.removeFromRight (260));
+    // The LFO column: a row of tabs, then the selected LFO's panel.
+    auto lfoColumn = area.removeFromRight (520);
+    auto tabRow = lfoColumn.removeFromTop (26);
+    const int tabWidth = tabRow.getWidth() / ancient::numLfos;
+    for (auto& tab : lfoTabs)
+        tab.setBounds (tabRow.removeFromLeft (tabWidth).reduced (2, 0));
+    lfoColumn.removeFromTop (6);
+    for (auto& panel : lfoPanels)
+        panel->setBounds (lfoColumn);
     area.removeFromRight (10);
 
     auto bottom = area.removeFromBottom (170);

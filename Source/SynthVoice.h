@@ -30,6 +30,14 @@ struct SynthSettings
     float masterGain = 0.5f;
 };
 
+// Per-note expression from an MPE controller. All-zero means "no expression".
+struct MpeExpression
+{
+    float bendSemitones = 0.0f;  // pitch bend, already scaled by the bend range
+    float pressure = 0.0f;       // channel pressure, 0..1: opens the filter cutoff
+    float slide = 0.0f;          // CC74, -1..1: shifts the filter resonance
+};
+
 //==============================================================================
 // Oscillator waveforms. Saw and square use PolyBLEP to reduce aliasing.
 inline double polyBlep (double t, double dt) noexcept
@@ -142,11 +150,13 @@ public:
         env.setParameters (settings.amp);
     }
 
-    void noteOn (int newNote, float velocity, uint64_t stamp)
+    void noteOn (int newNote, float velocity, uint64_t stamp, int channel)
     {
         note = newNote;
         vel = velocity;
         startStamp = stamp;
+        midiChannel = channel;
+        expression = {};
         held = true;
         baseFrequency = juce::MidiMessage::getMidiNoteInHertz (newNote);
 
@@ -176,7 +186,10 @@ public:
     bool isActive() const noexcept { return env.isActive(); }
     bool isHeld() const noexcept { return held; }
     int getNote() const noexcept { return note; }
+    int getMidiChannel() const noexcept { return midiChannel; }
     uint64_t getStartStamp() const noexcept { return startStamp; }
+
+    void setExpression (const MpeExpression& e) noexcept { expression = e; }
 
     // Adds this voice's output into `out` (expects stereo).
     void render (juce::AudioBuffer<float>& out, int startSample, int numSamples)
@@ -230,7 +243,8 @@ private:
         const auto& os = settings.osc[(size_t) o];
         const int numUnison = juce::jlimit (1, maxUnison, os.voices);
         const float norm = 1.0f / std::sqrt ((float) numUnison);
-        const double oscFrequency = baseFrequency * std::pow (2.0, os.pitchSemitones / 12.0);
+        const double oscFrequency = baseFrequency
+                                    * std::pow (2.0, (os.pitchSemitones + expression.bendSemitones) / 12.0);
         // Low notes stay centred so the bass keeps its weight in mono; the stereo
         // spread fades in above roughly 110 Hz.
         const float stereoWidth = juce::jlimit (0.0f, 1.0f, (float) ((oscFrequency - 110.0) / 150.0));
@@ -266,7 +280,11 @@ private:
         if (os.filterType != FilterType::Off)
         {
             auto& f = filters[(size_t) o];
-            f.setCoefficients (os.cutoffHz, qFromResonance (os.resonance), (float) sampleRate);
+            // MPE: pressure opens the cutoff by up to two octaves, slide moves it up or down
+            // by up to an octave and moves the resonance by up to half its range.
+            const float cutoff = os.cutoffHz * std::pow (2.0f, 2.0f * expression.pressure + expression.slide);
+            const float resonance = juce::jlimit (0.0f, 1.0f, os.resonance + 0.5f * expression.slide);
+            f.setCoefficients (cutoff, qFromResonance (resonance), (float) sampleRate);
 
             for (int i = 0; i < n; ++i)
             {
@@ -277,6 +295,7 @@ private:
     }
 
     SynthSettings settings;
+    MpeExpression expression;
     juce::ADSR env;
 
     std::array<juce::AudioBuffer<float>, numOscs> oscBuffers;
@@ -289,6 +308,7 @@ private:
     double baseFrequency = 440.0;
     float vel = 0.0f;
     int note = -1;
+    int midiChannel = 0;         // 0-based
     bool held = false;
     uint64_t startStamp = 0;
 };

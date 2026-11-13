@@ -6,6 +6,7 @@
 #include <vector>
 #include "Graphs.h"
 #include "PluginProcessor.h"
+#include "Presets.h"
 #include "Theme.h"
 
 class AncientSynthEditor : public juce::AudioProcessorEditor
@@ -24,16 +25,17 @@ private:
     // Called by the LFO tile while it is dragged (dropped == false) and when released (dropped == true).
     using DragCallback = std::function<void (juce::Point<int> screenPos, bool dropped)>;
 
-    void lfoDragged (juce::Point<int> screenPos, bool dropped);
+    void lfoDragged (juce::Point<int> screenPos, bool dropped, int lfoIndex);
+    void showLfo (int lfoIndex);
 
     // A rotary knob in a boxed cell with corner brackets and a value bar. Knobs
     // that can be modulated accept an LFO dropped onto them, and light up when assigned.
     struct Knob : juce::Component,
                   private juce::Timer
     {
-        Knob (juce::AudioProcessorValueTreeState& state, const juce::String& id,
+        Knob (AncientSynthProcessor& processor, const juce::String& id,
               const juce::String& caption, juce::Colour colour, bool modulatable = true)
-            : apvts (state), paramId (id), accent (colour), canModulate (modulatable)
+            : proc (processor), apvts (processor.apvts), paramId (id), accent (colour), canModulate (modulatable)
         {
             slider.setSliderStyle (juce::Slider::RotaryVerticalDrag);
             slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 80, 18);
@@ -145,23 +147,42 @@ private:
 
         // Assigns the LFO at 50% when the knob has none; the amount is then
         // adjusted in the assignment list.
-        void assignLfo()
+        void assignLfo (int lfo)
         {
             hover = false;
-            if (auto* amount = apvts.getParameter (ancient::modId (paramId)))
-                if (amountValue() == 0.0f)
+            if (auto* amount = apvts.getParameter (ancient::modId (paramId, lfo)))
+                if (amountValue (lfo) == 0.0f)
                     amount->setValueNotifyingHost (amount->convertTo0to1 (0.5f));
             repaint();
         }
 
-        float amountValue() const
+        float amountValue (int lfo) const
         {
-            return apvts.getRawParameterValue (ancient::modId (paramId))->load();
+            return apvts.getRawParameterValue (ancient::modId (paramId, lfo))->load();
+        }
+
+        bool anyAssigned() const
+        {
+            for (int l = 0; l < ancient::numLfos; ++l)
+                if (amountValue (l) != 0.0f)
+                    return true;
+            return false;
         }
 
     private:
         void timerCallback() override
         {
+            // Show the knob where the synth is actually playing it: the stored value, moved by
+            // the LFO if one is assigned. Skipped while dragging, so the drag stays in control.
+            if (! slider.isMouseButtonDown())
+                if (auto* param = apvts.getParameter (paramId))
+                {
+                    const double target = param->convertFrom0to1 (canModulate ? proc.displayNormalised (paramId)
+                                                                               : param->getValue());
+                    if (std::abs (target - slider.getValue()) > 1.0e-9)
+                        slider.setValue (target, juce::dontSendNotification);
+                }
+
             // Repaint while the value moves, so the bar follows the knob including automation.
             const float v = (float) slider.valueToProportionOfLength (slider.getValue());
             if (std::abs (v - lastValue) > 0.0005f)
@@ -172,7 +193,7 @@ private:
 
             if (canModulate)
             {
-                const bool assigned = amountValue() != 0.0f;
+                const bool assigned = anyAssigned();
                 if (assigned != assignedShown)
                 {
                     assignedShown = assigned;
@@ -186,6 +207,7 @@ private:
 
         static constexpr int badgeWidth = 30;
 
+        AncientSynthProcessor& proc;
         juce::AudioProcessorValueTreeState& apvts;
         juce::String paramId;
         juce::Colour accent;
@@ -238,19 +260,19 @@ private:
     // One wave column: a titled box, wave graph on top, filter graph below, then the controls.
     struct OscPanel : juce::Component
     {
-        OscPanel (juce::AudioProcessorValueTreeState& apvts, int index, juce::Colour accent)
+        OscPanel (AncientSynthProcessor& processor, int index, juce::Colour accent)
             : titleBox ("WAVE " + juce::String (index + 1), accent, 14.0f),
               sectionColour (accent),
-              waveGraph (apvts, index, accent),
-              filterGraph (apvts, index, accent),
-              wave      (apvts, ancient::oscId (index, "wave"), "Wave"),
-              filter    (apvts, ancient::oscId (index, "filter_type"), "Filter"),
-              voices    (apvts, ancient::oscId (index, "voices"), "Voices", accent),
-              detune    (apvts, ancient::oscId (index, "detune"), "Detune", accent),
-              pitch     (apvts, ancient::oscId (index, "pitch"), "Pitch", accent),
-              level     (apvts, ancient::oscId (index, "level"), "Level", accent),
-              cutoff    (apvts, ancient::oscId (index, "cutoff"), "Cutoff", accent),
-              resonance (apvts, ancient::oscId (index, "resonance"), "Resonance", accent)
+              waveGraph (processor.apvts, index, accent),
+              filterGraph (processor.apvts, index, accent),
+              wave      (processor.apvts, ancient::oscId (index, "wave"), "Wave"),
+              filter    (processor.apvts, ancient::oscId (index, "filter_type"), "Filter"),
+              voices    (processor, ancient::oscId (index, "voices"), "Voices", accent),
+              detune    (processor, ancient::oscId (index, "detune"), "Detune", accent),
+              pitch     (processor, ancient::oscId (index, "pitch"), "Pitch", accent),
+              level     (processor, ancient::oscId (index, "level"), "Level", accent),
+              cutoff    (processor, ancient::oscId (index, "cutoff"), "Cutoff", accent),
+              resonance (processor, ancient::oscId (index, "resonance"), "Resonance", accent)
         {
             addAndMakeVisible (titleBox);
             addAndMakeVisible (waveGraph);
@@ -325,8 +347,8 @@ private:
     struct LfoTile : juce::Component,
                      private juce::Timer
     {
-        LfoTile (juce::AudioProcessorValueTreeState& state, DragCallback callback)
-            : apvts (state), onDrag (std::move (callback))
+        LfoTile (juce::AudioProcessorValueTreeState& state, int lfoIndex, DragCallback callback)
+            : apvts (state), lfo (lfoIndex), onDrag (std::move (callback))
         {
             startTimerHz (15);
         }
@@ -337,14 +359,15 @@ private:
         {
             static const ancient::Wave shapes[] { ancient::Wave::Sine, ancient::Wave::Triangle,
                                                   ancient::Wave::Saw, ancient::Wave::Square };
-            const int shapeIndex = juce::jlimit (0, 3, juce::roundToInt (apvts.getRawParameterValue ("lfo_shape")->load()));
+            const int shapeIndex = juce::jlimit (0, 3, juce::roundToInt (apvts.getRawParameterValue (ancient::lfoShapeId (lfo))->load()));
 
             auto full = getLocalBounds().toFloat().reduced (1.0f);
-            g.setColour (ancient::theme::box);
+            // Lit up while the pointer is over it, so it reads as something to drag.
+            g.setColour (hovered ? ancient::theme::box.interpolatedWith (ancient::theme::purple, 0.22f) : ancient::theme::box);
             g.fillRect (full);
-            g.setColour (ancient::theme::purple.withAlpha (0.8f));
-            g.drawRect (full, 1.0f);
-            g.setColour (ancient::theme::purple.withAlpha (0.4f));
+            g.setColour (hovered ? ancient::theme::purple : ancient::theme::purple.withAlpha (0.8f));
+            g.drawRect (full, hovered ? 2.0f : 1.0f);
+            g.setColour (ancient::theme::purple.withAlpha (hovered ? 0.8f : 0.4f));
             g.drawRect (full.reduced (4.0f), 1.0f);
 
             auto wave = full.reduced (12.0f, 10.0f).withTrimmedBottom (14.0f);
@@ -358,12 +381,26 @@ private:
                 if (i == 0) path.startNewSubPath (px, py);
                 else        path.lineTo (px, py);
             }
-            g.setColour (ancient::theme::purple);
-            g.strokePath (path, juce::PathStrokeType (1.6f));
+            g.setColour (hovered ? ancient::theme::text : ancient::theme::purple);
+            g.strokePath (path, juce::PathStrokeType (hovered ? 2.6f : 1.6f));
 
-            g.setColour (ancient::theme::text.withAlpha (0.6f));
+            g.setColour (ancient::theme::text.withAlpha (hovered ? 1.0f : 0.6f));
             g.setFont (ancient::theme::mono (10.0f, false));
             g.drawText ("DRAG ONTO A KNOB", full.removeFromBottom (16.0f), juce::Justification::centred, false);
+        }
+
+        void mouseEnter (const juce::MouseEvent&) override
+        {
+            hovered = true;
+            setMouseCursor (juce::MouseCursor::DraggingHandCursor);
+            repaint();
+        }
+
+        void mouseExit (const juce::MouseEvent&) override
+        {
+            hovered = false;
+            setMouseCursor (juce::MouseCursor::NormalCursor);
+            repaint();
         }
 
         // The tile keeps receiving mouse events while the button is held, even outside
@@ -384,14 +421,16 @@ private:
         void timerCallback() override { repaint(); }
 
         juce::AudioProcessorValueTreeState& apvts;
+        int lfo;
         DragCallback onDrag;
+        bool hovered = false;
     };
 
-    // One row in the assignment list: a knob name and its amount, from -100% to +100%.
+    // One row in an LFO's assignment list: a knob name and its amount, from -100% to +100%.
     struct AssignRow : juce::Component
     {
-        AssignRow (juce::AudioProcessorValueTreeState& state, const juce::String& id, const juce::String& name)
-            : apvts (state), paramId (id)
+        AssignRow (juce::AudioProcessorValueTreeState& state, int lfoIndex, const juce::String& id, const juce::String& name)
+            : apvts (state), lfo (lfoIndex), paramId (id)
         {
             nameLabel.setText (name, juce::dontSendNotification);
             nameLabel.setFont (ancient::theme::mono (11.0f, false));
@@ -414,12 +453,12 @@ private:
             addAndMakeVisible (slider);
             addAndMakeVisible (clearButton);
 
-            attachment = std::make_unique<SliderAttachment> (apvts, ancient::modId (paramId), slider);
+            attachment = std::make_unique<SliderAttachment> (apvts, ancient::modId (paramId, lfo), slider);
         }
 
         bool isAssigned() const
         {
-            return apvts.getRawParameterValue (ancient::modId (paramId))->load() != 0.0f;
+            return apvts.getRawParameterValue (ancient::modId (paramId, lfo))->load() != 0.0f;
         }
 
         void resized() override
@@ -432,6 +471,7 @@ private:
 
     private:
         juce::AudioProcessorValueTreeState& apvts;
+        int lfo;
         juce::String paramId;
 
         juce::Label nameLabel;
@@ -440,23 +480,59 @@ private:
         std::unique_ptr<SliderAttachment> attachment;
     };
 
-    // The right-hand column: LFO tile, rate and shape, and the assignment list.
+    // One LFO's panel in the right-hand column: its title, the tile, rate and shape,
+    // and the list of knobs it is assigned to. The editor shows one panel at a time.
     struct LfoPanel : juce::Component,
                       private juce::Timer
     {
-        LfoPanel (juce::AudioProcessorValueTreeState& state, DragCallback onDrag)
-            : titleBox ("LFO", ancient::theme::purple, 14.0f),
-              tile (state, std::move (onDrag)),
-              rate (state, "lfo_rate", "Rate", ancient::theme::purple, false),
-              shape (state, "lfo_shape", "Shape")
+        LfoPanel (AncientSynthProcessor& processor, int lfoIndex, DragCallback onDrag)
+            : apvts (processor.apvts),
+              lfo (lfoIndex),
+              titleBox ("LFO " + juce::String (lfoIndex + 1), ancient::theme::purple, 14.0f),
+              tile (processor.apvts, lfoIndex, std::move (onDrag)),
+              mode (processor.apvts, ancient::lfoModeId (lfoIndex), "Mode"),
+              shape (processor.apvts, ancient::lfoShapeId (lfoIndex), "Shape")
         {
+            rateLabel.setText ("RATE", juce::dontSendNotification);
+            rateLabel.setFont (ancient::theme::mono (11.0f));
+            rateLabel.setColour (juce::Label::textColourId, ancient::theme::text);
+
+            rateSlider.setSliderStyle (juce::Slider::LinearHorizontal);
+            rateSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 66, 18);
+            rateSlider.setColour (juce::Slider::trackColourId, ancient::theme::purple);
+            rateSlider.setColour (juce::Slider::thumbColourId, ancient::theme::text);
+            rateSlider.setColour (juce::Slider::textBoxTextColourId, ancient::theme::text);
+            rateSlider.setColour (juce::Slider::textBoxBackgroundColourId, ancient::theme::background);
+            rateSlider.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
+            rateAttachment = std::make_unique<SliderAttachment> (processor.apvts, ancient::lfoRateId (lfoIndex), rateSlider);
+
+            // The value reads as Hz, or as seconds per cycle in Seconds mode.
+            rateSlider.textFromValueFunction = [apvtsPtr = &processor.apvts, lfoIndex] (double v)
+            {
+                const int m = juce::roundToInt (apvtsPtr->getRawParameterValue (ancient::lfoModeId (lfoIndex))->load());
+                return juce::String (v, 2) + (m == 1 ? " s" : " Hz");
+            };
+
+            // Tempo mode shows a division dropdown in the same place as the rate slider.
+            divLabel.setText ("DIV", juce::dontSendNotification);
+            divLabel.setFont (ancient::theme::mono (11.0f));
+            divLabel.setColour (juce::Label::textColourId, ancient::theme::text);
+
+            divBox.setColour (juce::ComboBox::backgroundColourId, ancient::theme::box.brighter (0.05f));
+            divBox.setColour (juce::ComboBox::textColourId, ancient::theme::text);
+            divBox.setColour (juce::ComboBox::outlineColourId, ancient::theme::boxOutline.brighter (0.2f));
+            divBox.setColour (juce::ComboBox::arrowColourId, ancient::theme::phosphor);
+            if (auto* param = dynamic_cast<juce::AudioParameterChoice*> (processor.apvts.getParameter (ancient::lfoDivisionId (lfoIndex))))
+                divBox.addItemList (param->choices, 1);
+            divAttachment = std::make_unique<ComboAttachment> (processor.apvts, ancient::lfoDivisionId (lfoIndex), divBox);
+
             assignedTitle.setText ("ASSIGNED", juce::dontSendNotification);
             assignedTitle.setFont (ancient::theme::mono (12.0f));
             assignedTitle.setColour (juce::Label::textColourId, ancient::theme::purple);
 
             for (const auto& target : ancient::modTargets())
             {
-                rows.push_back (std::make_unique<AssignRow> (state, target.paramId, target.name));
+                rows.push_back (std::make_unique<AssignRow> (processor.apvts, lfoIndex, target.paramId, target.name));
                 holder.addAndMakeVisible (*rows.back());
             }
 
@@ -465,7 +541,11 @@ private:
 
             addAndMakeVisible (titleBox);
             addAndMakeVisible (tile);
-            addAndMakeVisible (rate);
+            addAndMakeVisible (rateLabel);
+            addAndMakeVisible (rateSlider);
+            addAndMakeVisible (divLabel);
+            addAndMakeVisible (divBox);
+            addAndMakeVisible (mode);
             addAndMakeVisible (shape);
             addAndMakeVisible (assignedTitle);
             addAndMakeVisible (viewport);
@@ -489,12 +569,26 @@ private:
             auto b = getLocalBounds().reduced (10);
             titleBox.setBounds (b.removeFromTop (30));
             b.removeFromTop (6);
-            tile.setBounds (b.removeFromTop (90).reduced (0, 4));
 
-            auto knobRow = b.removeFromTop (110);
-            rate.setBounds (knobRow.removeFromLeft (knobRow.getWidth() / 2));
-            shape.setBounds (knobRow.reduced (6, 28));
+            // The wave preview on the left. On its right: Mode and Shape side by side, then
+            // the rate slider (or the division dropdown in Tempo mode) on one line.
+            auto row = b.removeFromTop (90);
+            tile.setBounds (row.removeFromLeft (200).reduced (0, 2));
+            row.removeFromLeft (8);
 
+            auto top = row.removeFromTop (48);
+            mode.setBounds (top.removeFromLeft (top.getWidth() / 2).reduced (2, 0));
+            shape.setBounds (top.reduced (2, 0));
+            row.removeFromTop (6);
+
+            auto syncRow = row.removeFromTop (26);
+            auto caption = syncRow.removeFromLeft (56);
+            rateLabel.setBounds (caption);
+            divLabel.setBounds (caption);
+            rateSlider.setBounds (syncRow);
+            divBox.setBounds (syncRow);
+
+            b.removeFromTop (8);
             assignedTitle.setBounds (b.removeFromTop (20));
             viewport.setBounds (b);
 
@@ -524,8 +618,23 @@ private:
             holder.setSize (width, juce::jmax (y, viewport.getHeight()));
         }
 
+        // Shows the rate slider, or the division dropdown in Tempo mode, and names the slider.
+        void refreshRateControls()
+        {
+            const int m = juce::roundToInt (apvts.getRawParameterValue (ancient::lfoModeId (lfo))->load());
+            const bool tempo = m == 2;
+
+            rateLabel.setText (m == 1 ? "PERIOD" : "RATE", juce::dontSendNotification);
+            rateLabel.setVisible (! tempo);
+            rateSlider.setVisible (! tempo);
+            divLabel.setVisible (tempo);
+            divBox.setVisible (tempo);
+        }
+
         void timerCallback() override
         {
+            refreshRateControls();
+
             std::vector<bool> state;
             state.reserve (rows.size());
             for (auto& row : rows)
@@ -538,11 +647,20 @@ private:
             }
         }
 
+        juce::AudioProcessorValueTreeState& apvts;
+        int lfo;
+
         ancient::theme::Box titleBox;
         LfoTile tile;
-        Knob rate;
+        juce::Label rateLabel;
+        juce::Slider rateSlider;
+        juce::Label divLabel;
+        juce::ComboBox divBox;
+        std::unique_ptr<ComboAttachment> divAttachment;
+        Choice mode;
         Choice shape;
         juce::Label assignedTitle;
+        std::unique_ptr<SliderAttachment> rateAttachment;
 
         std::vector<std::unique_ptr<AssignRow>> rows;
         juce::Component holder;
@@ -552,15 +670,160 @@ private:
     };
 
     ancient::theme::LookAndFeel laf;
+    // The MPE display along the bottom. The horizontal axis is pitch: one column per
+    // semitone, C1 to C7, with each finger's bend moving it between columns. The
+    // vertical axis is slide, with the centre line at zero. Marker size is pressure.
+    struct MpeKeyboard : juce::Component,
+                         private juce::Timer
+    {
+        explicit MpeKeyboard (AncientSynthProcessor& processor) : proc (processor)
+        {
+            modeBox.addItemList ({ "MPE Auto", "MPE On" }, 1);
+            modeBox.setColour (juce::ComboBox::backgroundColourId, ancient::theme::box.brighter (0.05f));
+            modeBox.setColour (juce::ComboBox::textColourId, ancient::theme::text);
+            modeBox.setColour (juce::ComboBox::outlineColourId, ancient::theme::boxOutline.brighter (0.2f));
+            modeBox.setColour (juce::ComboBox::arrowColourId, ancient::theme::phosphor);
+            modeAttachment = std::make_unique<ComboAttachment> (proc.apvts, "mpe_mode", modeBox);
+            addAndMakeVisible (modeBox);
+
+            startTimerHz (30);
+        }
+
+        void resized() override
+        {
+            modeBox.setBounds (getLocalBounds().reduced (1).removeFromTop (22).removeFromRight (120).reduced (0, 2));
+        }
+
+        ~MpeKeyboard() override { stopTimer(); }
+
+        static constexpr int lowNote = 24;  // C1
+        static constexpr int highNote = 96; // C7
+        static constexpr int numKeys = highNote - lowNote + 1;
+        static constexpr float keyHeight = 30.0f;
+
+        static bool isBlackKey (int note) noexcept
+        {
+            const int pc = note % 12;
+            return pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10;
+        }
+
+        void paint (juce::Graphics& g) override
+        {
+            auto full = getLocalBounds().toFloat().reduced (1.0f);
+            g.setColour (ancient::theme::box);
+            g.fillRect (full);
+            g.setColour (ancient::theme::boxOutline);
+            g.drawRect (full, 1.0f);
+
+            // Status line: whether MPE is in effect, and which channels are members.
+            const auto strip = full.removeFromTop (22.0f);
+            const int lower = proc.zoneLower.load();
+            const int upper = proc.zoneUpper.load();
+            juce::String status;
+            if (lower > 0)
+                status = "MPE ON: lower zone, " + juce::String (lower) + " channels";
+            if (upper > 0)
+                status += (status.isEmpty() ? "" : "  |  ") + juce::String ("upper zone, ") + juce::String (upper) + " channels";
+            if (status.isEmpty())
+                status = "MPE OFF: no MPE config message yet. Set MPE to On to force it.";
+
+            g.setColour (lower > 0 || upper > 0 ? ancient::theme::phosphor : ancient::theme::glitch);
+            g.setFont (ancient::theme::mono (11.0f));
+            g.drawText (status, strip.withTrimmedRight (130.0f), juce::Justification::centredLeft, false);
+
+            const auto keys = full.removeFromBottom (keyHeight);
+            const auto plane = full.reduced (0.0f, 4.0f);
+            const float colW = keys.getWidth() / (float) numKeys;
+
+            // Keys: a column per semitone. A key is lit while a finger is on it.
+            bool pressed[numKeys] {};
+            for (auto& f : proc.fingers)
+                if (f.active.load())
+                {
+                    const int i = f.note.load() - lowNote;
+                    if (i >= 0 && i < numKeys)
+                        pressed[i] = true;
+                }
+
+            for (int i = 0; i < numKeys; ++i)
+            {
+                const int note = lowNote + i;
+                const auto col = juce::Rectangle<float> (keys.getX() + i * colW, keys.getY(), colW - 1.0f, keys.getHeight());
+
+                juce::Colour fill = isBlackKey (note) ? juce::Colour (0xff050805) : juce::Colour (0xff1b2a20);
+                if (pressed[i])
+                    fill = ancient::theme::phosphor.darker (0.45f);
+
+                g.setColour (fill);
+                g.fillRect (col);
+
+                if (note % 12 == 0)
+                {
+                    g.setColour (ancient::theme::text);
+                    g.setFont (ancient::theme::mono (10.0f));
+                    g.drawText ("C" + juce::String (note / 12 - 1), col.toNearestInt().translated (3, 0),
+                                juce::Justification::centredLeft, false);
+                }
+            }
+
+            // Centre line for zero slide, and axis labels.
+            const float midY = plane.getCentreY();
+            g.setColour (ancient::theme::boxOutline);
+            g.drawHorizontalLine ((int) midY, plane.getX(), plane.getRight());
+
+            g.setColour (ancient::theme::text.withAlpha (0.6f));
+            g.setFont (ancient::theme::mono (10.0f));
+            g.drawText ("SLIDE +", plane.toNearestInt().removeFromTop (14).removeFromLeft (80), juce::Justification::centredLeft, false);
+            g.drawText ("SLIDE -", plane.toNearestInt().removeFromBottom (14).removeFromLeft (80), juce::Justification::centredLeft, false);
+            g.drawText ("PITCH >", plane.toNearestInt().removeFromBottom (14).removeFromRight (80), juce::Justification::centredRight, false);
+
+            // One marker per held finger. Each voice has its own colour.
+            const juce::Colour palette[] { ancient::theme::amber, ancient::theme::cyan, ancient::theme::glitch,
+                                           ancient::theme::phosphor, ancient::theme::purple };
+
+            for (size_t i = 0; i < proc.fingers.size(); ++i)
+            {
+                const auto& f = proc.fingers[i];
+                if (! f.active.load())
+                    continue;
+
+                const float position = (float) f.note.load() + f.bend.load() - (float) lowNote;  // in columns
+                const float x = plane.getX() + (position + 0.5f) * colW;
+                const float y = midY - juce::jlimit (-1.0f, 1.0f, f.slide.load()) * plane.getHeight() * 0.45f;
+                const float radius = 4.0f + juce::jlimit (0.0f, 1.0f, f.pressure.load()) * 7.0f;
+
+                const auto colour = palette[i % 5];
+                g.setColour (colour.withAlpha (0.25f));
+                g.fillEllipse (x - radius * 2.0f, y - radius * 2.0f, radius * 4.0f, radius * 4.0f);
+                g.setColour (colour);
+                g.fillEllipse (x - radius, y - radius, radius * 2.0f, radius * 2.0f);
+            }
+        }
+
+    private:
+        void timerCallback() override { repaint(); }
+
+        AncientSynthProcessor& proc;
+        juce::ComboBox modeBox;
+        std::unique_ptr<ComboAttachment> modeAttachment;
+    };
+
     ancient::theme::GlitchTitle title { "ANCIENT SYNTH", 26.0f };
 
     std::vector<std::unique_ptr<OscPanel>> oscPanels;
     ancient::ui::EnvGraph envGraph;
-    LfoPanel lfoPanel;
+    std::vector<std::unique_ptr<LfoPanel>> lfoPanels;
+    juce::TextButton lfoTabs[ancient::numLfos];
+    MpeKeyboard mpeKeyboard;
     std::vector<std::unique_ptr<Knob>> bottomKnobs; // amp envelope + master
 
     juce::Label presetLabel;
     juce::ComboBox presetBox;
+    juce::TextButton presetFilterButtons[3];  // ALL, MPE, NON-MPE; index matches ancient::PresetFilter
+    ancient::PresetFilter presetFilter = ancient::PresetFilter::All;
+
+    // Refills the dropdown with the presets that pass the current filter.
+    void refreshPresetList();
 
     ancient::theme::ScanlineOverlay overlay; // drawn over everything, ignores the mouse
 

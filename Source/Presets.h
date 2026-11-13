@@ -18,13 +18,35 @@ struct OscPreset
     float resonance;
 };
 
+// How far each MPE input reaches for a preset (0..1, same as the mpe_* parameters).
+struct MpeDepth
+{
+    float bend = 1.0f, pressure = 1.0f, slide = 1.0f;
+};
+
 struct Preset
 {
-    const char* category;   // "" for the default patch; otherwise Bass, Pad, Lead, Pluck or Other
+    const char* category;   // "" for the default patch; otherwise Bass, Pad, Lead, Pluck, Other or MPE
     const char* name;
     OscPreset osc[numOscs];
     float attack, decay, sustain, release, master;
+    bool mpe = false;       // true for presets built for an MPE controller
+    MpeDepth depth {};
 };
+
+// The dropdown's filter: every preset, only MPE presets, or only the rest.
+enum class PresetFilter { All = 0, Mpe, NonMpe };
+
+inline bool presetMatches (const Preset& preset, PresetFilter filter) noexcept
+{
+    switch (filter)
+    {
+        case PresetFilter::Mpe:    return preset.mpe;
+        case PresetFilter::NonMpe: return ! preset.mpe;
+        case PresetFilter::All:
+        default:                   return true;
+    }
+}
 
 // Presets are grouped by category, and the dropdown lists them in this order.
 inline const Preset presetList[] {
@@ -299,5 +321,58 @@ inline const Preset presetList[] {
         { 1, 1,  0.0f, 12.0f, 0.3f, 0, 8000.0f, 0.1f },
         { 2, 1,  0.0f,  0.0f, 0.0f, 0, 8000.0f, 0.1f } },
       0.001f, 0.1f, 0.7f, 0.05f, 0.5f },
+
+    // ---- MPE -------------------------------------------------------------------
+    // Built for an MPE controller: pressure opens the filter, slide moves the
+    // resonance, and pitch bend bends each note. The depth values set how far each
+    // input reaches. Filters are on so pressure and slide have something to change.
+
+    // A bright saw stack behind a low pass: press harder to open it, slide for growl.
+    { "MPE", "Expressive Lead",
+      { { 0, 3, 12.0f,   0.0f, 0.5f,  1, 1200.0f, 0.35f },
+        { 1, 1,  0.0f,  12.0f, 0.25f, 1, 1200.0f, 0.35f },
+        { 2, 1,  0.0f,   0.0f, 0.0f,  0, 1200.0f, 0.35f } },
+      0.01f, 0.2f, 0.8f, 0.3f, 0.5f,
+      true, { 1.0f, 1.0f, 1.0f } },
+
+    // Soft triangles and a detuned saw: the pad swells as you press into it.
+    { "MPE", "Breathing Pad",
+      { { 3, 5, 20.0f,   0.0f, 0.45f, 1,  800.0f, 0.2f },
+        { 0, 3, 15.0f, -12.0f, 0.3f,  1,  600.0f, 0.2f },
+        { 2, 1,  0.0f,   0.0f, 0.0f,  0,  800.0f, 0.2f } },
+      1.2f, 1.5f, 0.85f, 2.0f, 0.5f,
+      true, { 0.5f, 1.0f, 0.8f } },
+
+    // A saw and a resonant square an octave down: slide the note for a squelchy growl.
+    { "MPE", "Slide Bass",
+      { { 0, 1,  0.0f, -12.0f, 0.6f,  1, 400.0f, 0.5f },
+        { 1, 1,  0.0f, -12.0f, 0.3f,  1, 600.0f, 0.4f },
+        { 2, 1,  0.0f, -24.0f, 0.0f,  0, 600.0f, 0.4f } },
+      0.005f, 0.3f, 0.6f, 0.15f, 0.5f,
+      true, { 0.8f, 0.8f, 1.0f } },
+
+    // A plucked triangle with a square octave: bend notes up and down as you play.
+    { "MPE", "Bend Pluck",
+      { { 3, 1,  0.0f,   0.0f, 0.6f,  1, 2500.0f, 0.3f },
+        { 1, 1,  0.0f,  12.0f, 0.25f, 1, 2500.0f, 0.3f },
+        { 2, 1,  0.0f,   0.0f, 0.0f,  0, 2500.0f, 0.3f } },
+      0.001f, 0.4f, 0.0f, 0.3f, 0.5f,
+      true, { 1.0f, 0.7f, 0.6f } },
+
+    // A sine and a band-pass triangle: a vocal lead that opens and bends with the hand.
+    { "MPE", "Vox Lead",
+      { { 2, 1,  0.0f,   0.0f, 0.5f,  3, 1000.0f, 0.6f },
+        { 3, 1,  0.0f,  12.0f, 0.25f, 3, 1400.0f, 0.5f },
+        { 2, 1,  0.0f,   0.0f, 0.0f,  0, 1400.0f, 0.5f } },
+      0.05f, 0.3f, 0.85f, 0.4f, 0.5f,
+      true, { 0.7f, 1.0f, 1.0f } },
+
+    // Slow, wide sine drone with a glassy octave: slide to shift its colour.
+    { "MPE", "Glass Drone",
+      { { 2, 3,  8.0f,   0.0f, 0.5f,  1, 3000.0f, 0.2f },
+        { 3, 1,  0.0f,  12.0f, 0.2f,  1, 3000.0f, 0.2f },
+        { 2, 1,  0.0f, -12.0f, 0.2f,  1, 3000.0f, 0.2f } },
+      2.0f, 2.0f, 1.0f, 3.0f, 0.5f,
+      true, { 0.3f, 1.0f, 0.8f } },
 };
 }

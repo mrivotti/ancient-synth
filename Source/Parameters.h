@@ -12,6 +12,8 @@ constexpr int numVoices  = 8;   // polyphony
 enum class Wave { Saw = 0, Square, Sine, Triangle };
 enum class FilterType { Off = 0, LowPass, HighPass, BandPass };
 
+constexpr int numLfos = 3;  // LFO 1 keeps the original parameter IDs; 2 and 3 are added after it
+
 // Parameter ID for oscillator `osc` (0-based), e.g. "osc1_wave".
 inline juce::String oscId (int osc, const char* suffix)
 {
@@ -32,10 +34,38 @@ struct ModTarget
 
 // Each modulatable parameter has a hidden amount parameter alongside it: -1..1,
 // where 0 means "not assigned" and the sign sets the direction of the sweep.
-inline juce::String modId (const juce::String& paramId)
+// The amount of LFO `lfo` (0-based) on a parameter. LFO 1 keeps the original IDs so saved projects still load.
+inline juce::String modId (const juce::String& paramId, int lfo = 0)
 {
-    return "mod_" + paramId;
+    const juce::String prefix = lfo == 0 ? juce::String ("mod_") : "mod" + juce::String (lfo + 1) + "_";
+    return prefix + paramId;
 }
+
+inline juce::String lfoRateId (int lfo)
+{
+    return lfo == 0 ? juce::String ("lfo_rate") : "lfo" + juce::String (lfo + 1) + "_rate";
+}
+
+inline juce::String lfoShapeId (int lfo)
+{
+    return lfo == 0 ? juce::String ("lfo_shape") : "lfo" + juce::String (lfo + 1) + "_shape";
+}
+
+// How an LFO's rate parameter is read: 0 Hz, 1 Seconds (the value is the cycle length), 2 Tempo.
+inline juce::String lfoModeId (int lfo)
+{
+    return lfo == 0 ? juce::String ("lfo_mode") : "lfo" + juce::String (lfo + 1) + "_mode";
+}
+
+inline juce::String lfoDivisionId (int lfo)
+{
+    return lfo == 0 ? juce::String ("lfo_division") : "lfo" + juce::String (lfo + 1) + "_division";
+}
+
+// Tempo divisions: the beats in one LFO cycle, in the order the dropdown lists them.
+inline constexpr double lfoDivisionBeats[] { 16.0, 8.0, 4.0, 2.0, 1.0, 0.5, 0.25, 0.125 };
+inline constexpr int numLfoDivisions = 8;
+inline constexpr int defaultLfoDivision = 4;   // 1/4
 
 inline std::vector<ModTarget> modTargets()
 {
@@ -115,17 +145,43 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
     layout.add (std::make_unique<AudioParameterFloat> (pid ("master"), "Master",
                                                        NormalisableRange<float> (0.0f, 1.0f), 0.5f));
 
-    // One amount parameter per modulatable target.
-    for (const auto& target : modTargets())
-        layout.add (std::make_unique<AudioParameterFloat> (pid (modId (target.paramId)),
-                                                           "Mod " + target.name,
-                                                           NormalisableRange<float> (-1.0f, 1.0f), 0.0f));
+    // One amount parameter per LFO and modulatable target.
+    for (int l = 0; l < numLfos; ++l)
+        for (const auto& target : modTargets())
+            layout.add (std::make_unique<AudioParameterFloat> (pid (modId (target.paramId, l)),
+                                                               "LFO " + String (l + 1) + " Mod " + target.name,
+                                                               NormalisableRange<float> (-1.0f, 1.0f), 0.0f));
 
-    // The LFO.
-    layout.add (std::make_unique<AudioParameterFloat> (pid ("lfo_rate"), "LFO Rate",
-                                                       NormalisableRange<float> (0.05f, 20.0f, 0.0f, 0.3f), 1.0f));
-    layout.add (std::make_unique<AudioParameterChoice> (pid ("lfo_shape"), "LFO Shape",
-                                                        StringArray { "Sine", "Triangle", "Saw", "Square" }, 0));
+    // The LFOs: a rate and a shape each.
+    const float defaultRate[numLfos]  { 1.0f, 0.25f, 4.0f };
+    const int   defaultShape[numLfos] { 0, 1, 2 };
+
+    for (int l = 0; l < numLfos; ++l)
+    {
+        const String name = "LFO " + String (l + 1) + " ";
+        layout.add (std::make_unique<AudioParameterFloat> (pid (lfoRateId (l)), name + "Rate",
+                                                           NormalisableRange<float> (0.05f, 20.0f, 0.0f, 0.3f), defaultRate[l]));
+        layout.add (std::make_unique<AudioParameterChoice> (pid (lfoShapeId (l)), name + "Shape",
+                                                            StringArray { "Sine", "Triangle", "Saw", "Square" }, defaultShape[l]));
+        layout.add (std::make_unique<AudioParameterChoice> (pid (lfoModeId (l)), name + "Mode",
+                                                            StringArray { "Hz", "Seconds", "Tempo" }, 0));
+        layout.add (std::make_unique<AudioParameterChoice> (pid (lfoDivisionId (l)), name + "Division",
+                                                            StringArray { "4 bars", "2 bars", "1 bar", "1/2", "1/4", "1/8", "1/16", "1/32" },
+                                                            defaultLfoDivision));
+    }
+
+    // MPE expression depth: how far each expression input reaches. 1 is full, 0 turns it off.
+    layout.add (std::make_unique<AudioParameterFloat> (pid ("mpe_bend"), "MPE Bend",
+                                                       NormalisableRange<float> (0.0f, 1.0f), 1.0f));
+    layout.add (std::make_unique<AudioParameterFloat> (pid ("mpe_pressure"), "MPE Pressure",
+                                                       NormalisableRange<float> (0.0f, 1.0f), 1.0f));
+    layout.add (std::make_unique<AudioParameterFloat> (pid ("mpe_slide"), "MPE Slide",
+                                                       NormalisableRange<float> (0.0f, 1.0f), 1.0f));
+
+    // Auto follows the controller's MPE Configuration Message. On treats channels 2-16 as MPE
+    // channels without waiting for it, for controllers that never send one.
+    layout.add (std::make_unique<AudioParameterChoice> (pid ("mpe_mode"), "MPE Mode",
+                                                        StringArray { "Auto", "On" }, 1));
 
     return layout;
 }
