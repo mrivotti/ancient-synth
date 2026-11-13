@@ -9,23 +9,24 @@ namespace ancient::theme
     inline const juce::Colour box        { 0xff0f1810 };
     inline const juce::Colour boxOutline { 0xff2d4d36 };
     inline const juce::Colour text       { 0xffc8ffd4 };
-    inline const juce::Colour phosphor   { 0xff7dff9a }; // title, envelope, master
-    inline const juce::Colour amber      { 0xffffb13b }; // wave 1
-    inline const juce::Colour glitch     { 0xffff3d6b }; // wave 3
-    inline const juce::Colour cyan       { 0xff38f0ff }; // wave 2
-    inline const juce::Colour purple     { 0xffb47aff }; // LFO
-    inline const juce::Colour blue       { 0xff5b8cff }; // LFO 2
+    // Every section accent is set to the same lightness (OKLab L 0.78), so no section looks brighter than another.
+    inline const juce::Colour phosphor   { 0xff51d674 }; // title, envelope, master
+    inline const juce::Colour amber      { 0xfff3a52a }; // MPE finger 1
+    inline const juce::Colour glitch     { 0xffff93a0 }; // MPE finger 3, title glitch
+    inline const juce::Colour cyan       { 0xff00cfde }; // MPE finger 2, MPE knobs
+    inline const juce::Colour purple     { 0xffc7a2ff }; // LFO 1
+    inline const juce::Colour blue       { 0xff94b6ff }; // LFO 2
 
     // Waves are warm (amber, orange, gold); filters are cool (teal, cyan, pale aqua).
     inline juce::Colour waveColour (int wave)
     {
-        const juce::Colour colours[] { juce::Colour (0xffff8c33), juce::Colour (0xffffd23b), juce::Colour (0xffff5f3d) };
+        const juce::Colour colours[] { juce::Colour (0xffff9b55), juce::Colour (0xffddb200), juce::Colour (0xffff977f) };
         return colours[wave % 3];
     }
 
     inline juce::Colour filterColour (int filter)
     {
-        const juce::Colour colours[] { juce::Colour (0xff2ed8b8), juce::Colour (0xff4ff0f0), juce::Colour (0xff9fd8ff) };
+        const juce::Colour colours[] { juce::Colour (0xff26d4b4), juce::Colour (0xff17d1d1), juce::Colour (0xff87bfe5) };
         return colours[filter % 3];
     }
 
