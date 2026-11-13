@@ -160,6 +160,10 @@ public:
         startStamp = stamp;
         midiChannel = channel;
         expression = {};
+        bendSmoothed = 0.0;
+        bendFrom = bendTarget = 0.0;
+        rampPos = rampLength = 1.0;
+        samplesSinceBendChange = 0.0;
         held = true;
         baseFrequency = juce::MidiMessage::getMidiNoteInHertz (newNote);
 
@@ -209,8 +213,43 @@ public:
     }
 
 private:
+    // Pitch bend arrives as discrete updates. Each update starts a straight ramp from the
+    // current pitch to the new value, lasting as long as the gap since the previous update,
+    // so the pitch moves continuously and the next update picks up where the ramp is.
+    void smoothBend (int n) noexcept
+    {
+        const double target = expression.bendSemitones;
+
+        if (std::abs (target - bendTarget) > 1.0e-9)
+        {
+            const double gap = juce::jlimit (minRampSamples, maxRampSamples, samplesSinceBendChange);
+            bendFrom = bendSmoothed;
+            bendTarget = target;
+            rampLength = gap;
+            rampPos = 0.0;
+            samplesSinceBendChange = 0.0;
+        }
+        samplesSinceBendChange += n;
+
+        for (int i = 0; i < n; ++i)
+        {
+            if (rampPos < rampLength)
+            {
+                rampPos += 1.0;
+                bendSmoothed = bendFrom + (bendTarget - bendFrom) * (rampPos / rampLength);
+            }
+            else
+            {
+                bendSmoothed = bendTarget;
+            }
+
+            bendRamp[(size_t) i] = bendSmoothed;
+        }
+    }
+
     void renderChunk (juce::AudioBuffer<float>& out, int start, int n)
     {
+        smoothBend (n);
         mixBuffer.clear (0, n);
 
         // Each filter takes the waves routed to it, summed, then filters them together.
@@ -285,11 +324,14 @@ private:
         const auto& os = settings.osc[(size_t) o];
         const int numUnison = juce::jlimit (1, maxUnison, os.voices);
         const float norm = 1.0f / std::sqrt ((float) numUnison);
-        const double oscFrequency = baseFrequency
-                                    * std::pow (2.0, (os.pitchSemitones + expression.bendSemitones) / 12.0);
+
+        // Per-sample frequency multiplier: the wave's own pitch plus the smoothed bend.
+        for (int i = 0; i < n; ++i)
+            freqMul[(size_t) i] = std::pow (2.0, (os.pitchSemitones + bendRamp[(size_t) i]) / 12.0);
+
         // Low notes stay centred so the bass keeps its weight in mono; the stereo
         // spread fades in above roughly 110 Hz.
-        const float stereoWidth = juce::jlimit (0.0f, 1.0f, (float) ((oscFrequency - 110.0) / 150.0));
+        const float stereoWidth = juce::jlimit (0.0f, 1.0f, (float) ((baseFrequency * freqMul[0] - 110.0) / 150.0));
 
         for (int u = 0; u < numUnison; ++u)
         {
@@ -299,7 +341,7 @@ private:
                                    ? 2.0f * (float) u / (float) (numUnison - 1) - 1.0f
                                    : 0.0f;
             const double ratio = std::pow (2.0, spread * os.detuneCents / 1200.0);
-            const double inc   = oscFrequency * ratio / sampleRate;
+            const double baseInc = baseFrequency * ratio / sampleRate;
 
             const float angle = (spread * stereoWidth + 1.0f) * juce::MathConstants<float>::pi * 0.25f;
             const float gainL = std::cos (angle) * norm;
@@ -309,6 +351,7 @@ private:
 
             for (int i = 0; i < n; ++i)
             {
+                const double inc = baseInc * freqMul[(size_t) i];
                 const float s = oscSample (os.wave, ph, inc);
                 left[i]  += s * gainL;
                 right[i] += s * gainR;
@@ -321,9 +364,19 @@ private:
 
     }
 
+    static constexpr double minRampSamples = 64.0;    // shortest glide between bend updates, about 1.5 ms at 44.1 kHz
+    static constexpr double maxRampSamples = 4800.0;  // longest glide, about 100 ms at 48 kHz
+
     SynthSettings settings;
     MpeExpression expression;
     juce::ADSR env;
+
+    double bendSmoothed = 0.0;                                // bend in use now, semitones
+    double bendFrom = 0.0, bendTarget = 0.0;                  // the current ramp's start and end
+    double rampPos = 0.0, rampLength = 1.0;                   // position and length of the ramp, samples
+    double samplesSinceBendChange = 0.0;
+    std::array<double, maxChunkSize> bendRamp {};             // smoothed bend per sample
+    std::array<double, maxChunkSize> freqMul {};              // frequency multiplier per sample
 
     std::array<juce::AudioBuffer<float>, numOscs> oscBuffers;
     juce::AudioBuffer<float> mixBuffer;
