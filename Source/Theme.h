@@ -14,6 +14,27 @@ namespace ancient::theme
     inline const juce::Colour glitch     { 0xffff3d6b }; // wave 3
     inline const juce::Colour cyan       { 0xff38f0ff }; // wave 2
     inline const juce::Colour purple     { 0xffb47aff }; // LFO
+    inline const juce::Colour blue       { 0xff5b8cff }; // LFO 2
+
+    // Waves are warm (amber, orange, gold); filters are cool (teal, cyan, pale aqua).
+    inline juce::Colour waveColour (int wave)
+    {
+        const juce::Colour colours[] { juce::Colour (0xffff8c33), juce::Colour (0xffffd23b), juce::Colour (0xffff5f3d) };
+        return colours[wave % 3];
+    }
+
+    inline juce::Colour filterColour (int filter)
+    {
+        const juce::Colour colours[] { juce::Colour (0xff2ed8b8), juce::Colour (0xff4ff0f0), juce::Colour (0xff9fd8ff) };
+        return colours[filter % 3];
+    }
+
+    // Each LFO's accent: purple, blue and green. None of them is a wave colour.
+    inline juce::Colour lfoColour (int lfo)
+    {
+        const juce::Colour colours[] { purple, blue, phosphor };
+        return colours[lfo % 3];
+    }
 
     inline juce::Font mono (float size, bool bold = true)
     {

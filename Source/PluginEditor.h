@@ -87,7 +87,7 @@ private:
             g.drawRect (b, 1.0f);
 
             // Corner brackets in the section colour, brighter at high values.
-            g.setColour (accent.withAlpha (0.45f + 0.55f * v));
+            g.setColour (accent.withAlpha (0.85f + 0.15f * v));
             const float len = 9.0f, thick = 2.0f;
             const auto r = b.reduced (3.0f);
             g.drawLine (r.getX(), r.getY(), r.getX() + len, r.getY(), thick);
@@ -109,7 +109,7 @@ private:
             // Assigned to the LFO: purple border and a badge in the top-right corner.
             if (assignedShown)
             {
-                g.setColour (ancient::theme::purple);
+                g.setColour (assignedColour());
                 g.drawRect (b, 2.0f);
 
                 const auto badge = getLocalBounds().reduced (10, 8).removeFromTop (22)
@@ -161,6 +161,15 @@ private:
             return apvts.getRawParameterValue (ancient::modId (paramId, lfo))->load();
         }
 
+        // The colour of the lowest-numbered LFO on this knob, or purple if there is none.
+        juce::Colour assignedColour() const
+        {
+            for (int l = 0; l < ancient::numLfos; ++l)
+                if (amountValue (l) != 0.0f)
+                    return ancient::theme::lfoColour (l);
+            return ancient::theme::purple;
+        }
+
         bool anyAssigned() const
         {
             for (int l = 0; l < ancient::numLfos; ++l)
@@ -198,7 +207,7 @@ private:
                 {
                     assignedShown = assigned;
                     label.setColour (juce::Label::textColourId,
-                                     assigned ? ancient::theme::purple : ancient::theme::text);
+                                     assigned ? assignedColour() : ancient::theme::text);
                     resized();
                     repaint();
                 }
@@ -257,44 +266,38 @@ private:
         std::unique_ptr<ComboAttachment> attachment;
     };
 
-    // One wave column: a titled box, wave graph on top, filter graph below, then the controls.
+    // One wave: its graph, the Wave and Route dropdowns, and the wave's knobs.
     struct OscPanel : juce::Component
     {
         OscPanel (AncientSynthProcessor& processor, int index, juce::Colour accent)
             : titleBox ("WAVE " + juce::String (index + 1), accent, 14.0f),
               sectionColour (accent),
               waveGraph (processor.apvts, index, accent),
-              filterGraph (processor.apvts, index, accent),
-              wave      (processor.apvts, ancient::oscId (index, "wave"), "Wave"),
-              filter    (processor.apvts, ancient::oscId (index, "filter_type"), "Filter"),
-              voices    (processor, ancient::oscId (index, "voices"), "Voices", accent),
-              detune    (processor, ancient::oscId (index, "detune"), "Detune", accent),
-              pitch     (processor, ancient::oscId (index, "pitch"), "Pitch", accent),
-              level     (processor, ancient::oscId (index, "level"), "Level", accent),
-              cutoff    (processor, ancient::oscId (index, "cutoff"), "Cutoff", accent),
-              resonance (processor, ancient::oscId (index, "resonance"), "Resonance", accent)
+              wave  (processor.apvts, ancient::oscId (index, "wave"), "Wave"),
+              route (processor.apvts, ancient::oscRouteId (index), "Route"),
+              voices (processor, ancient::oscId (index, "voices"), "Voices", accent),
+              detune (processor, ancient::oscId (index, "detune"), "Detune", accent),
+              pitch  (processor, ancient::oscId (index, "pitch"), "Pitch", accent),
+              level  (processor, ancient::oscId (index, "level"), "Level", accent)
         {
             addAndMakeVisible (titleBox);
             addAndMakeVisible (waveGraph);
-            addAndMakeVisible (filterGraph);
             addAndMakeVisible (wave);
-            addAndMakeVisible (filter);
+            addAndMakeVisible (route);
             addAndMakeVisible (voices);
             addAndMakeVisible (detune);
             addAndMakeVisible (pitch);
             addAndMakeVisible (level);
-            addAndMakeVisible (cutoff);
-            addAndMakeVisible (resonance);
         }
 
         void paint (juce::Graphics& g) override
         {
             // Dim background tinted with the section colour.
             const auto b = getLocalBounds().toFloat().reduced (1.0f);
-            g.setColour (ancient::theme::box.interpolatedWith (sectionColour, 0.07f));
+            g.setColour (ancient::theme::box.interpolatedWith (sectionColour, 0.10f));
             g.fillRect (b);
-            g.setColour (ancient::theme::boxOutline);
-            g.drawRect (b, 1.0f);
+            g.setColour (sectionColour.withAlpha (0.75f));
+            g.drawRect (b, 1.5f);
         }
 
         void resized() override
@@ -303,42 +306,89 @@ private:
             titleBox.setBounds (b.removeFromTop (30));
             b.removeFromTop (6);
 
-            waveGraph.setBounds (b.removeFromTop (140).reduced (0, 3));
-            filterGraph.setBounds (b.removeFromTop (140).reduced (0, 3));
+            waveGraph.setBounds (b.removeFromTop (110).reduced (0, 3));
 
-            auto comboRow = b.removeFromTop (50);
-            const int half = comboRow.getWidth() / 2;
-            wave.setBounds (comboRow.removeFromLeft (half).reduced (4, 0));
-            filter.setBounds (comboRow.reduced (4, 0));
+            auto choices = b.removeFromTop (44);
+            wave.setBounds (choices.removeFromLeft (choices.getWidth() / 2).reduced (4, 0));
+            route.setBounds (choices.reduced (4, 0));
+            b.removeFromTop (6);
 
-            auto rowA = b.removeFromTop (b.getHeight() / 2);
-            const int third = rowA.getWidth() / 3;
-            voices.setBounds (rowA.removeFromLeft (third));
-            detune.setBounds (rowA.removeFromLeft (third));
-            pitch.setBounds (rowA);
-
-            const int thirdB = b.getWidth() / 3;
-            level.setBounds (b.removeFromLeft (thirdB));
-            cutoff.setBounds (b.removeFromLeft (thirdB));
-            resonance.setBounds (b);
+            // Voices and Detune on top, Pitch and Level below.
+            auto top = b.removeFromTop (b.getHeight() / 2);
+            voices.setBounds (top.removeFromLeft (top.getWidth() / 2));
+            detune.setBounds (top);
+            pitch.setBounds (b.removeFromLeft (b.getWidth() / 2));
+            level.setBounds (b);
         }
 
         // Adds this panel's modulatable knobs to the list the editor uses for LFO drops.
         void gatherKnobs (std::vector<Knob*>& out)
         {
-            out.insert (out.end(), { &voices, &detune, &pitch, &level, &cutoff, &resonance });
+            out.insert (out.end(), { &voices, &detune, &pitch, &level });
         }
 
         ancient::theme::Box titleBox;
         juce::Colour sectionColour;
         ancient::ui::WaveGraph waveGraph;
-        ancient::ui::FilterGraph filterGraph;
         Choice wave;
-        Choice filter;
+        Choice route;
         Knob voices;
         Knob detune;
         Knob pitch;
         Knob level;
+    };
+
+    // One shared filter: its graph, type, and cutoff and resonance. Waves are routed to it.
+    struct FilterPanel : juce::Component
+    {
+        FilterPanel (AncientSynthProcessor& processor, int index, juce::Colour accent)
+            : titleBox ("FILTER " + juce::String (index + 1), accent, 14.0f),
+              sectionColour (accent),
+              filterGraph (processor.apvts, index, accent),
+              type (processor.apvts, ancient::oscId (index, "filter_type"), "Type"),
+              cutoff (processor, ancient::oscId (index, "cutoff"), "Cutoff", accent),
+              resonance (processor, ancient::oscId (index, "resonance"), "Resonance", accent)
+        {
+            addAndMakeVisible (titleBox);
+            addAndMakeVisible (filterGraph);
+            addAndMakeVisible (type);
+            addAndMakeVisible (cutoff);
+            addAndMakeVisible (resonance);
+        }
+
+        void paint (juce::Graphics& g) override
+        {
+            const auto b = getLocalBounds().toFloat().reduced (1.0f);
+            g.setColour (ancient::theme::box.interpolatedWith (sectionColour, 0.10f));
+            g.fillRect (b);
+            g.setColour (sectionColour.withAlpha (0.75f));
+            g.drawRect (b, 1.5f);
+        }
+
+        void resized() override
+        {
+            auto b = getLocalBounds().reduced (10);
+            titleBox.setBounds (b.removeFromTop (30));
+            b.removeFromTop (6);
+
+            filterGraph.setBounds (b.removeFromTop (110).reduced (0, 3));
+            type.setBounds (b.removeFromTop (44).reduced (4, 0));
+            b.removeFromTop (6);
+
+            cutoff.setBounds (b.removeFromLeft (b.getWidth() / 2));
+            resonance.setBounds (b);
+        }
+
+        // Adds this filter's knobs to the list the editor uses for LFO drops.
+        void gatherKnobs (std::vector<Knob*>& out)
+        {
+            out.insert (out.end(), { &cutoff, &resonance });
+        }
+
+        ancient::theme::Box titleBox;
+        juce::Colour sectionColour;
+        ancient::ui::FilterGraph filterGraph;
+        Choice type;
         Knob cutoff;
         Knob resonance;
     };
@@ -363,11 +413,11 @@ private:
 
             auto full = getLocalBounds().toFloat().reduced (1.0f);
             // Lit up while the pointer is over it, so it reads as something to drag.
-            g.setColour (hovered ? ancient::theme::box.interpolatedWith (ancient::theme::purple, 0.22f) : ancient::theme::box);
+            g.setColour (hovered ? ancient::theme::box.interpolatedWith (ancient::theme::lfoColour (lfo), 0.22f) : ancient::theme::box);
             g.fillRect (full);
-            g.setColour (hovered ? ancient::theme::purple : ancient::theme::purple.withAlpha (0.8f));
+            g.setColour (hovered ? ancient::theme::lfoColour (lfo) : ancient::theme::lfoColour (lfo).withAlpha (0.8f));
             g.drawRect (full, hovered ? 2.0f : 1.0f);
-            g.setColour (ancient::theme::purple.withAlpha (hovered ? 0.8f : 0.4f));
+            g.setColour (ancient::theme::lfoColour (lfo).withAlpha (hovered ? 0.8f : 0.4f));
             g.drawRect (full.reduced (4.0f), 1.0f);
 
             auto wave = full.reduced (12.0f, 10.0f).withTrimmedBottom (14.0f);
@@ -381,7 +431,7 @@ private:
                 if (i == 0) path.startNewSubPath (px, py);
                 else        path.lineTo (px, py);
             }
-            g.setColour (hovered ? ancient::theme::text : ancient::theme::purple);
+            g.setColour (hovered ? ancient::theme::text : ancient::theme::lfoColour (lfo));
             g.strokePath (path, juce::PathStrokeType (hovered ? 2.6f : 1.6f));
 
             g.setColour (ancient::theme::text.withAlpha (hovered ? 1.0f : 0.6f));
@@ -444,7 +494,7 @@ private:
             slider.setColour (juce::Slider::textBoxTextColourId, ancient::theme::text);
             slider.setColour (juce::Slider::textBoxBackgroundColourId, ancient::theme::background);
             slider.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
-            slider.setColour (juce::Slider::trackColourId, ancient::theme::purple);
+            slider.setColour (juce::Slider::trackColourId, ancient::theme::lfoColour (lfo));
 
             clearButton.setButtonText ("x");
             clearButton.onClick = [this] { slider.setValue (0.0, juce::sendNotificationSync); };
@@ -488,7 +538,7 @@ private:
         LfoPanel (AncientSynthProcessor& processor, int lfoIndex, DragCallback onDrag)
             : apvts (processor.apvts),
               lfo (lfoIndex),
-              titleBox ("LFO " + juce::String (lfoIndex + 1), ancient::theme::purple, 14.0f),
+              titleBox ("LFO " + juce::String (lfoIndex + 1), ancient::theme::lfoColour (lfo), 14.0f),
               tile (processor.apvts, lfoIndex, std::move (onDrag)),
               mode (processor.apvts, ancient::lfoModeId (lfoIndex), "Mode"),
               shape (processor.apvts, ancient::lfoShapeId (lfoIndex), "Shape")
@@ -499,7 +549,7 @@ private:
 
             rateSlider.setSliderStyle (juce::Slider::LinearHorizontal);
             rateSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 66, 18);
-            rateSlider.setColour (juce::Slider::trackColourId, ancient::theme::purple);
+            rateSlider.setColour (juce::Slider::trackColourId, ancient::theme::lfoColour (lfo));
             rateSlider.setColour (juce::Slider::thumbColourId, ancient::theme::text);
             rateSlider.setColour (juce::Slider::textBoxTextColourId, ancient::theme::text);
             rateSlider.setColour (juce::Slider::textBoxBackgroundColourId, ancient::theme::background);
@@ -528,7 +578,7 @@ private:
 
             assignedTitle.setText ("ASSIGNED", juce::dontSendNotification);
             assignedTitle.setFont (ancient::theme::mono (12.0f));
-            assignedTitle.setColour (juce::Label::textColourId, ancient::theme::purple);
+            assignedTitle.setColour (juce::Label::textColourId, ancient::theme::lfoColour (lfo));
 
             for (const auto& target : ancient::modTargets())
             {
@@ -558,7 +608,7 @@ private:
         void paint (juce::Graphics& g) override
         {
             const auto b = getLocalBounds().toFloat().reduced (1.0f);
-            g.setColour (ancient::theme::box.interpolatedWith (ancient::theme::purple, 0.07f));
+            g.setColour (ancient::theme::box.interpolatedWith (ancient::theme::lfoColour (lfo), 0.07f));
             g.fillRect (b);
             g.setColour (ancient::theme::boxOutline);
             g.drawRect (b, 1.0f);
@@ -811,6 +861,7 @@ private:
     ancient::theme::GlitchTitle title { "ANCIENT SYNTH", 26.0f };
 
     std::vector<std::unique_ptr<OscPanel>> oscPanels;
+    std::vector<std::unique_ptr<FilterPanel>> filterPanels;
     ancient::ui::EnvGraph envGraph;
     std::vector<std::unique_ptr<LfoPanel>> lfoPanels;
     juce::TextButton lfoTabs[ancient::numLfos];

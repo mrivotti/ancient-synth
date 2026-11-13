@@ -342,6 +342,7 @@ SynthSettings AncientSynthProcessor::readSettings() const
         os.detuneCents    = modded (oscId (o, "detune"));
         os.pitchSemitones = modded (oscId (o, "pitch"));
         os.level          = modded (oscId (o, "level"));
+        os.route          = juce::jlimit (0, numOscs - 1, juce::roundToInt (value (oscRouteId (o))));
         os.filterType     = static_cast<FilterType> (juce::roundToInt (value (oscId (o, "filter_type"))));
         os.cutoffHz       = modded (oscId (o, "cutoff"));
         os.resonance      = modded (oscId (o, "resonance"));

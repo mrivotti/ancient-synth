@@ -18,6 +18,8 @@ struct OscSettings
     float detuneCents = 0.0f;     // total spread across the unison stack
     float pitchSemitones = 0.0f;  // transposes the whole wave
     float level = 0.5f;
+    int route = 0;                // which shared filter this wave feeds, 0..numOscs-1
+    // The filter in this slot: slot n is filter n. Waves are routed to filters.
     FilterType filterType = FilterType::Off;
     float cutoffHz = 2500.0f;
     float resonance = 0.2f;       // 0..1, mapped to Q
@@ -141,6 +143,7 @@ public:
         for (auto& b : oscBuffers)
             b.setSize (2, maxChunkSize);
         mixBuffer.setSize (2, maxChunkSize);
+        filterBuffer.setSize (2, maxChunkSize);
         kill();
     }
 
@@ -210,16 +213,32 @@ private:
     {
         mixBuffer.clear (0, n);
 
-        for (int o = 0; o < numOscs; ++o)
+        // Each filter takes the waves routed to it, summed, then filters them together.
+        for (int f = 0; f < numOscs; ++f)
         {
-            const auto& os = settings.osc[(size_t) o];
-            if (os.level <= 0.0f)
+            filterBuffer.clear (0, n);
+            bool routed = false;
+
+            for (int o = 0; o < numOscs; ++o)
+            {
+                const auto& os = settings.osc[(size_t) o];
+                if (os.level <= 0.0f || os.route != f)
+                    continue;
+
+                renderOscillator (o, n);
+
+                for (int ch = 0; ch < 2; ++ch)
+                    filterBuffer.addFrom (ch, 0, oscBuffers[(size_t) o], ch, 0, n, os.level);
+                routed = true;
+            }
+
+            if (! routed)
                 continue;
 
-            renderOscillator (o, n);
+            applyFilter (f, n);
 
             for (int ch = 0; ch < 2; ++ch)
-                mixBuffer.addFrom (ch, 0, oscBuffers[(size_t) o], ch, 0, n, os.level);
+                mixBuffer.addFrom (ch, 0, filterBuffer, ch, 0, n);
         }
 
         env.applyEnvelopeToBuffer (mixBuffer, 0, n);
@@ -230,6 +249,29 @@ private:
         const int outChannels = juce::jmin (2, out.getNumChannels());
         for (int ch = 0; ch < outChannels; ++ch)
             out.addFrom (ch, start, mixBuffer, ch, 0, n);
+    }
+
+    // Filters the summed waves in filterBuffer with shared filter f.
+    void applyFilter (int f, int n)
+    {
+        const auto& os = settings.osc[(size_t) f];
+        if (os.filterType == FilterType::Off)
+            return;
+
+        // MPE: pressure opens the cutoff by up to two octaves, slide moves it up or down
+        // by up to an octave and moves the resonance by up to half its range.
+        auto& filter = filters[(size_t) f];
+        const float cutoff = os.cutoffHz * std::pow (2.0f, 2.0f * expression.pressure + expression.slide);
+        const float resonance = juce::jlimit (0.0f, 1.0f, os.resonance + 0.5f * expression.slide);
+        filter.setCoefficients (cutoff, qFromResonance (resonance), (float) sampleRate);
+
+        float* left  = filterBuffer.getWritePointer (0);
+        float* right = filterBuffer.getWritePointer (1);
+        for (int i = 0; i < n; ++i)
+        {
+            left[i]  = filter.process (0, left[i],  os.filterType);
+            right[i] = filter.process (1, right[i], os.filterType);
+        }
     }
 
     void renderOscillator (int o, int n)
@@ -277,21 +319,6 @@ private:
             }
         }
 
-        if (os.filterType != FilterType::Off)
-        {
-            auto& f = filters[(size_t) o];
-            // MPE: pressure opens the cutoff by up to two octaves, slide moves it up or down
-            // by up to an octave and moves the resonance by up to half its range.
-            const float cutoff = os.cutoffHz * std::pow (2.0f, 2.0f * expression.pressure + expression.slide);
-            const float resonance = juce::jlimit (0.0f, 1.0f, os.resonance + 0.5f * expression.slide);
-            f.setCoefficients (cutoff, qFromResonance (resonance), (float) sampleRate);
-
-            for (int i = 0; i < n; ++i)
-            {
-                left[i]  = f.process (0, left[i],  os.filterType);
-                right[i] = f.process (1, right[i], os.filterType);
-            }
-        }
     }
 
     SynthSettings settings;
@@ -300,6 +327,7 @@ private:
 
     std::array<juce::AudioBuffer<float>, numOscs> oscBuffers;
     juce::AudioBuffer<float> mixBuffer;
+    juce::AudioBuffer<float> filterBuffer;   // the waves routed to one filter, before it
 
     std::array<std::array<double, maxUnison>, numOscs> phase {};
     std::array<StateVariableFilter, numOscs> filters {};

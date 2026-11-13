@@ -1,6 +1,6 @@
 # Ancient Synth
 
-A polyphonic synth plugin (VST3, AU and standalone) built with JUCE. It has three waves per voice, each with its own unison, detune, pitch, level and filter, plus a shared ADSR, an LFO you can drag onto any knob, and a preset list. The look matches [ancient-fx](../ancient-fx): an old, glitching CRT terminal.
+A polyphonic synth plugin (VST3, AU and standalone) built with JUCE. It has three waves per voice, each with its own unison, detune, pitch and level, three shared filters that the waves are routed to, plus a shared ADSR, an LFO you can drag onto any knob, and a preset list. The look matches [ancient-fx](../ancient-fx): an old, glitching CRT terminal.
 
 ## Sound engine
 
@@ -11,9 +11,9 @@ Each voice has three waves. Every wave has:
 - **Detune:** 0 to 100 cents, spread evenly across the unison stack.
 - **Pitch:** -24 to +24 semitones.
 - **Level.**
-- **Filter:** Off, Low Pass, High Pass or Band Pass (topology-preserving state variable filter), with cutoff (20 Hz to 20 kHz) and resonance.
+- **Route:** which filter the wave feeds: Filter 1, 2 or 3.
 
-The three waves are filtered separately, summed, and shaped by a shared amplitude ADSR. Eight-voice polyphony with voice stealing.
+The **filters** form their own row under the waves. There are three, each with a type (Off, Low Pass, High Pass or Band Pass; a topology-preserving state variable filter), a cutoff (20 Hz to 20 kHz) and a resonance. Waves routed to the same filter are summed and filtered together, so all three waves can share one filter, or each can have its own. A filter set to Off passes its waves straight through. The filtered output is shaped by a shared amplitude ADSR. Eight-voice polyphony with voice stealing.
 
 ## Modulation
 
@@ -31,7 +31,7 @@ The three start at different rates and shapes.
 - **Live position:** every knob moves to show where it's actually playing, including the LFO movement. Drag a knob to set its stored value.
 - **Non-destructive:** the LFOs are added when the synth reads its settings. A knob's stored value never changes, so removing an assignment returns the knob to where you left it.
 
-Knobs that can be modulated are the voices, detune, pitch, level, cutoff and resonance of each wave, plus the ADSR and master. The LFO rates and the wave and filter dropdowns can't be modulated.
+Knobs that can be modulated are the voices, detune, pitch and level of each wave, the cutoff and resonance of each filter, plus the ADSR and master. The LFO rates and the dropdowns can't be modulated.
 
 ## MPE
 
@@ -44,7 +44,7 @@ The synth accepts MPE (MIDI Polyphonic Expression) controllers such as ROLI Seab
 
 Three knobs in the bottom row set how far each input reaches: **MPE Bend**, **MPE Press** and **MPE Slide**. Each runs from 0 (off) to 1 (full). They are saved with the project and can be automated. A preset sets them too.
 
-Pressure and slide only affect waves whose filter is on. Without MPE the synth ignores pitch bend, pressure and CC74, and behaves as it did before.
+Pressure and slide only affect filters that are on. Without MPE the synth ignores pitch bend, pressure and CC74, and behaves as it did before.
 
 ## Envelope and graphs
 
@@ -54,7 +54,7 @@ Pressure and slide only affect waves whose filter is on. Without MPE the synth i
 
 ## Presets
 
-The dropdown at the top lists 44 presets, grouped by category and labelled with the category as a prefix (for example `Bass: Deep Bass (Long)`). The button beside it filters the list: **ALL**, **MPE** (only the MPE presets) or **NON-MPE** (everything else). Changing the filter doesn't change the sound. If the preset you have loaded is hidden by the filter, the dropdown goes blank until you pick one.
+The dropdown at the top lists 52 presets, grouped by category and labelled with the category as a prefix (for example `Bass: Deep Bass (Long)`). The button beside it filters the list: **ALL**, **MPE** (only the MPE presets) or **NON-MPE** (everything else). Changing the filter doesn't change the sound. If the preset you have loaded is hidden by the filter, the dropdown goes blank until you pick one.
 
 - **Default:** the starting patch.
 - **Bass:** Deep Bass (Long), Sub Bass, Reese Bass, Acid Bass, Rubber Bass, Growl Bass, Hollow Sub, Pluck Bass.
@@ -62,9 +62,9 @@ The dropdown at the top lists 44 presets, grouped by category and labelled with 
 - **Lead:** Saw Lead, Supersaw Lead, Screamer, Legato Swell, Laser Lead, Wobble Lead, Air Lead, Flute Lead, Sync Lead.
 - **Pluck:** Pluck, Bright Pluck, Kalimba, Marimba, Acid Pluck, Sitar Buzz, Hollow Stab, Harp Pluck, Pizzicato.
 - **Other:** Glass Bell, Organ, Brass Stab, Riser FX, Sci-fi Drone, Chiptune.
-- **MPE:** Expressive Lead, Breathing Pad, Slide Bass, Bend Pluck, Vox Lead, Glass Drone. Built for an MPE controller, with the MPE depth knobs set for each one.
+- **MPE:** Expressive Lead, Breathing Pad, Slide Bass, Bend Pluck, Vox Lead, Glass Drone, Ribbon Strings, Soft Keys, Vibrato Lead, Tempo Wobble Pad, Tremolo Strings, Pressure Wah, Sweep Lead, Slow Air. Built for an MPE controller, with the MPE depth knobs set for each one. Bend depth is kept low (0.1 to 0.35) because the controller's bend range can be up to 48 semitones. Some use the LFOs and the shared filters: Vibrato Lead, Tempo Wobble Pad, Tremolo Strings, Pressure Wah and Slow Air set an LFO, and the Pressure Wah and Tempo Wobble Pad share filters.
 
-Presets set knob positions, the envelope and the MPE depths, but they leave LFO assignments alone.
+Presets set knob positions, the envelope, the MPE depths and the wave routing. Most leave the LFOs alone; a preset that uses an LFO sets its shape, speed and assignments, and clears that LFO's old assignments.
 
 ## Build (macOS)
 

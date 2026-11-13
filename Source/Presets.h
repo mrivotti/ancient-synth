@@ -24,6 +24,24 @@ struct MpeDepth
     float bend = 1.0f, pressure = 1.0f, slide = 1.0f;
 };
 
+// One LFO assignment in a preset: a knob's parameter ID and the amount, -1..1.
+struct LfoAssign
+{
+    const char* param;   // e.g. "osc1_cutoff"; nullptr ends the list
+    float amount;
+};
+
+// How a preset sets one LFO. A preset that doesn't use an LFO leaves it alone.
+struct LfoSetup
+{
+    bool used = false;
+    int shape = 0;                // 0 Sine, 1 Triangle, 2 Saw, 3 Square
+    int mode = 0;                 // 0 Hz, 1 Seconds, 2 Tempo
+    float rate = 1.0f;            // Hz, or seconds per cycle in Seconds mode
+    int division = 4;             // Tempo mode: index into the division list (4 is 1/4)
+    LfoAssign assigns[3] {};
+};
+
 struct Preset
 {
     const char* category;   // "" for the default patch; otherwise Bass, Pad, Lead, Pluck, Other or MPE
@@ -32,6 +50,8 @@ struct Preset
     float attack, decay, sustain, release, master;
     bool mpe = false;       // true for presets built for an MPE controller
     MpeDepth depth {};
+    LfoSetup lfos[numLfos] {};
+    int routes[numOscs] { 0, 1, 2 };   // the filter each wave feeds
 };
 
 // The dropdown's filter: every preset, only MPE presets, or only the rest.
@@ -323,56 +343,135 @@ inline const Preset presetList[] {
       0.001f, 0.1f, 0.7f, 0.05f, 0.5f },
 
     // ---- MPE -------------------------------------------------------------------
-    // Built for an MPE controller: pressure opens the filter, slide moves the
-    // resonance, and pitch bend bends each note. The depth values set how far each
-    // input reaches. Filters are on so pressure and slide have something to change.
+    // Built for an MPE controller. Pressure opens the filter from a dark base
+    // (up to two octaves), slide moves cutoff by up to an octave and resonance,
+    // and pitch bend is scaled by the bend depth. The bend depth is kept small
+    // (0.1 to 0.35): the controller's bend range is up to 48 semitones, so full
+    // depth bends each note by up to four octaves.
 
-    // A bright saw stack behind a low pass: press harder to open it, slide for growl.
+    // Saw stack behind a dark low pass. Pressure brightens it, slide adds growl.
     { "MPE", "Expressive Lead",
-      { { 0, 3, 12.0f,   0.0f, 0.5f,  1, 1200.0f, 0.35f },
-        { 1, 1,  0.0f,  12.0f, 0.25f, 1, 1200.0f, 0.35f },
-        { 2, 1,  0.0f,   0.0f, 0.0f,  0, 1200.0f, 0.35f } },
-      0.01f, 0.2f, 0.8f, 0.3f, 0.5f,
-      true, { 1.0f, 1.0f, 1.0f } },
+      { { 0, 3, 10.0f,   0.0f, 0.50f, 1,  700.0f, 0.35f },
+        { 1, 1,  0.0f,  12.0f, 0.20f, 1,  700.0f, 0.35f },
+        { 2, 1,  0.0f,   0.0f, 0.00f, 0, 1200.0f, 0.20f } },
+      0.01f, 0.25f, 0.8f, 0.3f, 0.5f,
+      true, { 0.20f, 1.00f, 0.80f } },
 
-    // Soft triangles and a detuned saw: the pad swells as you press into it.
+    // Soft triangles and a detuned saw. Pressure opens the pad slowly, the bend stays subtle.
     { "MPE", "Breathing Pad",
-      { { 3, 5, 20.0f,   0.0f, 0.45f, 1,  800.0f, 0.2f },
-        { 0, 3, 15.0f, -12.0f, 0.3f,  1,  600.0f, 0.2f },
-        { 2, 1,  0.0f,   0.0f, 0.0f,  0,  800.0f, 0.2f } },
+      { { 3, 5, 18.0f,   0.0f, 0.45f, 1,  500.0f, 0.20f },
+        { 0, 3, 14.0f, -12.0f, 0.25f, 1,  400.0f, 0.25f },
+        { 2, 1,  0.0f,  12.0f, 0.12f, 1, 1200.0f, 0.10f } },
       1.2f, 1.5f, 0.85f, 2.0f, 0.5f,
-      true, { 0.5f, 1.0f, 0.8f } },
+      true, { 0.10f, 0.60f, 0.40f } },
 
-    // A saw and a resonant square an octave down: slide the note for a squelchy growl.
+    // Mono-style bass. Slide sweeps a resonant low pass for a squelch; a sine sub stays closed.
     { "MPE", "Slide Bass",
-      { { 0, 1,  0.0f, -12.0f, 0.6f,  1, 400.0f, 0.5f },
-        { 1, 1,  0.0f, -12.0f, 0.3f,  1, 600.0f, 0.4f },
-        { 2, 1,  0.0f, -24.0f, 0.0f,  0, 600.0f, 0.4f } },
-      0.005f, 0.3f, 0.6f, 0.15f, 0.5f,
-      true, { 0.8f, 0.8f, 1.0f } },
+      { { 0, 1,  0.0f, -12.0f, 0.60f, 1, 350.0f, 0.45f },
+        { 1, 1,  0.0f, -12.0f, 0.30f, 1, 350.0f, 0.45f },
+        { 2, 1,  0.0f, -24.0f, 0.25f, 0, 900.0f, 0.30f } },
+      0.005f, 0.25f, 0.7f, 0.12f, 0.5f,
+      true, { 0.15f, 0.50f, 0.90f } },
 
-    // A plucked triangle with a square octave: bend notes up and down as you play.
+    // Triangle pluck with a square octave. Bend and pressure work hardest on this one.
     { "MPE", "Bend Pluck",
-      { { 3, 1,  0.0f,   0.0f, 0.6f,  1, 2500.0f, 0.3f },
-        { 1, 1,  0.0f,  12.0f, 0.25f, 1, 2500.0f, 0.3f },
-        { 2, 1,  0.0f,   0.0f, 0.0f,  0, 2500.0f, 0.3f } },
-      0.001f, 0.4f, 0.0f, 0.3f, 0.5f,
-      true, { 1.0f, 0.7f, 0.6f } },
+      { { 3, 1,  0.0f,  0.0f, 0.60f, 1, 1400.0f, 0.30f },
+        { 1, 1,  0.0f, 12.0f, 0.20f, 1, 2200.0f, 0.30f },
+        { 2, 1,  0.0f,  0.0f, 0.00f, 0, 1200.0f, 0.30f } },
+      0.001f, 0.40f, 0.0f, 0.30f, 0.5f,
+      true, { 0.35f, 0.50f, 0.50f } },
 
-    // A sine and a band-pass triangle: a vocal lead that opens and bends with the hand.
+    // Band-pass sine and triangle, a vocal tone. Pressure moves the formant brighter.
     { "MPE", "Vox Lead",
-      { { 2, 1,  0.0f,   0.0f, 0.5f,  3, 1000.0f, 0.6f },
-        { 3, 1,  0.0f,  12.0f, 0.25f, 3, 1400.0f, 0.5f },
-        { 2, 1,  0.0f,   0.0f, 0.0f,  0, 1400.0f, 0.5f } },
-      0.05f, 0.3f, 0.85f, 0.4f, 0.5f,
-      true, { 0.7f, 1.0f, 1.0f } },
+      { { 2, 1,  0.0f,  0.0f, 0.50f, 3,  900.0f, 0.55f },
+        { 3, 2,  8.0f, 12.0f, 0.25f, 3, 1100.0f, 0.50f },
+        { 0, 1,  0.0f, -12.0f, 0.12f, 1,  800.0f, 0.30f } },
+      0.05f, 0.30f, 0.85f, 0.40f, 0.5f,
+      true, { 0.12f, 0.80f, 0.70f } },
 
-    // Slow, wide sine drone with a glassy octave: slide to shift its colour.
+    // Slow sine drone with a glassy octave. Pressure opens it; slide adds a little colour.
     { "MPE", "Glass Drone",
-      { { 2, 3,  8.0f,   0.0f, 0.5f,  1, 3000.0f, 0.2f },
-        { 3, 1,  0.0f,  12.0f, 0.2f,  1, 3000.0f, 0.2f },
-        { 2, 1,  0.0f, -12.0f, 0.2f,  1, 3000.0f, 0.2f } },
+      { { 2, 3,  8.0f,   0.0f, 0.50f, 1, 1200.0f, 0.20f },
+        { 3, 1,  0.0f,  12.0f, 0.20f, 1, 1600.0f, 0.20f },
+        { 2, 1,  0.0f, -12.0f, 0.20f, 1,  900.0f, 0.20f } },
       2.0f, 2.0f, 1.0f, 3.0f, 0.5f,
-      true, { 0.3f, 1.0f, 0.8f } },
+      true, { 0.05f, 1.00f, 0.30f } },
+
+    // Seven detuned saws that swell with pressure. Slide moves the resonance gently.
+    { "MPE", "Ribbon Strings",
+      { { 0, 7, 14.0f,   0.0f, 0.35f, 1,  600.0f, 0.15f },
+        { 0, 5, 20.0f,  12.0f, 0.20f, 1,  500.0f, 0.15f },
+        { 1, 1,  0.0f, -12.0f, 0.12f, 1,  400.0f, 0.20f } },
+      0.5f, 0.8f, 0.9f, 1.0f, 0.5f,
+      true, { 0.12f, 0.90f, 0.35f } },
+
+    // Sine and triangle keys with a quick decay. Pressure brightens the note as it sounds.
+    { "MPE", "Soft Keys",
+      { { 2, 1,  0.0f,  0.0f, 0.60f, 1,  900.0f, 0.15f },
+        { 3, 1,  0.0f, 12.0f, 0.20f, 1, 1800.0f, 0.15f },
+        { 2, 1,  0.0f, 24.0f, 0.08f, 0, 1800.0f, 0.15f } },
+      0.002f, 0.80f, 0.35f, 0.60f, 0.5f,
+      true, { 0.10f, 0.70f, 0.20f } },
+
+    // Vibrato: a sine LFO moves the saw lead's pitch a few tenths of a semitone.
+    { "MPE", "Vibrato Lead",
+      { { 0, 3, 10.0f,   0.0f, 0.50f, 1,  800.0f, 0.35f },
+        { 1, 1,  0.0f,  12.0f, 0.20f, 1,  800.0f, 0.35f },
+        { 2, 1,  0.0f,   0.0f, 0.00f, 0, 1200.0f, 0.20f } },
+      0.01f, 0.25f, 0.8f, 0.3f, 0.5f,
+      true, { 0.25f, 1.00f, 0.60f },
+      { { true, 0, 0, 5.5f, 4, { { "osc1_pitch", 0.015f } } } },
+      { 0, 1, 2 } },
+
+    // Tempo-synced wobble: a triangle LFO on 1/8 notes sweeps the shared filter. All three waves feed it.
+    { "MPE", "Tempo Wobble Pad",
+      { { 3, 5, 18.0f,   0.0f, 0.45f, 1,  600.0f, 0.25f },
+        { 0, 3, 14.0f, -12.0f, 0.25f, 1,  600.0f, 0.25f },
+        { 2, 1,  0.0f,  12.0f, 0.12f, 1, 1200.0f, 0.10f } },
+      1.2f, 1.5f, 0.85f, 2.0f, 0.5f,
+      true, { 0.10f, 0.80f, 0.50f },
+      { { true, 1, 2, 1.0f, 5, { { "osc1_cutoff", 0.30f } } } },
+      { 0, 0, 0 } },
+
+    // Tremolo: a sine LFO pulses the level of the second saw stack. Pressure opens the filter.
+    { "MPE", "Tremolo Strings",
+      { { 0, 7, 14.0f,   0.0f, 0.35f, 1, 2500.0f, 0.15f },
+        { 0, 5, 20.0f,  12.0f, 0.20f, 1, 2500.0f, 0.15f },
+        { 1, 1,  0.0f, -12.0f, 0.12f, 1, 2500.0f, 0.20f } },
+      0.5f, 0.8f, 0.9f, 1.0f, 0.5f,
+      true, { 0.12f, 0.90f, 0.35f },
+      { { true, 0, 0, 4.5f, 4, { { "osc2_level", 0.25f } } } },
+      { 0, 1, 2 } },
+
+    // Wah: a slow triangle LFO on the band-pass filter that the saw and square feed. Pressure gives the bite.
+    { "MPE", "Pressure Wah",
+      { { 0, 3, 12.0f,   0.0f, 0.45f, 3,  700.0f, 0.60f },
+        { 1, 1,  0.0f, -12.0f, 0.30f, 3,  700.0f, 0.60f },
+        { 2, 1,  0.0f,  12.0f, 0.15f, 0,  900.0f, 0.20f } },
+      0.02f, 0.4f, 0.8f, 0.5f, 0.5f,
+      true, { 0.15f, 1.00f, 0.70f },
+      { { false, 0, 0, 1.0f, 4, {} },
+        { true, 1, 1, 8.0f, 4, { { "osc2_cutoff", 0.20f } } } },
+      { 1, 1, 2 } },
+
+    // Sweep: the slide gesture sweeps a high-pass filter with strong resonance.
+    { "MPE", "Sweep Lead",
+      { { 0, 3, 15.0f,  0.0f, 0.40f, 0,  400.0f, 0.50f },
+        { 1, 1,  0.0f,  0.0f, 0.30f, 0,  400.0f, 0.50f },
+        { 0, 1,  0.0f, 12.0f, 0.00f, 2,  600.0f, 0.50f } },
+      0.01f, 0.3f, 0.8f, 0.3f, 0.5f,
+      true, { 0.20f, 0.60f, 1.00f },
+      {},
+      { 2, 2, 2 } },
+
+    // Slow air: a sine LFO with a twelve-second cycle breathes the resonance of the high-passed triangle.
+    { "MPE", "Slow Air",
+      { { 3, 3, 10.0f,  0.0f, 0.45f, 2, 1500.0f, 0.10f },
+        { 2, 1,  0.0f, 12.0f, 0.20f, 2, 3000.0f, 0.10f },
+        { 2, 1,  0.0f, 24.0f, 0.06f, 0, 6000.0f, 0.10f } },
+      1.5f, 1.8f, 0.9f, 2.5f, 0.5f,
+      true, { 0.08f, 1.00f, 0.40f },
+      { { true, 0, 1, 12.0f, 4, { { "osc1_resonance", 0.15f } } } },
+      { 0, 1, 2 } },
 };
 }

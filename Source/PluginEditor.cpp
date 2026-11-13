@@ -32,6 +32,32 @@ void applyPreset (juce::AudioProcessorValueTreeState& apvts, const ancient::Pres
     setParam (apvts, "amp_release", preset.release);
     setParam (apvts, "master",      preset.master);
 
+    for (int o = 0; o < numOscs; ++o)
+        setParam (apvts, oscRouteId (o), (float) preset.routes[o]);
+
+    // An LFO the preset uses gets its speed and shape, and its assignments reset to exactly the preset's.
+    for (int l = 0; l < numLfos; ++l)
+    {
+        const auto& lfo = preset.lfos[l];
+        if (! lfo.used)
+            continue;
+
+        setParam (apvts, lfoShapeId (l),    (float) lfo.shape);
+        setParam (apvts, lfoModeId (l),     (float) lfo.mode);
+        setParam (apvts, lfoRateId (l),     lfo.rate);
+        setParam (apvts, lfoDivisionId (l), (float) lfo.division);
+
+        for (const auto& target : modTargets())
+            setParam (apvts, modId (target.paramId, l), 0.0f);
+
+        for (const auto& assign : lfo.assigns)
+        {
+            if (assign.param == nullptr)
+                break;
+            setParam (apvts, modId (assign.param, l), assign.amount);
+        }
+    }
+
     setParam (apvts, "mpe_bend",     preset.depth.bend);
     setParam (apvts, "mpe_pressure", preset.depth.pressure);
     setParam (apvts, "mpe_slide",    preset.depth.slide);
@@ -89,12 +115,14 @@ AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
     presetFilterButtons[0].setToggleState (true, juce::dontSendNotification);
 
     // Each wave gets its own section colour from the ancient-fx palette.
-    const juce::Colour waveColours[] { ancient::theme::amber, ancient::theme::cyan, ancient::theme::glitch };
 
     for (int i = 0; i < ancient::numOscs; ++i)
     {
-        oscPanels.push_back (std::make_unique<OscPanel> (p, i, waveColours[i]));
+        oscPanels.push_back (std::make_unique<OscPanel> (p, i, ancient::theme::waveColour (i)));
         addAndMakeVisible (*oscPanels.back());
+
+        filterPanels.push_back (std::make_unique<FilterPanel> (p, i, ancient::theme::filterColour (i)));
+        addAndMakeVisible (*filterPanels.back());
     }
 
     addAndMakeVisible (envGraph);
@@ -108,7 +136,7 @@ AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
         auto& tab = lfoTabs[l];
         tab.setButtonText ("LFO " + juce::String (l + 1));
         tab.setColour (juce::TextButton::buttonColourId, ancient::theme::box.brighter (0.05f));
-        tab.setColour (juce::TextButton::buttonOnColourId, ancient::theme::purple.darker (0.55f));
+        tab.setColour (juce::TextButton::buttonOnColourId, ancient::theme::lfoColour (l).darker (0.55f));
         tab.setColour (juce::TextButton::textColourOffId, ancient::theme::text);
         tab.setColour (juce::TextButton::textColourOnId, ancient::theme::text);
         tab.onClick = [this, l] { showLfo (l); };
@@ -147,6 +175,8 @@ AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
     // Every knob an LFO can be dropped on: the wave knobs, then the envelope and master.
     for (auto& panel : oscPanels)
         panel->gatherKnobs (modKnobs);
+    for (auto& panel : filterPanels)
+        panel->gatherKnobs (modKnobs);
     for (auto& knob : bottomKnobs)
         modKnobs.push_back (knob.get());
 
@@ -154,7 +184,7 @@ AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
     addAndMakeVisible (overlay);
 
     // Set the size last: this runs resized(), which needs all children in place.
-    setSize (1500, 966);
+    setSize (1500, 1180);
 }
 
 AncientSynthEditor::~AncientSynthEditor()
@@ -261,6 +291,14 @@ void AncientSynthEditor::resized()
 
     auto bottom = area.removeFromBottom (170);
     area.removeFromBottom (10);
+
+    // The shared filters run in a row under the wave panels.
+    auto filterRow = area.removeFromBottom (336);
+    area.removeFromBottom (10);
+
+    const int filterWidth = filterRow.getWidth() / ancient::numOscs;
+    for (auto& panel : filterPanels)
+        panel->setBounds (filterRow.removeFromLeft (filterWidth).reduced (6));
 
     const int panelWidth = area.getWidth() / ancient::numOscs;
     for (auto& panel : oscPanels)

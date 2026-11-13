@@ -20,6 +20,12 @@ inline juce::String oscId (int osc, const char* suffix)
     return "osc" + juce::String (osc + 1) + "_" + suffix;
 }
 
+// Which shared filter a wave feeds: "Filter 1", "Filter 2" or "Filter 3".
+inline juce::String oscRouteId (int osc)
+{
+    return oscId (osc, "route");
+}
+
 inline juce::ParameterID pid (const juce::String& id)
 {
     return juce::ParameterID { id, 1 };
@@ -124,7 +130,9 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
                                                            NormalisableRange<float> (0.0f, 1.0f),
                                                            defaultLevel[o]));
 
-        layout.add (std::make_unique<AudioParameterChoice> (pid (oscId (o, "filter_type")), name + "Filter",
+        layout.add (std::make_unique<AudioParameterChoice> (pid (oscRouteId (o)), name + "Route",
+                                                            StringArray { "Filter 1", "Filter 2", "Filter 3" }, o));
+        layout.add (std::make_unique<AudioParameterChoice> (pid (oscId (o, "filter_type")), "Filter " + String (o + 1) + " Type",
                                                             filterNames, defaultFilter[o]));
         layout.add (std::make_unique<AudioParameterFloat> (pid (oscId (o, "cutoff")), name + "Cutoff",
                                                            NormalisableRange<float> (20.0f, 20000.0f, 0.0f, 0.3f),
