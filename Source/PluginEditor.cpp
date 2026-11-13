@@ -37,7 +37,7 @@ void applyPreset (juce::AudioProcessorValueTreeState& apvts, const ancient::Pres
 AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
     : AudioProcessorEditor (&p),
       envGraph (p.apvts, ancient::theme::phosphor),
-      lfoPanel (p.apvts)
+      lfoPanel (p.apvts, [this] (juce::Point<int> pos, bool dropped) { lfoDragged (pos, dropped); })
 {
     setLookAndFeel (&laf);
 
@@ -98,6 +98,12 @@ AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
         addAndMakeVisible (*bottomKnobs.back());
     }
 
+    // Every knob an LFO can be dropped on: the wave knobs, then the envelope and master.
+    for (auto& panel : oscPanels)
+        panel->gatherKnobs (modKnobs);
+    for (auto& knob : bottomKnobs)
+        modKnobs.push_back (knob.get());
+
     // The scanline overlay goes on top of everything.
     addAndMakeVisible (overlay);
 
@@ -109,6 +115,25 @@ AncientSynthEditor::~AncientSynthEditor()
 {
     // The look and feel is a member, so detach it before it is destroyed.
     setLookAndFeel (nullptr);
+}
+
+// Follows the LFO tile's pointer: highlights the knob under it, and assigns the LFO on release.
+void AncientSynthEditor::lfoDragged (juce::Point<int> screenPos, bool dropped)
+{
+    AncientSynthEditor::Knob* target = nullptr;
+    for (auto* knob : modKnobs)
+        if (knob->containsScreenPoint (screenPos))
+        {
+            target = knob;
+            break;
+        }
+
+
+    for (auto* knob : modKnobs)
+        knob->setDropHighlight (knob == target && ! dropped);
+
+    if (dropped && target != nullptr)
+        target->assignLfo();
 }
 
 void AncientSynthEditor::paint (juce::Graphics& g)

@@ -1,14 +1,14 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include <functional>
 #include <memory>
 #include <vector>
 #include "Graphs.h"
 #include "PluginProcessor.h"
 #include "Theme.h"
 
-class AncientSynthEditor : public juce::AudioProcessorEditor,
-                           public juce::DragAndDropContainer
+class AncientSynthEditor : public juce::AudioProcessorEditor
 {
 public:
     explicit AncientSynthEditor (AncientSynthProcessor&);
@@ -21,10 +21,14 @@ private:
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
     using ComboAttachment  = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
 
+    // Called by the LFO tile while it is dragged (dropped == false) and when released (dropped == true).
+    using DragCallback = std::function<void (juce::Point<int> screenPos, bool dropped)>;
+
+    void lfoDragged (juce::Point<int> screenPos, bool dropped);
+
     // A rotary knob in a boxed cell with corner brackets and a value bar. Knobs
     // that can be modulated accept an LFO dropped onto them, and light up when assigned.
     struct Knob : juce::Component,
-                  juce::DragAndDropTarget,
                   private juce::Timer
     {
         Knob (juce::AudioProcessorValueTreeState& state, const juce::String& id,
@@ -58,7 +62,13 @@ private:
         void resized() override
         {
             auto area = getLocalBounds().reduced (10, 8);
-            label.setBounds (area.removeFromTop (22));
+            auto labelArea = area.removeFromTop (22);
+
+            // Leave room for the LFO badge when the knob is assigned.
+            if (assignedShown)
+                labelArea.removeFromRight (badgeWidth + 4);
+
+            label.setBounds (labelArea);
             area.removeFromTop (2);
             slider.setBounds (area);
         }
@@ -94,6 +104,20 @@ private:
             g.setColour (accent);
             g.fillRect (bar.withWidth (bar.getWidth() * v));
 
+            // Assigned to the LFO: purple border and a badge in the top-right corner.
+            if (assignedShown)
+            {
+                g.setColour (ancient::theme::purple);
+                g.drawRect (b, 2.0f);
+
+                const auto badge = getLocalBounds().reduced (10, 8).removeFromTop (22)
+                                       .removeFromRight (badgeWidth).withSizeKeepingCentre (badgeWidth, 14).toFloat();
+                g.fillRoundedRectangle (badge, 3.0f);
+                g.setColour (ancient::theme::background);
+                g.setFont (ancient::theme::mono (9.0f));
+                g.drawText ("LFO", badge, juce::Justification::centred, false);
+            }
+
             // Highlight while an LFO is hovering over this knob.
             if (hover)
             {
@@ -102,19 +126,28 @@ private:
             }
         }
 
-        bool isInterestedInDragSource (const SourceDetails& details) override
+        // Called by the editor while an LFO is dragged over this knob.
+        void setDropHighlight (bool on)
         {
-            return canModulate && details.description.toString() == "lfo";
+            if (hover != on)
+            {
+                hover = on;
+                repaint();
+            }
         }
 
-        void itemDragEnter (const SourceDetails&) override { hover = true; repaint(); }
-        void itemDragExit (const SourceDetails&) override  { hover = false; repaint(); }
+        bool canAcceptLfo() const { return canModulate; }
 
-        void itemDropped (const SourceDetails&) override
+        bool containsScreenPoint (juce::Point<int> screenPos) const
+        {
+            return canModulate && getScreenBounds().contains (screenPos);
+        }
+
+        // Assigns the LFO at 50% when the knob has none; the amount is then
+        // adjusted in the assignment list.
+        void assignLfo()
         {
             hover = false;
-            // Dropping onto an unassigned knob starts at 50%; the amount is then
-            // adjusted in the assignment list.
             if (auto* amount = apvts.getParameter (ancient::modId (paramId)))
                 if (amountValue() == 0.0f)
                     amount->setValueNotifyingHost (amount->convertTo0to1 (0.5f));
@@ -144,10 +177,14 @@ private:
                 {
                     assignedShown = assigned;
                     label.setColour (juce::Label::textColourId,
-                                     assigned ? accent : ancient::theme::text);
+                                     assigned ? ancient::theme::purple : ancient::theme::text);
+                    resized();
+                    repaint();
                 }
             }
         }
+
+        static constexpr int badgeWidth = 30;
 
         juce::AudioProcessorValueTreeState& apvts;
         juce::String paramId;
@@ -264,6 +301,12 @@ private:
             resonance.setBounds (b);
         }
 
+        // Adds this panel's modulatable knobs to the list the editor uses for LFO drops.
+        void gatherKnobs (std::vector<Knob*>& out)
+        {
+            out.insert (out.end(), { &voices, &detune, &pitch, &level, &cutoff, &resonance });
+        }
+
         ancient::theme::Box titleBox;
         juce::Colour sectionColour;
         ancient::ui::WaveGraph waveGraph;
@@ -282,7 +325,8 @@ private:
     struct LfoTile : juce::Component,
                      private juce::Timer
     {
-        explicit LfoTile (juce::AudioProcessorValueTreeState& state) : apvts (state)
+        LfoTile (juce::AudioProcessorValueTreeState& state, DragCallback callback)
+            : apvts (state), onDrag (std::move (callback))
         {
             startTimerHz (15);
         }
@@ -322,28 +366,25 @@ private:
             g.drawText ("DRAG ONTO A KNOB", full.removeFromBottom (16.0f), juce::Justification::centred, false);
         }
 
-        void mouseDown (const juce::MouseEvent&) override { dragging = false; }
-
+        // The tile keeps receiving mouse events while the button is held, even outside
+        // its bounds, so the editor can follow the pointer over the knobs.
         void mouseDrag (const juce::MouseEvent& e) override
         {
-            if (dragging || e.getDistanceFromDragStart() < 4)
-                return;
-
-            if (auto* container = juce::DragAndDropContainer::findParentDragContainerFor (this))
-            {
-                dragging = true;
-                container->startDragging (juce::String ("lfo"), this,
-                                          createComponentSnapshot (getLocalBounds(), true, 0.8f), false);
-            }
+            if (onDrag)
+                onDrag (e.getScreenPosition(), false);
         }
 
-        void mouseUp (const juce::MouseEvent&) override { dragging = false; }
+        void mouseUp (const juce::MouseEvent& e) override
+        {
+            if (onDrag)
+                onDrag (e.getScreenPosition(), true);
+        }
 
     private:
         void timerCallback() override { repaint(); }
 
         juce::AudioProcessorValueTreeState& apvts;
-        bool dragging = false;
+        DragCallback onDrag;
     };
 
     // One row in the assignment list: a knob name and its amount, from -100% to +100%.
@@ -403,9 +444,9 @@ private:
     struct LfoPanel : juce::Component,
                       private juce::Timer
     {
-        explicit LfoPanel (juce::AudioProcessorValueTreeState& state)
+        LfoPanel (juce::AudioProcessorValueTreeState& state, DragCallback onDrag)
             : titleBox ("LFO", ancient::theme::purple, 14.0f),
-              tile (state),
+              tile (state, std::move (onDrag)),
               rate (state, "lfo_rate", "Rate", ancient::theme::purple, false),
               shape (state, "lfo_shape", "Shape")
         {
@@ -522,6 +563,8 @@ private:
     juce::ComboBox presetBox;
 
     ancient::theme::ScanlineOverlay overlay; // drawn over everything, ignores the mouse
+
+    std::vector<Knob*> modKnobs; // every knob an LFO can be dropped on
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AncientSynthEditor)
 };
