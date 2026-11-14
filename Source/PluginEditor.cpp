@@ -24,6 +24,8 @@ void applyPreset (juce::AudioProcessorValueTreeState& apvts, const ancient::Pres
         setParam (apvts, oscId (o, "filter_type"), (float) s.filter);
         setParam (apvts, oscId (o, "cutoff"),      s.cutoff);
         setParam (apvts, oscId (o, "resonance"),   s.resonance);
+        setParam (apvts, oscId (o, "table"),       (float) s.table);
+        setParam (apvts, oscId (o, "position"),    s.position);
     }
 
     setParam (apvts, "amp_attack",  preset.attack);
@@ -61,22 +63,43 @@ void applyPreset (juce::AudioProcessorValueTreeState& apvts, const ancient::Pres
     setParam (apvts, "mpe_bend",     preset.depth.bend);
     setParam (apvts, "mpe_pressure", preset.depth.pressure);
     setParam (apvts, "mpe_slide",    preset.depth.slide);
+    setParam (apvts, "mpe_morph",    preset.depth.morph);
 }
 }
 
 AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
     : AudioProcessorEditor (&p),
       envGraph (p.apvts, ancient::theme::phosphor),
-      mpeKeyboard (p)
+      mpeKeyboard (p),
+      mpeZone (p)
 {
     setLookAndFeel (&laf);
 
-    addAndMakeVisible (title);
+    // Fit the design to the primary display's usable area. Only ever shrinks, never
+    // enlarges past the design size. The margins leave room for the window frame and
+    // for the Dock, which the usable area can still include on macOS.
+    constexpr float fitMarginWidth = 40.0f;
+    constexpr float fitMarginHeight = 120.0f;
+
+    float scale = 1.0f;
+    if (auto* display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
+    {
+        const auto area = display->userBounds;
+        const float fitWidth  = (area.getWidth() - fitMarginWidth) / (float) designWidth;
+        const float fitHeight = (area.getHeight() - fitMarginHeight) / (float) designHeight;
+        scale = juce::jmin (1.0f, fitWidth, fitHeight);
+    }
+
+    // The editor itself must not be transformed, so the controls go in a scaled child.
+    canvas.setTransform (juce::AffineTransform::scale (scale));
+    addAndMakeVisible (canvas);
+
+    canvas.addAndMakeVisible (title);
 
     presetLabel.setText ("PRESET", juce::dontSendNotification);
     presetLabel.setFont (ancient::theme::mono (13.0f));
     presetLabel.setColour (juce::Label::textColourId, ancient::theme::phosphor);
-    addAndMakeVisible (presetLabel);
+    canvas.addAndMakeVisible (presetLabel);
 
     presetBox.setColour (juce::ComboBox::backgroundColourId, ancient::theme::box.brighter (0.05f));
     presetBox.setColour (juce::ComboBox::textColourId, ancient::theme::text);
@@ -91,7 +114,7 @@ AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
         if (index >= 0)
             applyPreset (p.apvts, ancient::presetList[index]);
     };
-    addAndMakeVisible (presetBox);
+    canvas.addAndMakeVisible (presetBox);
 
     // Three radio buttons side by side: ALL, MPE, NON-MPE.
     const char* filterLabels[] { "ALL", "MPE", "NON-MPE" };
@@ -110,7 +133,7 @@ AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
                 presetFilterButtons[j].setToggleState (j == i, juce::dontSendNotification);
             refreshPresetList();
         };
-        addAndMakeVisible (button);
+        canvas.addAndMakeVisible (button);
     }
     presetFilterButtons[0].setToggleState (true, juce::dontSendNotification);
 
@@ -119,19 +142,19 @@ AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
     for (int i = 0; i < ancient::numOscs; ++i)
     {
         oscPanels.push_back (std::make_unique<OscPanel> (p, i, ancient::theme::waveColour (i)));
-        addAndMakeVisible (*oscPanels.back());
+        canvas.addAndMakeVisible (*oscPanels.back());
 
         filterPanels.push_back (std::make_unique<FilterPanel> (p, i, ancient::theme::filterColour (i)));
-        addAndMakeVisible (*filterPanels.back());
+        canvas.addAndMakeVisible (*filterPanels.back());
     }
 
-    addAndMakeVisible (envGraph);
+    canvas.addAndMakeVisible (envGraph);
     // One LFO panel per LFO, with a tab for each. The tabs show one panel at a time.
     for (int l = 0; l < ancient::numLfos; ++l)
     {
         lfoPanels.push_back (std::make_unique<LfoPanel> (p, l, [this, l] (juce::Point<int> pos, bool dropped)
                                                              { lfoDragged (pos, dropped, l); }));
-        addAndMakeVisible (*lfoPanels.back());
+        canvas.addAndMakeVisible (*lfoPanels.back());
 
         auto& tab = lfoTabs[l];
         tab.setButtonText ("LFO " + juce::String (l + 1));
@@ -140,10 +163,11 @@ AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
         tab.setColour (juce::TextButton::textColourOffId, ancient::theme::text);
         tab.setColour (juce::TextButton::textColourOnId, ancient::theme::text);
         tab.onClick = [this, l] { showLfo (l); };
-        addAndMakeVisible (tab);
+        canvas.addAndMakeVisible (tab);
     }
     showLfo (0);
-    addAndMakeVisible (mpeKeyboard);
+    canvas.addAndMakeVisible (mpeKeyboard);
+    canvas.addAndMakeVisible (mpeZone);
 
     const std::pair<const char*, const char*> bottom[] {
         { "amp_attack",  "Attack" },
@@ -156,20 +180,7 @@ AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
     for (const auto& [id, caption] : bottom)
     {
         bottomKnobs.push_back (std::make_unique<Knob> (p, id, caption, ancient::theme::phosphor));
-        addAndMakeVisible (*bottomKnobs.back());
-    }
-
-    // MPE depth knobs. They are not LFO targets, so they sit outside modKnobs.
-    const std::pair<const char*, const char*> mpe[] {
-        { "mpe_bend",     "MPE Bend" },
-        { "mpe_pressure", "MPE Press" },
-        { "mpe_slide",    "MPE Slide" },
-    };
-
-    for (const auto& [id, caption] : mpe)
-    {
-        bottomKnobs.push_back (std::make_unique<Knob> (p, id, caption, ancient::theme::cyan, false));
-        addAndMakeVisible (*bottomKnobs.back());
+        canvas.addAndMakeVisible (*bottomKnobs.back());
     }
 
     // Every knob an LFO can be dropped on: the wave knobs, then the envelope and master.
@@ -184,7 +195,8 @@ AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
     addAndMakeVisible (overlay);
 
     // Set the size last: this runs resized(), which needs all children in place.
-    setSize (1500, 1180);
+    setSize (juce::roundToInt ((float) designWidth * scale),
+             juce::roundToInt ((float) designHeight * scale));
 }
 
 AncientSynthEditor::~AncientSynthEditor()
@@ -259,7 +271,9 @@ void AncientSynthEditor::paint (juce::Graphics& g)
 
 void AncientSynthEditor::resized()
 {
-    auto area = getLocalBounds().reduced (12);
+    // Everything below is laid out in design coordinates; the canvas scales it to the window.
+    canvas.setBounds (0, 0, designWidth, designHeight);
+    auto area = canvas.getLocalBounds().reduced (12);
 
     // Top row: glitching title on the left, preset dropdown on the right.
     auto top = area.removeFromTop (44);
@@ -280,6 +294,11 @@ void AncientSynthEditor::resized()
     // The LFO column runs down the right-hand side, beside the wave panels.
     // The LFO column: a row of tabs, then the selected LFO's panel.
     auto lfoColumn = area.removeFromRight (520);
+
+    // The MPE zone sits at the foot of the column, level with the envelope row.
+    mpeZone.setBounds (lfoColumn.removeFromBottom (170));
+    lfoColumn.removeFromBottom (10);
+
     auto tabRow = lfoColumn.removeFromTop (26);
     const int tabWidth = tabRow.getWidth() / ancient::numLfos;
     for (auto& tab : lfoTabs)
