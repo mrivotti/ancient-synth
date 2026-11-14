@@ -2,6 +2,7 @@
 
 #include <JuceHeader.h>
 #include <vector>
+#include "Wavetables.h"
 
 namespace ancient
 {
@@ -9,7 +10,8 @@ constexpr int numOscs    = 3;   // three "waves"
 constexpr int maxUnison  = 7;   // max unison voices per wave
 constexpr int numVoices  = 8;   // polyphony
 
-enum class Wave { Saw = 0, Square, Sine, Triangle };
+// Wavetable plays the table chosen by the Table dropdown, at the wave's Position.
+enum class Wave { Saw = 0, Square, Sine, Triangle, Wavetable };
 enum class FilterType { Off = 0, LowPass, HighPass, BandPass };
 
 constexpr int numLfos = 3;  // LFO 1 keeps the original parameter IDs; 2 and 3 are added after it
@@ -86,6 +88,7 @@ inline std::vector<ModTarget> modTargets()
         targets.push_back ({ oscId (o, "level"),     prefix + "Level" });
         targets.push_back ({ oscId (o, "cutoff"),    prefix + "Cutoff" });
         targets.push_back ({ oscId (o, "resonance"), prefix + "Resonance" });
+        targets.push_back ({ oscId (o, "position"),  prefix + "Position" });
     }
 
     targets.push_back ({ "amp_attack",  "Amp Attack" });
@@ -103,7 +106,7 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
 
     AudioProcessorValueTreeState::ParameterLayout layout;
 
-    const StringArray waveNames   { "Saw", "Square", "Sine", "Triangle" };
+    const StringArray waveNames   { "Saw", "Square", "Sine", "Triangle", "Wavetable" };
     const StringArray filterNames { "Off", "Low Pass", "High Pass", "Band Pass" };
 
     const int   defaultWave[numOscs]    { 0, 1, 2 };
@@ -119,6 +122,10 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
 
         layout.add (std::make_unique<AudioParameterChoice> (pid (oscId (o, "wave")), name + "Wave",
                                                             waveNames, defaultWave[o]));
+        layout.add (std::make_unique<AudioParameterChoice> (pid (oscId (o, "table")), name + "Table",
+                                                            StringArray { wt::tableNames, wt::numTables }, 0));
+        layout.add (std::make_unique<AudioParameterFloat> (pid (oscId (o, "position")), name + "Position",
+                                                           NormalisableRange<float> (0.0f, 1.0f), 0.0f));
         layout.add (std::make_unique<AudioParameterInt> (pid (oscId (o, "voices")), name + "Voices",
                                                          1, maxUnison, defaultVoices[o]));
         layout.add (std::make_unique<AudioParameterFloat> (pid (oscId (o, "detune")), name + "Detune",
@@ -185,11 +192,17 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
                                                        NormalisableRange<float> (0.0f, 1.0f), 1.0f));
     layout.add (std::make_unique<AudioParameterFloat> (pid ("mpe_slide"), "MPE Slide",
                                                        NormalisableRange<float> (0.0f, 1.0f), 1.0f));
+    // Morph: how far pressure moves each wavetable's Position. Off by default, so older presets sound the same.
+    layout.add (std::make_unique<AudioParameterFloat> (pid ("mpe_morph"), "MPE Morph",
+                                                       NormalisableRange<float> (0.0f, 1.0f), 0.0f));
 
     // Auto follows the controller's MPE Configuration Message. On treats channels 2-16 as MPE
     // channels without waiting for it, for controllers that never send one.
     layout.add (std::make_unique<AudioParameterChoice> (pid ("mpe_mode"), "MPE Mode",
                                                         StringArray { "Auto", "On" }, 1));
+
+    // Glide: a note that replaces a held one slides the held voice instead of retriggering.
+    layout.add (std::make_unique<AudioParameterBool> (pid ("glide"), "Glide", true));
 
     return layout;
 }

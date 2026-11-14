@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdint>
 #include "Parameters.h"
+#include "Wavetables.h"
 
 namespace ancient
 {
@@ -19,6 +20,8 @@ struct OscSettings
     float pitchSemitones = 0.0f;  // transposes the whole wave
     float level = 0.5f;
     int route = 0;                // which shared filter this wave feeds, 0..numOscs-1
+    int table = 0;                // wavetable used when wave is Wavetable
+    float position = 0.0f;        // wavetable frame, 0..1
     // The filter in this slot: slot n is filter n. Waves are routed to filters.
     FilterType filterType = FilterType::Off;
     float cutoffHz = 2500.0f;
@@ -38,6 +41,7 @@ struct MpeExpression
     float bendSemitones = 0.0f;  // pitch bend, already scaled by the bend range
     float pressure = 0.0f;       // channel pressure, 0..1: opens the filter cutoff
     float slide = 0.0f;          // CC74, -1..1: shifts the filter resonance
+    float morph = 0.0f;          // 0..1: added to every wavetable's Position
 };
 
 //==============================================================================
@@ -76,6 +80,9 @@ inline float oscSample (Wave wave, double phase, double dt) noexcept
             s -= polyBlep (shifted, dt);
             return (float) s;
         }
+
+        case Wave::Wavetable:
+            return 0.0f;  // read from a table by the voice, not from a formula
 
         case Wave::Saw:
         default:
@@ -164,6 +171,8 @@ public:
         bendFrom = bendTarget = 0.0;
         rampPos = rampLength = 1.0;
         samplesSinceBendChange = 0.0;
+        positionReady = false;
+        glideSemitones = 0.0;
         held = true;
         baseFrequency = juce::MidiMessage::getMidiNoteInHertz (newNote);
 
@@ -176,6 +185,20 @@ public:
             f.reset();
 
         env.noteOn();
+    }
+
+    // A new note takes over this voice without retriggering the envelope. The pitch
+    // starts at the old note and slides to the new one over about 30 ms.
+    void glideTo (int newNote, uint64_t stamp, int channel)
+    {
+        glideSemitones += (double) note - (double) newNote;
+        glideDecay = std::exp (-1.0 / (0.03 * sampleRate));
+
+        note = newNote;
+        startStamp = stamp;
+        midiChannel = channel;
+        held = true;
+        baseFrequency = juce::MidiMessage::getMidiNoteInHertz (newNote);
     }
 
     void noteOff()
@@ -247,9 +270,42 @@ private:
         }
     }
 
+    // Wavetable Position, moved toward its target over about 20 ms. The first call snaps to
+    // the target, so a new note starts at the right frame.
+    void updatePositions (int n) noexcept
+    {
+        const double coeff = 1.0 - std::exp (-(double) n / (0.02 * sampleRate));
+
+        for (int o = 0; o < numOscs; ++o)
+        {
+            const double target = juce::jlimit (0.0, 1.0, (double) settings.osc[(size_t) o].position + expression.morph);
+
+            if (! positionReady)
+                positionSmoothed[(size_t) o] = target;
+            else
+                positionSmoothed[(size_t) o] += (target - positionSmoothed[(size_t) o]) * coeff;
+        }
+
+        positionReady = true;
+    }
+
+    // The glide offset, per sample, decaying toward zero.
+    void updateGlide (int n) noexcept
+    {
+        double g = glideSemitones;
+        for (int i = 0; i < n; ++i)
+        {
+            glideRamp[(size_t) i] = g;
+            g *= glideDecay;
+        }
+        glideSemitones = std::abs (g) < 1.0e-4 ? 0.0 : g;
+    }
+
     void renderChunk (juce::AudioBuffer<float>& out, int start, int n)
     {
         smoothBend (n);
+        updateGlide (n);
+        updatePositions (n);
         mixBuffer.clear (0, n);
 
         // Each filter takes the waves routed to it, summed, then filters them together.
@@ -325,13 +381,21 @@ private:
         const int numUnison = juce::jlimit (1, maxUnison, os.voices);
         const float norm = 1.0f / std::sqrt ((float) numUnison);
 
-        // Per-sample frequency multiplier: the wave's own pitch plus the smoothed bend.
+        // Per-sample frequency multiplier: the wave's own pitch, the smoothed bend and any glide.
+        float maxMul = 1.0f;
         for (int i = 0; i < n; ++i)
-            freqMul[(size_t) i] = std::pow (2.0, (os.pitchSemitones + bendRamp[(size_t) i]) / 12.0);
+        {
+            freqMul[(size_t) i] = std::pow (2.0, (os.pitchSemitones + bendRamp[(size_t) i] + glideRamp[(size_t) i]) / 12.0);
+            maxMul = std::max (maxMul, (float) freqMul[(size_t) i]);
+        }
 
         // Low notes stay centred so the bass keeps its weight in mono; the stereo
         // spread fades in above roughly 110 Hz.
         const float stereoWidth = juce::jlimit (0.0f, 1.0f, (float) ((baseFrequency * freqMul[0] - 110.0) / 150.0));
+
+        const bool useTable = os.wave == Wave::Wavetable;
+        const auto& table = wt::tables()[(size_t) juce::jlimit (0, wt::numTables - 1, os.table)];
+        const auto frames = wt::Table::framesAt ((float) positionSmoothed[(size_t) o]);
 
         for (int u = 0; u < numUnison; ++u)
         {
@@ -347,12 +411,15 @@ private:
             const float gainL = std::cos (angle) * norm;
             const float gainR = std::sin (angle) * norm;
 
+            // The table level is chosen once per unison voice, for its highest frequency in this chunk.
+            const int level = useTable ? wt::Table::levelFor (baseFrequency * ratio * maxMul, sampleRate) : 0;
+
             double& ph = phase[(size_t) o][(size_t) u];
 
             for (int i = 0; i < n; ++i)
             {
                 const double inc = baseInc * freqMul[(size_t) i];
-                const float s = oscSample (os.wave, ph, inc);
+                const float s = useTable ? table.read (level, frames, ph) : oscSample (os.wave, ph, inc);
                 left[i]  += s * gainL;
                 right[i] += s * gainR;
 
@@ -375,6 +442,11 @@ private:
     double bendFrom = 0.0, bendTarget = 0.0;                  // the current ramp's start and end
     double rampPos = 0.0, rampLength = 1.0;                   // position and length of the ramp, samples
     double samplesSinceBendChange = 0.0;
+    std::array<double, numOscs> positionSmoothed {};          // wavetable Position in use, 0..1
+    bool positionReady = false;
+    double glideSemitones = 0.0;                              // pitch still to slide from the previous note
+    double glideDecay = 1.0;                                  // per-sample factor for that slide
+    std::array<double, maxChunkSize> glideRamp {};            // glide offset per sample
     std::array<double, maxChunkSize> bendRamp {};             // smoothed bend per sample
     std::array<double, maxChunkSize> freqMul {};              // frequency multiplier per sample
 

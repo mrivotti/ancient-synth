@@ -22,6 +22,13 @@ private:
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
     using ComboAttachment  = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
 
+    // The controls are laid out at this size on the canvas, then the canvas is scaled
+    // down if the screen is too small for the whole window. Declared before every
+    // control so the controls are destroyed first.
+    static constexpr int designWidth = 1500;
+    static constexpr int designHeight = 1240;
+    juce::Component canvas;
+
     // Called by the LFO tile while it is dragged (dropped == false) and when released (dropped == true).
     using DragCallback = std::function<void (juce::Point<int> screenPos, bool dropped)>;
 
@@ -266,7 +273,8 @@ private:
         std::unique_ptr<ComboAttachment> attachment;
     };
 
-    // One wave: its graph, the Wave and Route dropdowns, and the wave's knobs.
+    // One wave: its graph, the Wave and Route dropdowns, the wave's knobs, and the
+    // wavetable Table and Position (used when Wave is Wavetable).
     struct OscPanel : juce::Component
     {
         OscPanel (AncientSynthProcessor& processor, int index, juce::Colour accent)
@@ -278,7 +286,9 @@ private:
               voices (processor, ancient::oscId (index, "voices"), "Voices", accent),
               detune (processor, ancient::oscId (index, "detune"), "Detune", accent),
               pitch  (processor, ancient::oscId (index, "pitch"), "Pitch", accent),
-              level  (processor, ancient::oscId (index, "level"), "Level", accent)
+              level  (processor, ancient::oscId (index, "level"), "Level", accent),
+              table  (processor.apvts, ancient::oscId (index, "table"), "Table"),
+              position (processor, ancient::oscId (index, "position"), "Position", accent)
         {
             addAndMakeVisible (titleBox);
             addAndMakeVisible (waveGraph);
@@ -288,6 +298,8 @@ private:
             addAndMakeVisible (detune);
             addAndMakeVisible (pitch);
             addAndMakeVisible (level);
+            addAndMakeVisible (table);
+            addAndMakeVisible (position);
         }
 
         void paint (juce::Graphics& g) override
@@ -306,25 +318,30 @@ private:
             titleBox.setBounds (b.removeFromTop (30));
             b.removeFromTop (6);
 
-            waveGraph.setBounds (b.removeFromTop (110).reduced (0, 3));
+            waveGraph.setBounds (b.removeFromTop (96).reduced (0, 3));
 
             auto choices = b.removeFromTop (44);
             wave.setBounds (choices.removeFromLeft (choices.getWidth() / 2).reduced (4, 0));
             route.setBounds (choices.reduced (4, 0));
             b.removeFromTop (6);
 
-            // Voices and Detune on top, Pitch and Level below.
-            auto top = b.removeFromTop (b.getHeight() / 2);
+            // Three rows: Voices and Detune, Pitch and Level, then Table beside Position.
+            auto top = b.removeFromTop (b.getHeight() / 3);
             voices.setBounds (top.removeFromLeft (top.getWidth() / 2));
             detune.setBounds (top);
-            pitch.setBounds (b.removeFromLeft (b.getWidth() / 2));
-            level.setBounds (b);
+
+            auto middle = b.removeFromTop (b.getHeight() / 2);
+            pitch.setBounds (middle.removeFromLeft (middle.getWidth() / 2));
+            level.setBounds (middle);
+
+            table.setBounds (b.removeFromLeft (b.getWidth() / 2).removeFromTop (44).reduced (4, 0));
+            position.setBounds (b);
         }
 
         // Adds this panel's modulatable knobs to the list the editor uses for LFO drops.
         void gatherKnobs (std::vector<Knob*>& out)
         {
-            out.insert (out.end(), { &voices, &detune, &pitch, &level });
+            out.insert (out.end(), { &voices, &detune, &pitch, &level, &position });
         }
 
         ancient::theme::Box titleBox;
@@ -336,6 +353,8 @@ private:
         Knob detune;
         Knob pitch;
         Knob level;
+        Choice table;
+        Knob position;
     };
 
     // One shared filter: its graph, type, and cutoff and resonance. Waves are routed to it.
@@ -720,6 +739,68 @@ private:
     };
 
     ancient::theme::LookAndFeel laf;
+
+    // The MPE zone, under the LFO column. Its four depth knobs are not LFO targets.
+    struct MpeZone : juce::Component
+    {
+        MpeZone (AncientSynthProcessor& processor)
+            : titleBox ("MPE", ancient::theme::cyan, 14.0f)
+        {
+            addAndMakeVisible (titleBox);
+
+            // GLIDE on/off, saved with the project like any other parameter.
+            glideButton.setButtonText ("GLIDE");
+            glideButton.setClickingTogglesState (true);
+            glideButton.setColour (juce::TextButton::buttonColourId, ancient::theme::box.brighter (0.05f));
+            glideButton.setColour (juce::TextButton::buttonOnColourId, ancient::theme::cyan.darker (0.55f));
+            glideButton.setColour (juce::TextButton::textColourOffId, ancient::theme::text);
+            glideButton.setColour (juce::TextButton::textColourOnId, ancient::theme::background);
+            glideAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (processor.apvts, "glide", glideButton);
+            addAndMakeVisible (glideButton);
+
+            const std::pair<const char*, const char*> depths[] {
+                { "mpe_bend",     "MPE Bend" },
+                { "mpe_pressure", "MPE Press" },
+                { "mpe_slide",    "MPE Slide" },
+                { "mpe_morph",    "MPE Morph" },
+            };
+
+            for (const auto& [id, caption] : depths)
+            {
+                knobs.push_back (std::make_unique<Knob> (processor, id, caption, ancient::theme::cyan, false));
+                addAndMakeVisible (*knobs.back());
+            }
+        }
+
+        void paint (juce::Graphics& g) override
+        {
+            const auto b = getLocalBounds().toFloat().reduced (1.0f);
+            g.setColour (ancient::theme::box.interpolatedWith (ancient::theme::cyan, 0.10f));
+            g.fillRect (b);
+            g.setColour (ancient::theme::cyan.withAlpha (0.75f));
+            g.drawRect (b, 1.5f);
+        }
+
+        void resized() override
+        {
+            auto b = getLocalBounds().reduced (10);
+            titleBox.setBounds (b.removeFromTop (30));
+            b.removeFromTop (4);
+
+            // Four knobs, then the GLIDE switch in the last cell, all the same width.
+            const int cellWidth = b.getWidth() / (int) (knobs.size() + 1);
+            for (auto& knob : knobs)
+                knob->setBounds (b.removeFromLeft (cellWidth));
+
+            // What is left is the last cell. The switch fills it, leaving a margin.
+            glideButton.setBounds (b.reduced (8, 20));
+        }
+
+        ancient::theme::Box titleBox;
+        juce::TextButton glideButton;  // turns the glide handoff on and off
+        std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> glideAttachment;
+        std::vector<std::unique_ptr<Knob>> knobs;
+    };
     // The MPE display along the bottom. The horizontal axis is pitch: one column per
     // semitone, C1 to C7, with each finger's bend moving it between columns. The
     // vertical axis is slide, with the centre line at zero. Marker size is pressure.
@@ -866,6 +947,7 @@ private:
     std::vector<std::unique_ptr<LfoPanel>> lfoPanels;
     juce::TextButton lfoTabs[ancient::numLfos];
     MpeKeyboard mpeKeyboard;
+    MpeZone mpeZone;
     std::vector<std::unique_ptr<Knob>> bottomKnobs; // amp envelope + master
 
     juce::Label presetLabel;

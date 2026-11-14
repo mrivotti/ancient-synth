@@ -1,17 +1,28 @@
 # Ancient Synth
 
-A polyphonic synth plugin (VST3, AU and standalone) built with JUCE. It has three waves per voice, each with its own unison, detune, pitch and level, three shared filters that the waves are routed to, plus a shared ADSR, an LFO you can drag onto any knob, and a preset list. The look matches [ancient-fx](../ancient-fx): an old, glitching CRT terminal.
+A polyphonic synth plugin (VST3, AU and standalone) built with JUCE. It has three waves per voice, each with its own unison, detune, pitch and level, six built-in wavetables with a Position knob to morph through them, three shared filters that the waves are routed to, plus a shared ADSR, an LFO you can drag onto any knob, and a preset list. The look matches [ancient-fx](../ancient-fx): an old, glitching CRT terminal.
 
 ## Sound engine
 
 Each voice has three waves. Every wave has:
 
-- **Waveform:** Saw, Square, Sine or Triangle. Saw and square use PolyBLEP anti-aliasing.
+- **Waveform:** Saw, Square, Sine, Triangle or Wavetable. Saw and square use PolyBLEP anti-aliasing. Wavetable plays a table instead, as described below.
 - **Unison:** 1 to 7 oscillators, panned across the stereo field. Low notes stay centred so bass keeps its weight in mono.
 - **Detune:** 0 to 100 cents, spread evenly across the unison stack.
 - **Pitch:** -24 to +24 semitones.
 - **Level.**
 - **Route:** which filter the wave feeds: Filter 1, 2 or 3.
+
+**Wavetables.** Set a wave's Waveform to Wavetable, then pick a **Table** and turn its **Position** knob. There are six tables, each 32 frames of one cycle:
+
+- **Morph:** sine, then triangle, saw and square.
+- **Vowel:** the vowels A, E, I, O and U, with the formants gliding between them.
+- **Pulse:** a pulse wave, from a square down to a thin spike.
+- **Organ:** drawbar mixes, from a flute stop to a reed.
+- **Fold:** a sine pushed through a wavefolder, harsher as Position rises.
+- **Ghost:** random-phase harmonics with a formant that sweeps up the spectrum. Grainy and breathy.
+
+Position moves through the frames, so the timbre morphs as you turn the knob. Each frame is stored at several band limits, and a note plays the one below Nyquist for its pitch, so high notes don't alias. The tables are generated when the plugin loads, so the plugin ships no sample files.
 
 The **filters** form their own row under the waves. There are three, each with a type (Off, Low Pass, High Pass or Band Pass; a topology-preserving state variable filter), a cutoff (20 Hz to 20 kHz) and a resonance. Waves routed to the same filter are summed and filtered together, so all three waves can share one filter, or each can have its own. A filter set to Off passes its waves straight through. The filtered output is shaped by a shared amplitude ADSR. Eight-voice polyphony with voice stealing.
 
@@ -31,7 +42,7 @@ The three start at different rates and shapes.
 - **Live position:** every knob moves to show where it's actually playing, including the LFO movement. Drag a knob to set its stored value.
 - **Non-destructive:** the LFOs are added when the synth reads its settings. A knob's stored value never changes, so removing an assignment returns the knob to where you left it.
 
-Knobs that can be modulated are the voices, detune, pitch and level of each wave, the cutoff and resonance of each filter, plus the ADSR and master. The LFO rates and the dropdowns can't be modulated.
+Knobs that can be modulated are the voices, detune, pitch, level and Position of each wave, the cutoff and resonance of each filter, plus the ADSR and master. The LFO rates and the dropdowns can't be modulated.
 
 ## MPE
 
@@ -41,30 +52,32 @@ The synth accepts MPE (MIDI Polyphonic Expression) controllers such as ROLI Seab
 - **Pitch bend:** per note, using the bend range the controller sets with RPN 0 (48 semitones by default).
 - **Pressure:** channel pressure opens the filter cutoff by up to two octaves.
 - **Slide:** CC74 moves the filter cutoff by up to an octave, up or down, and the resonance by up to half its range. Slide is the vertical axis on the MPE display.
+- **Morph:** pressure moves the Position of every wavetable wave up toward the end of its table, by up to the MPE Morph depth. Off by default.
 
-Three knobs in the bottom row set how far each input reaches: **MPE Bend**, **MPE Press** and **MPE Slide**. Each runs from 0 (off) to 1 (full). They are saved with the project and can be automated. A preset sets them too.
+Four knobs in the bottom row set how far each input reaches: **MPE Bend**, **MPE Press**, **MPE Slide** and **MPE Morph**. Each runs from 0 (off) to 1 (full). They are saved with the project and can be automated. A preset sets them too.
 
-Pressure and slide only affect filters that are on. Without MPE the synth ignores pitch bend, pressure and CC74, and behaves as it did before.
+Pressure and slide only affect filters that are on, and morph only affects wavetable waves. Without MPE the synth ignores pitch bend, pressure and CC74, and behaves as it did before.
 
 ## Envelope and graphs
 
-- **Wave graph:** one period of each wave as it will sound, with the unison stack, detune and level applied.
+- **Wave graph:** one period of each wave as it will sound, with the unison stack, detune and level applied. A wavetable shows the frame at its Position.
 - **Filter graph:** the filter's frequency response, on a log scale, with the cutoff marked.
 - **Envelope graph:** the ADSR shape. Segment widths use the square root of their times so short attacks and releases stay visible.
 
 ## Presets
 
-The dropdown at the top lists 52 presets, grouped by category and labelled with the category as a prefix (for example `Bass: Deep Bass (Long)`). The button beside it filters the list: **ALL**, **MPE** (only the MPE presets) or **NON-MPE** (everything else). Changing the filter doesn't change the sound. If the preset you have loaded is hidden by the filter, the dropdown goes blank until you pick one.
+The dropdown at the top lists 60 presets, grouped by category and labelled with the category as a prefix (for example `Bass: Deep Bass (Long)`). The button beside it filters the list: **ALL**, **MPE** (only the MPE presets) or **NON-MPE** (everything else). Changing the filter doesn't change the sound. If the preset you have loaded is hidden by the filter, the dropdown goes blank until you pick one.
 
 - **Default:** the starting patch.
 - **Bass:** Deep Bass (Long), Sub Bass, Reese Bass, Acid Bass, Rubber Bass, Growl Bass, Hollow Sub, Pluck Bass.
 - **Pad:** Warm Pad, Air Pad, Dark Pad, Glass Pad, String Ensemble.
 - **Lead:** Saw Lead, Supersaw Lead, Screamer, Legato Swell, Laser Lead, Wobble Lead, Air Lead, Flute Lead, Sync Lead.
 - **Pluck:** Pluck, Bright Pluck, Kalimba, Marimba, Acid Pluck, Sitar Buzz, Hollow Stab, Harp Pluck, Pizzicato.
-- **Other:** Glass Bell, Organ, Brass Stab, Riser FX, Sci-fi Drone, Chiptune.
-- **MPE:** Expressive Lead, Breathing Pad, Slide Bass, Bend Pluck, Vox Lead, Glass Drone, Ribbon Strings, Soft Keys, Vibrato Lead, Tempo Wobble Pad, Tremolo Strings, Pressure Wah, Sweep Lead, Slow Air. Built for an MPE controller, with the MPE depth knobs set for each one. Bend depth is kept low (0.1 to 0.35) because the controller's bend range can be up to 48 semitones. Some use the LFOs and the shared filters: Vibrato Lead, Tempo Wobble Pad, Tremolo Strings, Pressure Wah and Slow Air set an LFO, and the Pressure Wah and Tempo Wobble Pad share filters.
+- **Other:** Glass Bell, Organ, Brass Stab, Riser FX, Sci-fi Drone, Chiptune. Organ, Riser FX and Sci-fi Drone use wavetables.
+- **Wavetable presets outside MPE:** Growl Bass (Fold), Air Pad (Ghost), Flute Lead (Organ), Laser Lead (Fold), Hollow Stab (Pulse), plus Organ, Riser FX and Sci-fi Drone above.
+- **MPE:** Expressive Lead, Breathing Pad, Slide Bass, Bend Pluck, Vox Lead, Glass Drone, Ribbon Strings, Soft Keys, Vibrato Lead, Tempo Wobble Pad, Tremolo Strings, Pressure Wah, Sweep Lead, Slow Air, and the wavetable presets Velvet Morph, Candle Organ, Moon Vowel, Glass Tide (mellow) and Fold Shriek, Ghost Choir, Vowel Storm, Pulse Meltdown (crazy). Built for an MPE controller, with the MPE depth knobs set for each one. Bend depth is kept low (0.1 to 0.35) because the controller's bend range can be up to 48 semitones. Some use the LFOs and the shared filters: Vibrato Lead, Tempo Wobble Pad, Tremolo Strings, Pressure Wah and Slow Air set an LFO, and the Pressure Wah and Tempo Wobble Pad share filters. Several use wavetables. Pressure morphs the table in Vox Lead (vowel A to U), Breathing Pad and the new mellow and crazy presets.
 
-Presets set knob positions, the envelope, the MPE depths and the wave routing. Most leave the LFOs alone; a preset that uses an LFO sets its shape, speed and assignments, and clears that LFO's old assignments.
+Presets set knob positions, the envelope, the MPE depths, the wave routing and the wavetable choice and Position. Most leave the LFOs alone; a preset that uses an LFO sets its shape, speed and assignments, and clears that LFO's old assignments.
 
 ## Build (macOS)
 
@@ -94,6 +107,7 @@ To install, copy the VST3 bundle to `~/Library/Audio/Plug-Ins/VST3/` and the AU 
 | `Source/PluginEditor.*` | The window: wave columns, LFO column, envelope and master knobs, preset dropdown |
 | `Source/Graphs.h` | The wave, filter and envelope graphs |
 | `Source/Presets.h` | The preset table |
+| `Source/Wavetables.h` | The built-in wavetables: frame generation, band limits and table lookup. No JUCE dependency |
 | `Source/Theme.h` | Colours, fonts, the look and feel, and the title and scanline overlay |
 
 ## Notes

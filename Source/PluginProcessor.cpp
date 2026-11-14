@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include <algorithm>
 
 using namespace ancient;
 
@@ -7,6 +8,8 @@ AncientSynthProcessor::AncientSynthProcessor()
     : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "PARAMETERS", createParameterLayout())
 {
+    // Build the wavetables now, not on the first note.
+    wt::tables();
 }
 
 void AncientSynthProcessor::prepareToPlay (double sr, int /*samplesPerBlock*/)
@@ -14,6 +17,12 @@ void AncientSynthProcessor::prepareToPlay (double sr, int /*samplesPerBlock*/)
     sampleRate = sr;
     for (auto& v : voices)
         v.prepare (sr);
+
+    // 15 ms: long enough for a handoff's Note Off to arrive, short enough not to be heard.
+    pendingSamples = juce::roundToInt (0.015 * sr);
+    pendingNotes.clear();
+    pendingNotes.reserve (32);
+    eventScratch.reserve (512);
 }
 
 bool AncientSynthProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -40,24 +49,53 @@ void AncientSynthProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
     mpeDepth.bend     = apvts.getRawParameterValue ("mpe_bend")->load();
     mpeDepth.pressure = apvts.getRawParameterValue ("mpe_pressure")->load();
     mpeDepth.slide    = apvts.getRawParameterValue ("mpe_slide")->load();
+    mpeDepth.morph    = apvts.getRawParameterValue ("mpe_morph")->load();
     mpeForced         = apvts.getRawParameterValue ("mpe_mode")->load() >= 0.5f;
 
+    // Copy this block's MIDI so the loop below can step through it while also
+    // stopping at the moments when waiting notes start.
+    eventScratch.clear();
+    for (const auto metadata : midi)
+        eventScratch.push_back (metadata);
+
+    const int64_t blockStart = sampleClock;
+    size_t nextEvent = 0;
     int pos = 0;
 
-    // Render audio between MIDI events so note timing is sample-accurate.
-    for (const auto metadata : midi)
+    // Render audio between MIDI events and pending-note starts so timing is sample-accurate.
+    while (true)
     {
-        const int t = juce::jlimit (0, numSamples, metadata.samplePosition);
-        if (t > pos)
+        int stop = numSamples;
+        if (nextEvent < eventScratch.size())
+            stop = juce::jlimit (pos, numSamples, eventScratch[nextEvent].samplePosition);
+
+        for (const auto& p : pendingNotes)
         {
-            renderVoices (buffer, pos, t - pos);
-            pos = t;
+            const int64_t offset = p.due - blockStart;
+            if (offset < stop)
+                stop = (int) juce::jlimit ((int64_t) pos, (int64_t) numSamples, offset);
         }
-        handleMidi (metadata.getMessage());
+
+        if (stop > pos)
+        {
+            renderVoices (buffer, pos, stop - pos);
+            pos = stop;
+        }
+
+        startDuePending (blockStart + pos);
+
+        while (nextEvent < eventScratch.size()
+               && juce::jlimit (0, numSamples, eventScratch[nextEvent].samplePosition) <= pos)
+        {
+            handleMidi (eventScratch[nextEvent].getMessage(), blockStart + pos);
+            ++nextEvent;
+        }
+
+        if (pos >= numSamples)
+            break;
     }
 
-    if (pos < numSamples)
-        renderVoices (buffer, pos, numSamples - pos);
+    sampleClock += numSamples;
 
     buffer.applyGain (settings.masterGain);
 
@@ -185,6 +223,7 @@ ancient::MpeExpression AncientSynthProcessor::expressionFor (int channel) const
     e.bendSemitones = (float) (c.pitchWheel - 8192) / 8192.0f * (float) c.bendRange * mpeDepth.bend;
     e.pressure      = c.pressure * mpeDepth.pressure;
     e.slide         = c.slide * mpeDepth.slide;
+    e.morph         = c.pressure * mpeDepth.morph;
     return e;
 }
 
@@ -194,12 +233,12 @@ bool AncientSynthProcessor::sameKey (const SynthVoice& v, int note, int channel)
     return v.getNote() == note && (! mpeActive() || v.getMidiChannel() == channel);
 }
 
-void AncientSynthProcessor::handleMidi (const juce::MidiMessage& m)
+void AncientSynthProcessor::handleMidi (const juce::MidiMessage& m, int64_t when)
 {
     const int channel = juce::jlimit (0, 15, m.getChannel() - 1);
 
     if (m.isNoteOn())
-        noteOn (m.getNoteNumber(), m.getFloatVelocity(), channel);
+        queueNote (m.getNoteNumber(), m.getFloatVelocity(), channel, when);
     else if (m.isNoteOff())
         noteOff (m.getNoteNumber(), channel);
     else if (m.isAllNotesOff() || m.isAllSoundOff())
@@ -209,6 +248,11 @@ void AncientSynthProcessor::handleMidi (const juce::MidiMessage& m)
         for (auto& v : voices)
             if (! single || v.getMidiChannel() == channel)
                 v.kill();
+
+        pendingNotes.erase (std::remove_if (pendingNotes.begin(), pendingNotes.end(),
+                                            [single, channel] (const PendingNote& p)
+                                            { return ! single || p.channel == channel; }),
+                            pendingNotes.end());
     }
     else if (m.isPitchWheel())
         mpeChannels[(size_t) channel].pitchWheel = m.getPitchWheelValue();
@@ -285,9 +329,72 @@ void AncientSynthProcessor::noteOn (int note, float velocity, int channel)
 
 void AncientSynthProcessor::noteOff (int note, int channel)
 {
+    SynthVoice* released = nullptr;
     for (auto& v : voices)
         if (v.isHeld() && sameKey (v, note, channel))
-            v.noteOff();
+        {
+            released = &v;
+            break;
+        }
+
+    // Handoff: a note is waiting to start, so this voice glides to it rather than releasing.
+    if (released != nullptr && ! pendingNotes.empty())
+    {
+        const auto next = pendingNotes.back();
+        pendingNotes.pop_back();
+        released->glideTo (next.note, ++stampCounter, next.channel);
+        return;
+    }
+
+    if (released != nullptr)
+    {
+        released->noteOff();
+        return;
+    }
+
+    // The key went down and up within the wait: start the note and release it straight away.
+    const auto it = std::find_if (pendingNotes.begin(), pendingNotes.end(),
+                                  [note, channel] (const PendingNote& p)
+                                  { return p.note == note && p.channel == channel; });
+    if (it != pendingNotes.end())
+    {
+        const auto p = *it;
+        pendingNotes.erase (it);
+        noteOn (p.note, p.velocity, p.channel);
+
+        for (auto& v : voices)
+            if (v.isHeld() && sameKey (v, note, channel))
+                v.noteOff();
+    }
+}
+
+void AncientSynthProcessor::queueNote (int note, float velocity, int channel, int64_t when)
+{
+    // Too many waiting notes to hold back: start this one now.
+    if (pendingSamples <= 0 || pendingNotes.size() >= 32 || ! glideEnabled())
+    {
+        noteOn (note, velocity, channel);
+        return;
+    }
+
+    pendingNotes.push_back ({ note, velocity, channel, when + pendingSamples });
+}
+
+void AncientSynthProcessor::startDuePending (int64_t now)
+{
+    for (size_t i = 0; i < pendingNotes.size();)
+    {
+        if (pendingNotes[i].due <= now)
+        {
+            const auto p = pendingNotes[i];
+            pendingNotes.erase (pendingNotes.begin() + (std::ptrdiff_t) i);
+            noteOn (p.note, p.velocity, p.channel);
+        }
+        else
+        {
+            ++i;
+        }
+    }
 }
 
 // A knob's normalised value with every LFO assigned to it added. Each LFO adds its
@@ -346,6 +453,8 @@ SynthSettings AncientSynthProcessor::readSettings() const
         os.filterType     = static_cast<FilterType> (juce::roundToInt (value (oscId (o, "filter_type"))));
         os.cutoffHz       = modded (oscId (o, "cutoff"));
         os.resonance      = modded (oscId (o, "resonance"));
+        os.table          = juce::roundToInt (value (oscId (o, "table")));
+        os.position       = modded (oscId (o, "position"));
     }
 
     s.amp.attack  = modded ("amp_attack");

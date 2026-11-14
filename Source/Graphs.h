@@ -63,6 +63,8 @@ public:
         const int voices  = juce::jlimit (1, maxUnison, juce::roundToInt (getParam (apvts, oscId (osc, "voices"))));
         const float detune = getParam (apvts, oscId (osc, "detune"));
         const float level  = getParam (apvts, oscId (osc, "level"));
+        const int table    = juce::jlimit (0, wt::numTables - 1, juce::roundToInt (getParam (apvts, oscId (osc, "table"))));
+        const auto frames  = wt::Table::framesAt (getParam (apvts, oscId (osc, "position")));
 
         constexpr int numPoints = 240;
         const float centreY = area.getCentreY();
@@ -71,6 +73,10 @@ public:
 
         g.setColour (ancient::theme::boxOutline);
         g.drawHorizontalLine (juce::roundToInt (centreY), area.getX(), area.getRight());
+
+        // A wavetable draws the frame at Position. Other waves are computed from their formula.
+        const bool useTable = wave == Wave::Wavetable;
+        const auto& wavetable = wt::tables()[(size_t) table];
 
         juce::Path path;
         for (int i = 0; i < numPoints; ++i)
@@ -83,7 +89,7 @@ public:
                 const float spread = voices > 1 ? 2.0f * (float) u / (float) (voices - 1) - 1.0f : 0.0f;
                 const double ratio = std::pow (2.0, spread * detune / 1200.0);
                 const double ph    = std::fmod (x * ratio + 0.618034 * u + 0.137 * osc, 1.0);
-                sum += oscSample (wave, ph, 0.01);
+                sum += useTable ? wavetable.read (0, frames, ph) : oscSample (wave, ph, 0.01);
             }
 
             const float y = centreY - sum * norm * level * halfH;
@@ -95,9 +101,12 @@ public:
         g.setColour (accent);
         g.strokePath (path, juce::PathStrokeType (1.6f));
 
-        static const char* names[] { "Saw", "Square", "Sine", "Triangle" };
-        const int waveIndex = juce::jlimit (0, 3, (int) wave);
-        paintLabel (g, juce::String (names[waveIndex]) + "  " + juce::String (voices) + " voice(s)  "
+        static const char* names[] { "Saw", "Square", "Sine", "Triangle", "Wavetable" };
+        const int waveIndex = juce::jlimit (0, 4, (int) wave);
+        const juce::String label = useTable
+            ? juce::String (wt::tableNames[table]) + "  pos " + juce::String (juce::roundToInt (100.0f * getParam (apvts, oscId (osc, "position")))) + "%"
+            : juce::String (names[waveIndex]);
+        paintLabel (g, label + "  " + juce::String (voices) + " voice(s)  "
                            + juce::String (detune, 0) + " ct",
                     getLocalBounds().toFloat().removeFromTop (16.0f).reduced (8.0f, 0.0f),
                     juce::Justification::centredLeft);

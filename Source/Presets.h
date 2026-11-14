@@ -4,8 +4,10 @@
 
 namespace ancient
 {
-// Values for one wave. Wave: 0 Saw, 1 Square, 2 Sine, 3 Triangle.
+// Values for one wave. Wave: 0 Saw, 1 Square, 2 Sine, 3 Triangle, 4 Wavetable.
 // Filter: 0 Off, 1 Low Pass, 2 High Pass, 3 Band Pass.
+// Table and position only matter for the Wavetable wave: table 0 Morph, 1 Vowel,
+// 2 Pulse, 3 Organ, 4 Fold, 5 Ghost; position 0..1 picks the frame.
 struct OscPreset
 {
     int   wave;
@@ -16,12 +18,15 @@ struct OscPreset
     int   filter;
     float cutoff;
     float resonance;
+    int   table = 0;
+    float position = 0.0f;
 };
 
 // How far each MPE input reaches for a preset (0..1, same as the mpe_* parameters).
 struct MpeDepth
 {
     float bend = 1.0f, pressure = 1.0f, slide = 1.0f;
+    float morph = 0.0f;     // how far pressure moves each wavetable's Position
 };
 
 // One LFO assignment in a preset: a knob's parameter ID and the amount, -1..1.
@@ -115,7 +120,7 @@ inline const Preset presetList[] {
 
     // Two wide saw stacks behind a resonant band-pass: a vocal, growling bass.
     { "Bass", "Growl Bass",
-      { { 0, 3, 18.0f, -12.0f, 0.45f, 3, 400.0f, 0.6f },
+      { { 4, 3, 18.0f, -12.0f, 0.45f, 3, 400.0f, 0.6f, 4, 0.35f },
         { 0, 3, 18.0f, -12.0f, 0.4f,  1, 500.0f, 0.5f },
         { 2, 1,  0.0f, -24.0f, 0.3f,  0, 900.0f, 0.3f } },
       0.01f, 0.9f, 0.7f, 0.5f, 0.5f },
@@ -144,7 +149,7 @@ inline const Preset presetList[] {
 
     // Breathy triangles with a sine shimmer an octave up, slow to open.
     { "Pad", "Air Pad",
-      { { 3, 3, 10.0f,  0.0f, 0.5f, 0, 8000.0f, 0.1f },
+      { { 4, 3, 10.0f,  0.0f, 0.5f, 0, 8000.0f, 0.1f, 5, 0.20f },
         { 2, 1,  0.0f, 12.0f, 0.2f, 0, 8000.0f, 0.1f },
         { 2, 1,  0.0f,  0.0f, 0.0f, 0, 8000.0f, 0.1f } },
       1.2f, 1.5f, 0.85f, 2.5f, 0.5f },
@@ -201,7 +206,7 @@ inline const Preset presetList[] {
 
     // A square with a high-pass sweep feel: thin, pitchy, sci-fi.
     { "Lead", "Laser Lead",
-      { { 1, 1,  0.0f,  0.0f, 0.5f, 2,  800.0f, 0.5f },
+      { { 4, 1,  0.0f,  0.0f, 0.5f, 2,  800.0f, 0.5f, 4, 0.70f },
         { 0, 1,  0.0f, 12.0f, 0.3f, 0, 4000.0f, 0.3f },
         { 2, 1,  0.0f,  0.0f, 0.0f, 0,  800.0f, 0.3f } },
       0.001f, 0.8f, 0.3f, 0.4f, 0.5f },
@@ -222,7 +227,7 @@ inline const Preset presetList[] {
 
     // Breathy sine with a triangle octave: soft and flute-like.
     { "Lead", "Flute Lead",
-      { { 2, 1,  0.0f,  0.0f, 0.6f, 0, 8000.0f, 0.1f },
+      { { 4, 1,  0.0f,  0.0f, 0.6f, 0, 8000.0f, 0.1f, 3, 0.00f },
         { 3, 1,  0.0f, 12.0f, 0.2f, 0, 8000.0f, 0.1f },
         { 2, 1,  0.0f,  0.0f, 0.0f, 0, 8000.0f, 0.1f } },
       0.12f, 0.3f, 0.85f, 0.3f, 0.5f },
@@ -278,7 +283,7 @@ inline const Preset presetList[] {
 
     // Two detuned squares an octave apart with a sine sub: a plucked, hollow stab.
     { "Pluck", "Hollow Stab",
-      { { 1, 3,  8.0f,  0.0f, 0.45f, 1, 2000.0f, 0.3f },
+      { { 4, 3,  8.0f,  0.0f, 0.45f, 1, 2000.0f, 0.3f, 2, 0.40f },
         { 1, 1,  0.0f, 12.0f, 0.25f, 0, 2000.0f, 0.3f },
         { 2, 1,  0.0f, -12.0f, 0.3f, 0, 2000.0f, 0.3f } },
       0.001f, 0.25f, 0.2f, 0.3f, 0.5f },
@@ -308,7 +313,7 @@ inline const Preset presetList[] {
 
     // Square and sine drawbars with a sustained, unmoving envelope.
     { "Other", "Organ",
-      { { 1, 1,  0.0f,  0.0f, 0.4f,  0, 8000.0f, 0.1f },
+      { { 4, 1,  0.0f,  0.0f, 0.4f,  0, 8000.0f, 0.1f, 3, 0.25f },
         { 2, 1,  0.0f, 12.0f, 0.35f, 0, 8000.0f, 0.1f },
         { 2, 1,  0.0f, -12.0f, 0.3f, 0, 8000.0f, 0.1f } },
       0.005f, 0.2f, 1.0f, 0.1f, 0.5f },
@@ -323,14 +328,15 @@ inline const Preset presetList[] {
     // A high-passed saw stack with a long swell: a rising sweep for transitions.
     // Assign the LFO to Cutoff for an extra sweep.
     { "Other", "Riser FX",
-      { { 0, 5, 40.0f,  0.0f, 0.4f, 2,  300.0f, 0.5f },
+      { { 4, 5, 40.0f,  0.0f, 0.4f, 2,  300.0f, 0.5f, 5, 0.00f },
         { 3, 3, 30.0f, 12.0f, 0.3f, 2,  400.0f, 0.5f },
         { 2, 1,  0.0f,  0.0f, 0.0f, 0,  400.0f, 0.5f } },
-      3.0f, 2.0f, 1.0f, 0.5f, 0.5f },
+      3.0f, 2.0f, 1.0f, 0.5f, 0.5f,
+      false, {}, { { true, 0, 0, 0.2f, 4, { { "osc1_position", 0.5f } } } } },
 
     // Slow, wide, dark drone for ambient textures.
     { "Other", "Sci-fi Drone",
-      { { 3, 3, 25.0f, -12.0f, 0.5f,  1, 600.0f, 0.45f },
+      { { 4, 3, 25.0f, -12.0f, 0.5f,  1, 600.0f, 0.45f, 0, 0.60f },
         { 1, 1,  0.0f, -24.0f, 0.35f, 1, 600.0f, 0.45f },
         { 2, 1,  0.0f,  12.0f, 0.2f,  0, 600.0f, 0.45f } },
       2.0f, 2.0f, 1.0f, 3.0f, 0.5f },
@@ -359,11 +365,11 @@ inline const Preset presetList[] {
 
     // Soft triangles and a detuned saw. Pressure opens the pad slowly, the bend stays subtle.
     { "MPE", "Breathing Pad",
-      { { 3, 5, 18.0f,   0.0f, 0.45f, 1,  500.0f, 0.20f },
+      { { 4, 5, 18.0f,   0.0f, 0.45f, 1,  500.0f, 0.20f, 0, 0.20f },
         { 0, 3, 14.0f, -12.0f, 0.25f, 1,  400.0f, 0.25f },
         { 2, 1,  0.0f,  12.0f, 0.12f, 1, 1200.0f, 0.10f } },
       1.2f, 1.5f, 0.85f, 2.0f, 0.5f,
-      true, { 0.10f, 0.60f, 0.40f } },
+      true, { 0.10f, 0.60f, 0.40f, 0.50f } },
 
     // Mono-style bass. Slide sweeps a resonant low pass for a squelch; a sine sub stays closed.
     { "MPE", "Slide Bass",
@@ -383,11 +389,11 @@ inline const Preset presetList[] {
 
     // Band-pass sine and triangle, a vocal tone. Pressure moves the formant brighter.
     { "MPE", "Vox Lead",
-      { { 2, 1,  0.0f,  0.0f, 0.50f, 3,  900.0f, 0.55f },
+      { { 4, 1,  0.0f,  0.0f, 0.50f, 3,  900.0f, 0.55f, 1, 0.00f },
         { 3, 2,  8.0f, 12.0f, 0.25f, 3, 1100.0f, 0.50f },
         { 0, 1,  0.0f, -12.0f, 0.12f, 1,  800.0f, 0.30f } },
       0.05f, 0.30f, 0.85f, 0.40f, 0.5f,
-      true, { 0.12f, 0.80f, 0.70f } },
+      true, { 0.12f, 0.80f, 0.70f, 0.90f } },
 
     // Slow sine drone with a glassy octave. Pressure opens it; slide adds a little colour.
     { "MPE", "Glass Drone",
@@ -473,5 +479,88 @@ inline const Preset presetList[] {
       true, { 0.08f, 1.00f, 0.40f },
       { { true, 0, 1, 12.0f, 4, { { "osc1_resonance", 0.15f } } } },
       { 0, 1, 2 } },
+
+    // ---- Mellow MPE ------------------------------------------------------------
+    // Soft, slow sounds. Pressure does the expressive work: it morphs the wavetable
+    // and opens the filter a little.
+
+    // A soft pad that brightens as you press. Pressure moves the Morph table from its
+    // round frames toward the buzzy ones, while the slide draws the filter.
+    { "MPE", "Velvet Morph",
+      { { 4, 5, 12.0f,   0.0f, 0.45f, 1, 1400.0f, 0.15f, 0, 0.15f },
+        { 2, 1,  0.0f,  12.0f, 0.15f, 0, 1800.0f, 0.10f },
+        { 4, 1,  0.0f,   0.0f, 0.12f, 1,  900.0f, 0.20f, 1, 0.00f } },
+      1.2f, 1.5f, 0.85f, 2.5f, 0.5f,
+      true, { 0.10f, 0.50f, 0.35f, 0.80f } },
+
+    // A drawbar organ that starts as a flute. Press to move from the flute stop
+    // toward the full and reed mixes, like pulling more drawbars.
+    { "MPE", "Candle Organ",
+      { { 4, 3,  6.0f,   0.0f, 0.50f, 1, 2200.0f, 0.20f, 3, 0.05f },
+        { 2, 1,  0.0f,  12.0f, 0.15f, 0,  900.0f, 0.10f },
+        { 2, 1,  0.0f, -12.0f, 0.20f, 0,  900.0f, 0.10f } },
+      0.25f, 1.0f, 1.0f, 1.2f, 0.5f,
+      true, { 0.08f, 0.60f, 0.30f, 0.60f } },
+
+    // A vowel that glides from A toward U as you press, over a soft triangle octave.
+    { "MPE", "Moon Vowel",
+      { { 4, 3,  8.0f,   0.0f, 0.50f, 1, 1600.0f, 0.25f, 1, 0.00f },
+        { 3, 1,  0.0f,  12.0f, 0.12f, 0, 1600.0f, 0.10f },
+        { 2, 1,  0.0f,   0.0f, 0.00f, 0, 1600.0f, 0.10f } },
+      0.6f, 1.2f, 0.9f, 2.2f, 0.5f,
+      true, { 0.12f, 0.70f, 0.50f, 0.90f } },
+
+    // A slow ambient swell. Ghost grain on top, a Morph table underneath, and the
+    // slide draws the filter.
+    { "MPE", "Glass Tide",
+      { { 4, 5, 14.0f,   0.0f, 0.40f, 1, 2600.0f, 0.20f, 5, 0.10f },
+        { 4, 3, 10.0f,  12.0f, 0.20f, 1, 1800.0f, 0.15f, 0, 0.50f },
+        { 2, 1,  0.0f,   0.0f, 0.00f, 0, 1800.0f, 0.10f } },
+      1.8f, 2.0f, 0.9f, 3.0f, 0.5f,
+      true, { 0.10f, 0.80f, 0.60f, 0.70f } },
+
+    // ---- Crazy MPE -------------------------------------------------------------
+    // Loud, unstable sounds. Bend is kept low, but pressure and slide do the damage.
+
+    // A wavefolder lead. Pressure folds it harder, slide sweeps the resonant band-pass,
+    // and a 5.5 Hz LFO wobbles the fold position.
+    { "MPE", "Fold Shriek",
+      { { 4, 3, 20.0f,   0.0f, 0.50f, 3, 1600.0f, 0.60f, 4, 0.20f },
+        { 4, 1,  0.0f,  12.0f, 0.25f, 1, 3000.0f, 0.40f, 2, 0.40f },
+        { 2, 1,  0.0f, -12.0f, 0.00f, 0,  900.0f, 0.10f } },
+      0.005f, 0.3f, 0.75f, 0.25f, 0.45f,
+      true, { 0.35f, 1.00f, 0.90f, 1.00f },
+      { { true, 0, 0, 5.5f, 4, { { "osc1_position", 0.25f } } } },
+      { 0, 1, 2 } },
+
+    // Grainy ghost voices that stutter. A triangle LFO on 1/8 notes jumps the table
+    // position, so each note flutters like a choir breathing in time.
+    { "MPE", "Ghost Choir",
+      { { 4, 5, 25.0f,   0.0f, 0.45f, 3, 1100.0f, 0.55f, 5, 0.00f },
+        { 4, 1,  0.0f,  12.0f, 0.30f, 1, 2400.0f, 0.30f, 1, 0.30f },
+        { 2, 1,  0.0f, -12.0f, 0.20f, 0,  900.0f, 0.10f } },
+      0.2f, 0.6f, 0.7f, 1.0f, 0.45f,
+      true, { 0.25f, 0.90f, 0.80f, 1.00f },
+      { { false, 0, 0, 1.0f, 4, {} },
+        { true, 1, 2, 1.0f, 5, { { "osc1_position", 0.50f } } } },
+      { 0, 1, 2 } },
+
+    // Two vowel and fold stacks at full morph. Pressure takes the vowel from A to U
+    // and the folded band-pass from calm to shrill.
+    { "MPE", "Vowel Storm",
+      { { 4, 5, 30.0f,   0.0f, 0.45f, 1, 2000.0f, 0.50f, 1, 0.00f },
+        { 4, 3, 15.0f, -12.0f, 0.35f, 3,  900.0f, 0.70f, 4, 0.50f },
+        { 2, 1,  0.0f,   0.0f, 0.00f, 0,  900.0f, 0.10f } },
+      0.01f, 0.4f, 0.6f, 0.5f, 0.4f,
+      true, { 0.50f, 1.00f, 1.00f, 1.00f } },
+
+    // Seven detuned pulses that thin out as you press, under a sub organ that stays
+    // close to full. Slide gives the thick, unstable wobble.
+    { "MPE", "Pulse Meltdown",
+      { { 4, 7, 35.0f,   0.0f, 0.35f, 1, 2800.0f, 0.30f, 2, 0.00f },
+        { 4, 1,  0.0f, -12.0f, 0.35f, 0,  900.0f, 0.10f, 3, 0.80f },
+        { 2, 1,  0.0f,  24.0f, 0.10f, 0,  900.0f, 0.10f } },
+      0.05f, 1.2f, 0.5f, 1.5f, 0.4f,
+      true, { 0.20f, 0.90f, 0.70f, 1.00f } },
 };
 }
