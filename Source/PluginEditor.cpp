@@ -52,26 +52,6 @@ AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
     };
     canvas.addAndMakeVisible (presetBox);
 
-    // Three radio buttons side by side: ALL, MPE, NON-MPE.
-    const char* filterLabels[] { "ALL", "MPE", "NON-MPE" };
-    for (int i = 0; i < 3; ++i)
-    {
-        auto& button = presetFilterButtons[i];
-        button.setButtonText (filterLabels[i]);
-        button.setColour (juce::TextButton::buttonColourId, ancient::theme::box.brighter (0.05f));
-        button.setColour (juce::TextButton::buttonOnColourId, ancient::theme::phosphor.darker (0.55f));
-        button.setColour (juce::TextButton::textColourOffId, ancient::theme::text);
-        button.setColour (juce::TextButton::textColourOnId, ancient::theme::background);
-        button.onClick = [this, i]
-        {
-            presetFilter = (ancient::PresetFilter) i;
-            for (int j = 0; j < 3; ++j)
-                presetFilterButtons[j].setToggleState (j == i, juce::dontSendNotification);
-            refreshPresetList();
-        };
-        canvas.addAndMakeVisible (button);
-    }
-    presetFilterButtons[0].setToggleState (true, juce::dontSendNotification);
 
     // Each wave gets its own section colour from the ancient-fx palette.
 
@@ -326,18 +306,12 @@ void AncientSynthEditor::refreshPresetList()
 
     for (int i = 0; i < ancient::numPresets; ++i)
     {
-        const auto& preset = ancient::presetList[i];
-        if (! ancient::presetMatches (preset, presetFilter))
-            continue;
-
         presetBox.addItem (synth.getProgramName (i), i + 1);
 
         if (i == current)
             currentShown = true;
     }
 
-    // If the filter hides the loaded preset, leave the box blank rather than
-    // showing a preset that is not the one in use.
     presetBox.setSelectedId (currentShown ? current + 1 : 0, juce::dontSendNotification);
     shownProgram = current;
 }
@@ -348,13 +322,6 @@ void AncientSynthEditor::timerCallback()
     const int current = synth.getCurrentProgram();
     if (current == shownProgram)
         return;
-
-    if (! ancient::presetMatches (ancient::presetList[current], presetFilter))
-    {
-        presetFilter = ancient::PresetFilter::All;
-        for (int j = 0; j < 3; ++j)
-            presetFilterButtons[j].setToggleState (j == 0, juce::dontSendNotification);
-    }
 
     refreshPresetList();
 }
@@ -376,10 +343,6 @@ void AncientSynthEditor::resized()
     top.removeFromLeft (16);
     presetLabel.setBounds (top.removeFromLeft (80));
     presetBox.setBounds (top.removeFromLeft (260).reduced (0, 6));
-    top.removeFromLeft (8);
-    const int filterWidths[] { 56, 68, 96 };
-    for (int i = 0; i < 3; ++i)
-        presetFilterButtons[i].setBounds (top.removeFromLeft (filterWidths[i]).reduced (2, 6));
     area.removeFromTop (8);
 
     // The MPE display spans the full width along the bottom.

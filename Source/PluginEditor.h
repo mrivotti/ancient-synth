@@ -1537,8 +1537,6 @@ private:
 
     juce::Label presetLabel;
     juce::ComboBox presetBox;
-    juce::TextButton presetFilterButtons[3];  // ALL, MPE, NON-MPE; index matches ancient::PresetFilter
-    ancient::PresetFilter presetFilter = ancient::PresetFilter::All;
     int shownProgram = -1;  // the program the dropdown last showed
 
     // Refills the dropdown with the presets that pass the current filter.

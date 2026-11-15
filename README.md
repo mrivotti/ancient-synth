@@ -69,7 +69,7 @@ Pressure and slide only affect filters that are on, and morph only affects wavet
 
 ## Presets
 
-The dropdown at the top lists 60 presets, grouped by category and labelled with the category as a prefix (for example `Bass: Deep Bass (Long)`). The button beside it filters the list: **ALL**, **MPE** (only the MPE presets) or **NON-MPE** (everything else). Changing the filter doesn't change the sound. If the preset you have loaded is hidden by the filter, the dropdown goes blank until you pick one.
+The dropdown at the top lists every preset, grouped by category and labelled with the category as a prefix (for example `Bass: Deep Bass (Long)`). Every preset can be played with an MPE controller. Without one, it plays normally.
 
 - **Default:** the starting patch.
 - **Bass:** Deep Bass (Long), Sub Bass, Reese Bass, Acid Bass, Rubber Bass, Growl Bass, Hollow Sub, Pluck Bass.

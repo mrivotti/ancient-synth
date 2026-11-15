@@ -71,7 +71,6 @@ struct Preset
     const char* name;
     OscPreset osc[numOscs];
     float attack, decay, sustain, release, master;
-    bool mpe = false;       // true for presets built for an MPE controller
     MpeDepth depth {};
     LfoSetup lfos[numLfos] {};
     int routes[numOscs] { 0, 1, 2 };   // the filter each wave feeds
@@ -79,29 +78,17 @@ struct Preset
     AdsrSetup adsrs[numAdsrs] {};
 };
 
-// The dropdown's filter: every preset, only MPE presets, or only the rest.
-enum class PresetFilter { All = 0, Mpe, NonMpe };
-
-inline bool presetMatches (const Preset& preset, PresetFilter filter) noexcept
-{
-    switch (filter)
-    {
-        case PresetFilter::Mpe:    return preset.mpe;
-        case PresetFilter::NonMpe: return ! preset.mpe;
-        case PresetFilter::All:
-        default:                   return true;
-    }
-}
-
 // Presets are grouped by category, and the dropdown lists them in this order.
 inline const Preset presetList[] {
+    // Every preset works with an MPE controller: pressure, slide and bend reach each one through
+    // its MPE depths. Without a controller it plays normally.
     { "", "Default",
       { { 0, 3, 10.0f,   0.0f, 0.5f, 1,  900.0f, 0.3f },
         { 1, 1,  0.0f, -12.0f, 0.3f, 0,  900.0f, 0.3f },
         { 2, 1,  0.0f,   0.0f, 0.4f, 0,  900.0f, 0.3f } },
       0.01f, 0.3f, 0.8f, 0.5f, 0.5f },
 
-    // ---- Bass ------------------------------------------------------------------
+    // ---- Bass --------------------------------------------------------------------
 
     // Long, heavy bass: a low saw with a dark filter, a sine underneath, and a
     // slow decay and long release so notes ring out. The envelope opens the filter on each note.
@@ -110,7 +97,7 @@ inline const Preset presetList[] {
         { 2, 1,  0.0f, -12.0f, 0.45f, 0, 900.0f, 0.3f },
         { 1, 1,  0.0f, -24.0f, 0.0f,  0, 900.0f, 0.3f } },
       0.02f, 1.5f, 0.6f, 1.8f, 0.5f,
-      false, {}, {}, { 0, 1, 2 },
+      {}, {}, { 0, 1, 2 },
       {},
       { { true, 0.0f, 0.02f, 1.5f, 0.3f, 1.8f, { { "osc1_cutoff", 0.35f } } } } },
 
@@ -127,7 +114,7 @@ inline const Preset presetList[] {
         { 0, 5, 30.0f, -12.0f, 0.45f, 1, 600.0f, 0.4f },
         { 2, 1,  0.0f, -12.0f, 0.3f,  0, 900.0f, 0.3f } },
       0.01f, 0.4f, 0.9f, 0.4f, 0.45f,
-      false, {}, {}, { 0, 1, 2 },
+      {}, {}, { 0, 1, 2 },
       { { true, 0.4f, 0.7f, { { "osc1_detune", 0.25f }, { "osc2_detune", 0.25f } } } },
       {} },
 
@@ -138,7 +125,7 @@ inline const Preset presetList[] {
         { 1, 1,  0.0f, -12.0f, 0.3f, 1,  900.0f, 0.5f },
         { 2, 1,  0.0f, -24.0f, 0.0f, 0,  900.0f, 0.3f } },
       0.001f, 0.25f, 0.2f, 0.12f, 0.5f,
-      false, {}, {}, { 0, 1, 2 },
+      {}, {}, { 0, 1, 2 },
       {},
       { { true, 0.0f, 0.001f, 0.25f, 0.2f, 0.12f, { { "osc1_resonance", 0.3f } } } } },
 
@@ -156,7 +143,7 @@ inline const Preset presetList[] {
         { 0, 3, 18.0f, -12.0f, 0.4f,  1, 500.0f, 0.5f },
         { 2, 1,  0.0f, -24.0f, 0.3f,  0, 900.0f, 0.3f } },
       0.01f, 0.9f, 0.7f, 0.5f, 0.5f,
-      false, {}, {}, { 0, 1, 2 },
+      {}, {}, { 0, 1, 2 },
       { { true, 6.0f, 0.5f, { { "osc1_position", 0.3f } } } },
       {} },
 
@@ -174,11 +161,22 @@ inline const Preset presetList[] {
         { 2, 1,  0.0f, -12.0f, 0.5f, 0, 900.0f, 0.3f },
         { 2, 1,  0.0f,   0.0f, 0.0f, 0, 900.0f, 0.3f } },
       0.001f, 0.15f, 0.0f, 0.1f, 0.5f,
-      false, {}, {}, { 0, 1, 2 },
+      {}, {}, { 0, 1, 2 },
       {},
       { { true, 0.0f, 0.001f, 0.15f, 0.0f, 0.1f, { { "osc1_cutoff", 0.4f } } } } },
 
-    // ---- Pad -------------------------------------------------------------------
+    // Mono-style bass. Slide sweeps a resonant low pass for a squelch; a sine sub stays closed.
+    // Each note sets the resonance with a quick envelope.
+    { "Bass", "Slide Bass",
+      { { 0, 1,  0.0f, -12.0f, 0.60f, 1, 350.0f, 0.45f },
+        { 1, 1,  0.0f, -12.0f, 0.30f, 1, 350.0f, 0.45f },
+        { 2, 1,  0.0f, -24.0f, 0.25f, 0, 900.0f, 0.30f } },
+      0.005f, 0.25f, 0.7f, 0.12f, 0.5f,
+      { 0.15f, 0.50f, 0.90f, 0.0f, 0.3f }, {}, { 0, 1, 2 },
+      {},
+      { { true, 0.0f, 0.005f, 0.3f, 0.6f, 0.12f, { { "osc1_resonance", 0.2f } } } } },
+
+    // ---- Pad ---------------------------------------------------------------------
 
     // The filter waits 0.4 s, then opens slowly: the pad blooms after the note starts.
     { "Pad", "Warm Pad",
@@ -186,7 +184,7 @@ inline const Preset presetList[] {
         { 2, 1,  0.0f,  12.0f, 0.25f, 0, 1800.0f, 0.15f },
         { 0, 3, 20.0f, -12.0f, 0.2f,  1,  900.0f, 0.1f } },
       0.8f, 1.0f, 0.8f, 1.5f, 0.5f,
-      false, {}, {}, { 0, 1, 2 },
+      {}, {}, { 0, 1, 2 },
       {},
       { { true, 0.4f, 0.8f, 1.0f, 0.8f, 1.5f, { { "osc1_cutoff", 0.2f } } } } },
 
@@ -197,7 +195,7 @@ inline const Preset presetList[] {
         { 2, 1,  0.0f, 12.0f, 0.2f, 0, 8000.0f, 0.1f },
         { 2, 1,  0.0f,  0.0f, 0.0f, 0, 8000.0f, 0.1f } },
       1.2f, 1.5f, 0.85f, 2.5f, 0.5f,
-      false, {}, {}, { 0, 1, 2 },
+      {}, {}, { 0, 1, 2 },
       { { true, 0.15f, 0.9f, { { "osc1_cutoff", 0.15f } } } },
       { { true, 0.8f, 1.2f, 1.5f, 0.85f, 2.5f, { { "osc1_position", 0.3f } } } } },
 
@@ -207,7 +205,7 @@ inline const Preset presetList[] {
         { 1, 3, 12.0f, -12.0f, 0.25f, 1, 700.0f, 0.2f },
         { 2, 1,  0.0f, -12.0f, 0.3f,  0, 900.0f, 0.2f } },
       1.5f, 1.5f, 0.8f, 2.0f, 0.5f,
-      false, {}, {}, { 0, 1, 2 },
+      {}, {}, { 0, 1, 2 },
       { { true, 0.2f, 0.8f, { { "osc1_cutoff", 0.15f } } } },
       {} },
 
@@ -218,7 +216,7 @@ inline const Preset presetList[] {
         { 3, 3, 15.0f, 12.0f, 0.3f,  2, 1500.0f, 0.2f },
         { 2, 1,  0.0f,  0.0f, 0.0f,  0, 8000.0f, 0.2f } },
       0.6f, 1.2f, 0.8f, 1.8f, 0.5f,
-      false, {}, {}, { 0, 1, 2 },
+      {}, {}, { 0, 1, 2 },
       { { true, 0.5f, 0.6f, { { "osc1_detune", 0.15f } } } },
       {} },
 
@@ -229,18 +227,137 @@ inline const Preset presetList[] {
         { 0, 5, 15.0f, 0.0f, 0.25f, 1, 2500.0f, 0.1f },
         { 2, 1,  0.0f, 0.0f, 0.0f,  0, 2500.0f, 0.1f } },
       0.4f, 0.8f, 0.85f, 0.9f, 0.5f,
-      false, {}, {}, { 0, 1, 2 },
+      {}, {}, { 0, 1, 2 },
       {},
       { { true, 0.2f, 0.4f, 0.8f, 0.85f, 0.9f, { { "osc1_cutoff", 0.3f } } } } },
 
-    // ---- Lead ------------------------------------------------------------------
+    // Soft triangles and a detuned saw. Pressure opens the pad slowly, the bend stays subtle.
+    // A delayed morph after the note starts, so the pad changes as it settles.
+    { "Pad", "Breathing Pad",
+      { { 4, 5, 18.0f,   0.0f, 0.45f, 1,  500.0f, 0.20f, 0, 0.20f },
+        { 0, 3, 14.0f, -12.0f, 0.25f, 1,  400.0f, 0.25f },
+        { 2, 1,  0.0f,  12.0f, 0.12f, 1, 1200.0f, 0.10f } },
+      1.2f, 1.5f, 0.85f, 2.0f, 0.5f,
+      { 0.10f, 0.60f, 0.40f, 0.50f, 0.5f }, {}, { 0, 1, 2 },
+      {},
+      { { true, 0.5f, 1.2f, 1.5f, 0.85f, 2.0f, { { "osc1_position", 0.25f } } } } },
+
+    // Slow sine drone with a glassy octave. Pressure opens it; slide adds a little colour.
+    // The level swells in after a one-second delay.
+    { "Pad", "Glass Drone",
+      { { 2, 3,  8.0f,   0.0f, 0.50f, 1, 1200.0f, 0.20f },
+        { 3, 1,  0.0f,  12.0f, 0.20f, 1, 1600.0f, 0.20f },
+        { 2, 1,  0.0f, -12.0f, 0.20f, 1,  900.0f, 0.20f } },
+      2.0f, 2.0f, 1.0f, 3.0f, 0.5f,
+      { 0.05f, 1.00f, 0.30f, 0.0f, 0.7f }, {}, { 0, 1, 2 },
+      { { true, 0.2f, 0.9f, { { "osc2_cutoff", 0.2f } } } },
+      { { true, 1.0f, 2.0f, 2.0f, 1.0f, 3.0f, { { "osc1_level", 0.2f } } } } },
+
+    // Seven detuned saws that swell with pressure. Slide moves the resonance gently.
+    { "Pad", "Ribbon Strings",
+      { { 0, 7, 14.0f,   0.0f, 0.35f, 1,  600.0f, 0.15f },
+        { 0, 5, 20.0f,  12.0f, 0.20f, 1,  500.0f, 0.15f },
+        { 1, 1,  0.0f, -12.0f, 0.12f, 1,  400.0f, 0.20f } },
+      0.5f, 0.8f, 0.9f, 1.0f, 0.5f,
+      { 0.12f, 0.90f, 0.35f, 0.0f, 0.5f }, {}, { 0, 1, 2 },
+      {},
+      { { true, 0.3f, 0.5f, 0.8f, 0.9f, 1.0f, { { "osc1_cutoff", 0.2f } } } } },
+
+    // Tempo-synced wobble: a triangle LFO on 1/8 notes sweeps the shared filter. All three waves feed it.
+    // A slow random drift moves the wavetable as well.
+    { "Pad", "Tempo Wobble Pad",
+      { { 3, 5, 18.0f,   0.0f, 0.45f, 1,  600.0f, 0.25f },
+        { 0, 3, 14.0f, -12.0f, 0.25f, 1,  600.0f, 0.25f },
+        { 2, 1,  0.0f,  12.0f, 0.12f, 1, 1200.0f, 0.10f } },
+      1.2f, 1.5f, 0.85f, 2.0f, 0.5f,
+      { 0.10f, 0.80f, 0.50f, 0.0f, 0.5f },
+      { { true, 1, 2, 1.0f, 5, { { "osc1_cutoff", 0.30f } } } },
+      { 0, 0, 0 },
+      { { true, 0.7f, 0.6f, { { "osc1_position", 0.15f } } } },
+      {} },
+
+    // Tremolo: a sine LFO pulses the level of the second saw stack. Pressure opens the filter.
+    // The strings bloom after a short delay.
+    { "Pad", "Tremolo Strings",
+      { { 0, 7, 14.0f,   0.0f, 0.35f, 1, 2500.0f, 0.15f },
+        { 0, 5, 20.0f,  12.0f, 0.20f, 1, 2500.0f, 0.15f },
+        { 1, 1,  0.0f, -12.0f, 0.12f, 1, 2500.0f, 0.20f } },
+      0.5f, 0.8f, 0.9f, 1.0f, 0.5f,
+      { 0.12f, 0.90f, 0.35f, 0.0f, 0.5f },
+      { { true, 0, 0, 4.5f, 4, { { "osc2_level", 0.25f } } } },
+      { 0, 1, 2 },
+      {},
+      { { true, 0.4f, 0.8f, 0.5f, 0.9f, 1.0f, { { "osc1_cutoff", 0.2f } } } } },
+
+    // Slow air: a sine LFO with a twelve-second cycle breathes the resonance of the high-passed triangle.
+    // A random wavetable drift keeps the air moving.
+    { "Pad", "Slow Air",
+      { { 3, 3, 10.0f,  0.0f, 0.45f, 2, 1500.0f, 0.10f },
+        { 2, 1,  0.0f, 12.0f, 0.20f, 2, 3000.0f, 0.10f },
+        { 2, 1,  0.0f, 24.0f, 0.06f, 0, 6000.0f, 0.10f } },
+      1.5f, 1.8f, 0.9f, 2.5f, 0.5f,
+      { 0.08f, 1.00f, 0.40f, 0.0f, 0.6f },
+      { { true, 0, 1, 12.0f, 4, { { "osc1_resonance", 0.15f } } } },
+      { 0, 1, 2 },
+      { { true, 0.1f, 1.0f, { { "osc1_position", 0.3f } } } },
+      {} },
+
+    // A soft pad that brightens as you press. Pressure moves the Morph table from its
+    // round frames toward the buzzy ones, while the slide draws the filter.
+    // The morph arrives half a second after each note starts.
+    { "Pad", "Velvet Morph",
+      { { 4, 5, 12.0f,   0.0f, 0.45f, 1, 1400.0f, 0.15f, 0, 0.15f },
+        { 2, 1,  0.0f,  12.0f, 0.15f, 0, 1800.0f, 0.10f },
+        { 4, 1,  0.0f,   0.0f, 0.12f, 1,  900.0f, 0.20f, 1, 0.00f } },
+      1.2f, 1.5f, 0.85f, 2.5f, 0.5f,
+      { 0.10f, 0.50f, 0.35f, 0.80f, 0.6f }, {}, { 0, 1, 2 },
+      {},
+      { { true, 0.5f, 1.2f, 1.5f, 0.85f, 2.5f, { { "osc1_position", 0.2f } } } } },
+
+    // A vowel that glides from A toward U as you press, over a soft triangle octave.
+    // A slow random drift moves the vowel between presses.
+    { "Pad", "Moon Vowel",
+      { { 4, 3,  8.0f,   0.0f, 0.50f, 1, 1600.0f, 0.25f, 1, 0.00f },
+        { 3, 1,  0.0f,  12.0f, 0.12f, 0, 1600.0f, 0.10f },
+        { 2, 1,  0.0f,   0.0f, 0.00f, 0, 1600.0f, 0.10f } },
+      0.6f, 1.2f, 0.9f, 2.2f, 0.5f,
+      { 0.12f, 0.70f, 0.50f, 0.90f, 0.5f }, {}, { 0, 1, 2 },
+      { { true, 0.4f, 0.9f, { { "osc1_position", 0.2f } } } },
+      {} },
+
+    // A slow ambient swell. Ghost grain on top, a Morph table underneath, and the
+    // slide draws the filter. The morph arrives after a slow delay.
+    { "Pad", "Glass Tide",
+      { { 4, 5, 14.0f,   0.0f, 0.40f, 1, 2600.0f, 0.20f, 5, 0.10f },
+        { 4, 3, 10.0f,  12.0f, 0.20f, 1, 1800.0f, 0.15f, 0, 0.50f },
+        { 2, 1,  0.0f,   0.0f, 0.00f, 0, 1800.0f, 0.10f } },
+      1.8f, 2.0f, 0.9f, 3.0f, 0.5f,
+      { 0.10f, 0.80f, 0.60f, 0.70f, 0.6f }, {}, { 0, 1, 2 },
+      { { true, 0.15f, 0.9f, { { "osc2_cutoff", 0.15f } } } },
+      { { true, 1.2f, 1.5f, 2.0f, 0.9f, 3.0f, { { "osc1_position", 0.2f } } } } },
+
+    // Grainy ghost voices that stutter. A triangle LFO on 1/8 notes jumps the table
+    // position, so each note flutters like a choir breathing in time.
+    { "Pad", "Ghost Choir",
+      { { 4, 5, 25.0f,   0.0f, 0.45f, 3, 1100.0f, 0.55f, 5, 0.00f },
+        { 4, 1,  0.0f,  12.0f, 0.30f, 1, 2400.0f, 0.30f, 1, 0.30f },
+        { 2, 1,  0.0f, -12.0f, 0.20f, 0,  900.0f, 0.10f } },
+      0.2f, 0.6f, 0.7f, 1.0f, 0.45f,
+      { 0.25f, 0.90f, 0.80f, 1.00f, 0.3f },
+      { { false, 0, 0, 1.0f, 4, {} },
+        { true, 1, 2, 1.0f, 5, { { "osc1_position", 0.50f } } } },
+      { 0, 1, 2 },
+      {},
+      { { true, 0.25f, 0.05f, 0.3f, 0.5f, 1.0f, { { "osc2_cutoff", 0.25f } } } } },
+
+    // ---- Lead --------------------------------------------------------------------
 
     { "Lead", "Saw Lead",
       { { 0, 3, 15.0f,  0.0f, 0.5f,  1, 4000.0f, 0.3f },
         { 0, 1,  0.0f, 12.0f, 0.25f, 0, 4000.0f, 0.3f },
         { 1, 1,  0.0f,  0.0f, 0.0f,  0, 4000.0f, 0.3f } },
       0.01f, 0.2f, 0.7f, 0.3f, 0.5f,
-      false, {}, {}, { 0, 1, 2 },
+      {}, {}, { 0, 1, 2 },
       {},
       { { true, 0.0f, 0.01f, 0.2f, 0.7f, 0.3f, { { "osc1_cutoff", 0.3f } } } } },
 
@@ -251,7 +368,7 @@ inline const Preset presetList[] {
         { 0, 5, 20.0f,  12.0f, 0.2f,  0, 6000.0f, 0.2f },
         { 1, 1,  0.0f,   0.0f, 0.0f,  0, 6000.0f, 0.2f } },
       0.01f, 0.25f, 0.75f, 0.35f, 0.5f,
-      false, {}, {}, { 0, 1, 2 },
+      {}, {}, { 0, 1, 2 },
       { { true, 0.8f, 0.5f, { { "osc1_detune", 0.2f }, { "osc2_detune", 0.2f } } } },
       {} },
 
@@ -262,7 +379,7 @@ inline const Preset presetList[] {
         { 0, 3, 15.0f, 12.0f, 0.3f,  1, 5000.0f, 0.3f },
         { 2, 1,  0.0f, 24.0f, 0.15f, 0, 5000.0f, 0.3f } },
       0.005f, 0.4f, 0.6f, 0.25f, 0.5f,
-      false, {}, {}, { 0, 1, 2 },
+      {}, {}, { 0, 1, 2 },
       {},
       { { true, 0.0f, 0.005f, 0.4f, 0.6f, 0.25f, { { "osc1_resonance", 0.2f } } } } },
 
@@ -273,7 +390,7 @@ inline const Preset presetList[] {
         { 3, 1,  0.0f, 12.0f, 0.3f,  0, 3000.0f, 0.25f },
         { 2, 1,  0.0f,  0.0f, 0.0f,  0, 3000.0f, 0.25f } },
       0.08f, 0.2f, 0.85f, 0.3f, 0.5f,
-      false, {}, {}, { 0, 1, 2 },
+      {}, {}, { 0, 1, 2 },
       {},
       { { true, 0.15f, 0.08f, 0.2f, 0.85f, 0.3f, { { "osc1_cutoff", 0.3f } } } } },
 
@@ -284,7 +401,7 @@ inline const Preset presetList[] {
         { 0, 1,  0.0f, 12.0f, 0.3f, 0, 4000.0f, 0.3f },
         { 2, 1,  0.0f,  0.0f, 0.0f, 0,  800.0f, 0.3f } },
       0.001f, 0.8f, 0.3f, 0.4f, 0.5f,
-      false, {}, {}, { 0, 1, 2 },
+      {}, {}, { 0, 1, 2 },
       { { true, 12.0f, 0.1f, { { "osc1_position", 0.3f } } } },
       {} },
 
@@ -294,7 +411,7 @@ inline const Preset presetList[] {
         { 1, 1,  0.0f, 12.0f, 0.25f, 1, 1200.0f, 0.5f },
         { 2, 1,  0.0f,  0.0f, 0.0f,  0, 1200.0f, 0.5f } },
       0.02f, 0.3f, 0.8f, 0.3f, 0.5f,
-      false, {},
+      {},
       { { true, 1, 2, 3.0f, 4, { { "osc1_cutoff", 0.5f } } } },
       { 0, 1, 2 } },
 
@@ -305,7 +422,7 @@ inline const Preset presetList[] {
         { 2, 1,  0.0f, 12.0f, 0.3f,  0, 6000.0f, 0.1f },
         { 2, 1,  0.0f,  0.0f, 0.0f,  0, 6000.0f, 0.1f } },
       0.15f, 0.4f, 0.85f, 0.8f, 0.5f,
-      false, {}, {}, { 0, 1, 2 },
+      {}, {}, { 0, 1, 2 },
       { { true, 0.3f, 0.9f, { { "osc1_cutoff", 0.1f } } } },
       {} },
 
@@ -316,7 +433,7 @@ inline const Preset presetList[] {
         { 3, 1,  0.0f, 12.0f, 0.2f, 0, 8000.0f, 0.1f },
         { 2, 1,  0.0f,  0.0f, 0.0f, 0, 8000.0f, 0.1f } },
       0.12f, 0.3f, 0.85f, 0.3f, 0.5f,
-      false, {}, {}, { 0, 1, 2 },
+      {}, {}, { 0, 1, 2 },
       {},
       { { true, 0.1f, 0.12f, 0.3f, 0.85f, 0.3f, { { "osc1_position", 0.2f } } } } },
 
@@ -327,18 +444,92 @@ inline const Preset presetList[] {
         { 1, 1,  0.0f, 12.0f, 0.3f,  1, 3500.0f, 0.35f },
         { 2, 1,  0.0f,  0.0f, 0.0f,  0, 3500.0f, 0.35f } },
       0.01f, 0.3f, 0.7f, 0.3f, 0.5f,
-      false, {}, {}, { 0, 1, 2 },
+      {}, {}, { 0, 1, 2 },
       {},
       { { true, 0.0f, 0.01f, 0.3f, 0.7f, 0.3f, { { "osc2_cutoff", 0.3f } } } } },
 
-    // ---- Pluck -----------------------------------------------------------------
+    // Saw stack behind a dark low pass. Pressure brightens it, slide adds growl.
+    // The envelope opens the filter a touch on each note.
+    { "Lead", "Expressive Lead",
+      { { 0, 3, 10.0f,   0.0f, 0.50f, 1,  700.0f, 0.35f },
+        { 1, 1,  0.0f,  12.0f, 0.20f, 1,  700.0f, 0.35f },
+        { 2, 1,  0.0f,   0.0f, 0.00f, 0, 1200.0f, 0.20f } },
+      0.01f, 0.25f, 0.8f, 0.3f, 0.5f,
+      { 0.20f, 1.00f, 0.80f, 0.0f, 0.5f }, {}, { 0, 1, 2 },
+      {},
+      { { true, 0.0f, 0.01f, 0.25f, 0.8f, 0.3f, { { "osc1_cutoff", 0.2f } } } } },
+
+    // Band-pass sine and triangle, a vocal tone. Pressure moves the formant brighter.
+    // A fast random shift in the vowel gives the voice some life.
+    { "Lead", "Vox Lead",
+      { { 4, 1,  0.0f,  0.0f, 0.50f, 3,  900.0f, 0.55f, 1, 0.00f },
+        { 3, 2,  8.0f, 12.0f, 0.25f, 3, 1100.0f, 0.50f },
+        { 0, 1,  0.0f, -12.0f, 0.12f, 1,  800.0f, 0.30f } },
+      0.05f, 0.30f, 0.85f, 0.40f, 0.5f,
+      { 0.12f, 0.80f, 0.70f, 0.90f, 0.6f }, {}, { 0, 1, 2 },
+      { { true, 5.0f, 0.8f, { { "osc1_position", 0.15f } } } },
+      {} },
+
+    // Vibrato: a sine LFO moves the saw lead's pitch a few tenths of a semitone.
+    { "Lead", "Vibrato Lead",
+      { { 0, 3, 10.0f,   0.0f, 0.50f, 1,  800.0f, 0.35f },
+        { 1, 1,  0.0f,  12.0f, 0.20f, 1,  800.0f, 0.35f },
+        { 2, 1,  0.0f,   0.0f, 0.00f, 0, 1200.0f, 0.20f } },
+      0.01f, 0.25f, 0.8f, 0.3f, 0.5f,
+      { 0.25f, 1.00f, 0.60f, 0.0f, 0.5f },
+      { { true, 0, 0, 5.5f, 4, { { "osc1_pitch", 0.015f } } } },
+      { 0, 1, 2 },
+      {},
+      { { true, 0.6f, 0.2f, 0.25f, 1.0f, 0.3f, { { "osc1_cutoff", 0.15f } } } } },
+
+    // Wah: a slow triangle LFO on the band-pass filter that the saw and square feed. Pressure gives the bite.
+    // A random resonance flutter adds a second layer of movement.
+    { "Lead", "Pressure Wah",
+      { { 0, 3, 12.0f,   0.0f, 0.45f, 3,  700.0f, 0.60f },
+        { 1, 1,  0.0f, -12.0f, 0.30f, 3,  700.0f, 0.60f },
+        { 2, 1,  0.0f,  12.0f, 0.15f, 0,  900.0f, 0.20f } },
+      0.02f, 0.4f, 0.8f, 0.5f, 0.5f,
+      { 0.15f, 1.00f, 0.70f, 0.0f, 0.3f },
+      { { false, 0, 0, 1.0f, 4, {} },
+        { true, 1, 1, 8.0f, 4, { { "osc2_cutoff", 0.20f } } } },
+      { 1, 1, 2 },
+      { { true, 3.0f, 0.5f, { { "osc1_resonance", 0.15f } } } },
+      {} },
+
+    // Sweep: the slide gesture sweeps a high-pass filter with strong resonance.
+    // The envelope sweeps the cutoff open on each note.
+    { "Lead", "Sweep Lead",
+      { { 0, 3, 15.0f,  0.0f, 0.40f, 0,  400.0f, 0.50f },
+        { 1, 1,  0.0f,  0.0f, 0.30f, 0,  400.0f, 0.50f },
+        { 0, 1,  0.0f, 12.0f, 0.00f, 2,  600.0f, 0.50f } },
+      0.01f, 0.3f, 0.8f, 0.3f, 0.5f,
+      { 0.20f, 0.60f, 1.00f, 0.0f, 0.3f },
+      {},
+      { 2, 2, 2 },
+      {},
+      { { true, 0.0f, 0.01f, 0.4f, 0.5f, 0.3f, { { "osc1_cutoff", 0.5f } } } } },
+
+    // A wavefolder lead. Pressure folds it harder, slide sweeps the resonant band-pass,
+    // and a 5.5 Hz LFO wobbles the fold position. The envelope adds a quick fold snap.
+    { "Lead", "Fold Shriek",
+      { { 4, 3, 20.0f,   0.0f, 0.50f, 3, 1600.0f, 0.60f, 4, 0.20f },
+        { 4, 1,  0.0f,  12.0f, 0.25f, 1, 3000.0f, 0.40f, 2, 0.40f },
+        { 2, 1,  0.0f, -12.0f, 0.00f, 0,  900.0f, 0.10f } },
+      0.005f, 0.3f, 0.75f, 0.25f, 0.45f,
+      { 0.35f, 1.00f, 0.90f, 1.00f, 0.2f },
+      { { true, 0, 0, 5.5f, 4, { { "osc1_position", 0.25f } } } },
+      { 0, 1, 2 },
+      {},
+      { { true, 0.0f, 0.005f, 0.3f, 0.4f, 0.25f, { { "osc2_cutoff", 0.3f } } } } },
+
+    // ---- Pluck -------------------------------------------------------------------
 
     { "Pluck", "Pluck",
       { { 0, 1,  0.0f,  0.0f, 0.6f,  1, 2200.0f, 0.4f },
         { 1, 1,  0.0f, 12.0f, 0.3f,  0, 2200.0f, 0.4f },
         { 2, 1,  0.0f,  0.0f, 0.0f,  0, 2200.0f, 0.4f } },
       0.002f, 0.25f, 0.0f, 0.15f, 0.5f,
-      false, {}, {}, { 0, 1, 2 },
+      {}, {}, { 0, 1, 2 },
       {},
       { { true, 0.0f, 0.002f, 0.25f, 0.0f, 0.15f, { { "osc1_cutoff", 0.35f } } } } },
 
@@ -355,7 +546,7 @@ inline const Preset presetList[] {
         { 3, 1,  0.0f, 24.0f, 0.25f, 0, 4000.0f, 0.2f },
         { 2, 1,  0.0f,  0.0f, 0.0f,  0, 4000.0f, 0.2f } },
       0.001f, 0.6f, 0.0f, 0.5f, 0.5f,
-      false, {}, {}, { 0, 1, 2 },
+      {}, {}, { 0, 1, 2 },
       { { true, 5.0f, 0.9f, { { "osc1_level", 0.05f } } } },
       {} },
 
@@ -372,7 +563,7 @@ inline const Preset presetList[] {
         { 1, 1,  0.0f, -12.0f, 0.3f,  1, 1500.0f, 0.5f },
         { 2, 1,  0.0f,   0.0f, 0.0f,  0,  800.0f, 0.5f } },
       0.001f, 0.18f, 0.05f, 0.12f, 0.5f,
-      false, {}, {}, { 0, 1, 2 },
+      {}, {}, { 0, 1, 2 },
       {},
       { { true, 0.0f, 0.001f, 0.18f, 0.05f, 0.12f, { { "osc1_resonance", 0.2f } } } } },
 
@@ -383,7 +574,7 @@ inline const Preset presetList[] {
         { 1, 1,  0.0f, 12.0f, 0.25f, 1, 2500.0f, 0.4f },
         { 2, 1,  0.0f,  0.0f, 0.0f,  0, 2500.0f, 0.4f } },
       0.001f, 0.5f, 0.3f, 0.4f, 0.5f,
-      false, {}, {}, { 0, 1, 2 },
+      {}, {}, { 0, 1, 2 },
       { { true, 7.0f, 0.2f, { { "osc1_resonance", 0.1f } } } },
       {} },
 
@@ -394,7 +585,7 @@ inline const Preset presetList[] {
         { 1, 1,  0.0f, 12.0f, 0.25f, 0, 2000.0f, 0.3f },
         { 2, 1,  0.0f, -12.0f, 0.3f, 0, 2000.0f, 0.3f } },
       0.001f, 0.25f, 0.2f, 0.3f, 0.5f,
-      false, {}, {}, { 0, 1, 2 },
+      {}, {}, { 0, 1, 2 },
       {},
       { { true, 0.0f, 0.001f, 0.25f, 0.2f, 0.3f, { { "osc1_position", 0.3f } } } } },
 
@@ -411,11 +602,32 @@ inline const Preset presetList[] {
         { 1, 1,  0.0f, 12.0f, 0.2f, 1, 1800.0f, 0.3f },
         { 2, 1,  0.0f,  0.0f, 0.0f, 0, 1800.0f, 0.3f } },
       0.001f, 0.12f, 0.0f, 0.08f, 0.5f,
-      false, {}, {}, { 0, 1, 2 },
+      {}, {}, { 0, 1, 2 },
       {},
       { { true, 0.0f, 0.001f, 0.12f, 0.0f, 0.08f, { { "osc1_cutoff", 0.2f } } } } },
 
-    // ---- Other -----------------------------------------------------------------
+    // Triangle pluck with a square octave. Bend and pressure work hardest on this one.
+    // The filter snaps open on each note, then closes.
+    { "Pluck", "Bend Pluck",
+      { { 3, 1,  0.0f,  0.0f, 0.60f, 1, 1400.0f, 0.30f },
+        { 1, 1,  0.0f, 12.0f, 0.20f, 1, 2200.0f, 0.30f },
+        { 2, 1,  0.0f,  0.0f, 0.00f, 0, 1200.0f, 0.30f } },
+      0.001f, 0.40f, 0.0f, 0.30f, 0.5f,
+      { 0.35f, 0.50f, 0.50f, 0.0f, 0.2f }, {}, { 0, 1, 2 },
+      {},
+      { { true, 0.0f, 0.001f, 0.4f, 0.0f, 0.3f, { { "osc1_cutoff", 0.3f } } } } },
+
+    // Sine and triangle keys with a quick decay. Pressure brightens the note as it sounds.
+    { "Pluck", "Soft Keys",
+      { { 2, 1,  0.0f,  0.0f, 0.60f, 1,  900.0f, 0.15f },
+        { 3, 1,  0.0f, 12.0f, 0.20f, 1, 1800.0f, 0.15f },
+        { 2, 1,  0.0f, 24.0f, 0.08f, 0, 1800.0f, 0.15f } },
+      0.002f, 0.80f, 0.35f, 0.60f, 0.5f,
+      { 0.10f, 0.70f, 0.20f, 0.0f, 0.6f }, {}, { 0, 1, 2 },
+      {},
+      { { true, 0.0f, 0.002f, 0.8f, 0.35f, 0.6f, { { "osc1_cutoff", 0.3f } } } } },
+
+    // ---- Other -------------------------------------------------------------------
 
     // Pure sine with a high-passed triangle shimmer on top: bell-like and clear. The
     // shimmer fades in a moment after the strike.
@@ -424,7 +636,7 @@ inline const Preset presetList[] {
         { 2, 1,  0.0f, 24.0f, 0.25f, 0, 2000.0f, 0.2f },
         { 3, 1,  0.0f,  0.0f, 0.15f, 2, 2000.0f, 0.2f } },
       0.001f, 1.8f, 0.0f, 2.0f, 0.5f,
-      false, {}, {}, { 0, 1, 2 },
+      {}, {}, { 0, 1, 2 },
       {},
       { { true, 0.4f, 0.2f, 1.8f, 0.0f, 2.0f, { { "osc2_level", 0.25f } } } } },
 
@@ -435,7 +647,7 @@ inline const Preset presetList[] {
         { 2, 1,  0.0f, 12.0f, 0.35f, 0, 8000.0f, 0.1f },
         { 2, 1,  0.0f, -12.0f, 0.3f, 0, 8000.0f, 0.1f } },
       0.005f, 0.2f, 1.0f, 0.1f, 0.5f,
-      false, {}, {}, { 0, 1, 2 },
+      {}, {}, { 0, 1, 2 },
       { { true, 6.0f, 0.1f, { { "osc1_level", 0.04f } } } },
       {} },
 
@@ -445,7 +657,7 @@ inline const Preset presetList[] {
         { 0, 3,  8.0f, -12.0f, 0.4f, 1,  900.0f, 0.2f },
         { 2, 1,  0.0f,  0.0f, 0.0f,  0,  900.0f, 0.2f } },
       0.04f, 0.35f, 0.6f, 0.2f, 0.5f,
-      false, {}, {}, { 0, 1, 2 },
+      {}, {}, { 0, 1, 2 },
       {},
       { { true, 0.0f, 0.04f, 0.35f, 0.6f, 0.2f, { { "osc1_cutoff", 0.4f } } } } },
 
@@ -457,7 +669,7 @@ inline const Preset presetList[] {
         { 3, 3, 30.0f, 12.0f, 0.3f, 2,  400.0f, 0.5f },
         { 2, 1,  0.0f,  0.0f, 0.0f, 0,  400.0f, 0.5f } },
       3.0f, 2.0f, 1.0f, 0.5f, 0.5f,
-      false, {}, { { true, 0, 0, 0.2f, 4, { { "osc1_position", 0.5f } } } }, { 0, 1, 2 },
+      {}, { { true, 0, 0, 0.2f, 4, { { "osc1_position", 0.5f } } } }, { 0, 1, 2 },
       {},
       { { true, 0.0f, 3.0f, 2.0f, 1.0f, 0.5f, { { "osc1_cutoff", 0.5f } } } } },
 
@@ -468,7 +680,7 @@ inline const Preset presetList[] {
         { 1, 1,  0.0f, -24.0f, 0.35f, 1, 600.0f, 0.45f },
         { 2, 1,  0.0f,  12.0f, 0.2f,  0, 600.0f, 0.45f } },
       2.0f, 2.0f, 1.0f, 3.0f, 0.5f,
-      false, {}, {}, { 0, 1, 2 },
+      {}, {}, { 0, 1, 2 },
       { { true, 0.3f, 0.95f, { { "osc1_position", 0.4f } } } },
       { { true, 1.5f, 2.0f, 2.0f, 1.0f, 3.0f, { { "osc2_cutoff", 0.3f } } } } },
 
@@ -479,282 +691,43 @@ inline const Preset presetList[] {
         { 1, 1,  0.0f, 12.0f, 0.3f, 0, 8000.0f, 0.1f },
         { 2, 1,  0.0f,  0.0f, 0.0f, 0, 8000.0f, 0.1f } },
       0.001f, 0.1f, 0.7f, 0.05f, 0.5f,
-      false, {}, {}, { 0, 1, 2 },
+      {}, {}, { 0, 1, 2 },
       { { true, 4.0f, 0.0f, { { "osc1_level", 0.2f } } } },
       {} },
-
-    // ---- MPE -------------------------------------------------------------------
-    // Built for an MPE controller. Pressure opens the filter from a dark base
-    // (up to two octaves), slide moves cutoff by up to an octave and resonance,
-    // and pitch bend is scaled by the bend depth. The bend depth is kept small
-    // (0.1 to 0.35): the controller's bend range is up to 48 semitones, so full
-    // depth bends each note by up to four octaves.
-
-    // Saw stack behind a dark low pass. Pressure brightens it, slide adds growl.
-    // The envelope opens the filter a touch on each note.
-    { "MPE", "Expressive Lead",
-      { { 0, 3, 10.0f,   0.0f, 0.50f, 1,  700.0f, 0.35f },
-        { 1, 1,  0.0f,  12.0f, 0.20f, 1,  700.0f, 0.35f },
-        { 2, 1,  0.0f,   0.0f, 0.00f, 0, 1200.0f, 0.20f } },
-      0.01f, 0.25f, 0.8f, 0.3f, 0.5f,
-      true, { 0.20f, 1.00f, 0.80f, 0.0f, 0.5f }, {}, { 0, 1, 2 },
-      {},
-      { { true, 0.0f, 0.01f, 0.25f, 0.8f, 0.3f, { { "osc1_cutoff", 0.2f } } } } },
-
-    // Soft triangles and a detuned saw. Pressure opens the pad slowly, the bend stays subtle.
-    // A delayed morph after the note starts, so the pad changes as it settles.
-    { "MPE", "Breathing Pad",
-      { { 4, 5, 18.0f,   0.0f, 0.45f, 1,  500.0f, 0.20f, 0, 0.20f },
-        { 0, 3, 14.0f, -12.0f, 0.25f, 1,  400.0f, 0.25f },
-        { 2, 1,  0.0f,  12.0f, 0.12f, 1, 1200.0f, 0.10f } },
-      1.2f, 1.5f, 0.85f, 2.0f, 0.5f,
-      true, { 0.10f, 0.60f, 0.40f, 0.50f, 0.5f }, {}, { 0, 1, 2 },
-      {},
-      { { true, 0.5f, 1.2f, 1.5f, 0.85f, 2.0f, { { "osc1_position", 0.25f } } } } },
-
-    // Mono-style bass. Slide sweeps a resonant low pass for a squelch; a sine sub stays closed.
-    // Each note sets the resonance with a quick envelope.
-    { "MPE", "Slide Bass",
-      { { 0, 1,  0.0f, -12.0f, 0.60f, 1, 350.0f, 0.45f },
-        { 1, 1,  0.0f, -12.0f, 0.30f, 1, 350.0f, 0.45f },
-        { 2, 1,  0.0f, -24.0f, 0.25f, 0, 900.0f, 0.30f } },
-      0.005f, 0.25f, 0.7f, 0.12f, 0.5f,
-      true, { 0.15f, 0.50f, 0.90f, 0.0f, 0.3f }, {}, { 0, 1, 2 },
-      {},
-      { { true, 0.0f, 0.005f, 0.3f, 0.6f, 0.12f, { { "osc1_resonance", 0.2f } } } } },
-
-    // Triangle pluck with a square octave. Bend and pressure work hardest on this one.
-    // The filter snaps open on each note, then closes.
-    { "MPE", "Bend Pluck",
-      { { 3, 1,  0.0f,  0.0f, 0.60f, 1, 1400.0f, 0.30f },
-        { 1, 1,  0.0f, 12.0f, 0.20f, 1, 2200.0f, 0.30f },
-        { 2, 1,  0.0f,  0.0f, 0.00f, 0, 1200.0f, 0.30f } },
-      0.001f, 0.40f, 0.0f, 0.30f, 0.5f,
-      true, { 0.35f, 0.50f, 0.50f, 0.0f, 0.2f }, {}, { 0, 1, 2 },
-      {},
-      { { true, 0.0f, 0.001f, 0.4f, 0.0f, 0.3f, { { "osc1_cutoff", 0.3f } } } } },
-
-    // Band-pass sine and triangle, a vocal tone. Pressure moves the formant brighter.
-    // A fast random shift in the vowel gives the voice some life.
-    { "MPE", "Vox Lead",
-      { { 4, 1,  0.0f,  0.0f, 0.50f, 3,  900.0f, 0.55f, 1, 0.00f },
-        { 3, 2,  8.0f, 12.0f, 0.25f, 3, 1100.0f, 0.50f },
-        { 0, 1,  0.0f, -12.0f, 0.12f, 1,  800.0f, 0.30f } },
-      0.05f, 0.30f, 0.85f, 0.40f, 0.5f,
-      true, { 0.12f, 0.80f, 0.70f, 0.90f, 0.6f }, {}, { 0, 1, 2 },
-      { { true, 5.0f, 0.8f, { { "osc1_position", 0.15f } } } },
-      {} },
-
-    // Slow sine drone with a glassy octave. Pressure opens it; slide adds a little colour.
-    // The level swells in after a one-second delay.
-    { "MPE", "Glass Drone",
-      { { 2, 3,  8.0f,   0.0f, 0.50f, 1, 1200.0f, 0.20f },
-        { 3, 1,  0.0f,  12.0f, 0.20f, 1, 1600.0f, 0.20f },
-        { 2, 1,  0.0f, -12.0f, 0.20f, 1,  900.0f, 0.20f } },
-      2.0f, 2.0f, 1.0f, 3.0f, 0.5f,
-      true, { 0.05f, 1.00f, 0.30f, 0.0f, 0.7f }, {}, { 0, 1, 2 },
-      { { true, 0.2f, 0.9f, { { "osc2_cutoff", 0.2f } } } },
-      { { true, 1.0f, 2.0f, 2.0f, 1.0f, 3.0f, { { "osc1_level", 0.2f } } } } },
-
-    // Seven detuned saws that swell with pressure. Slide moves the resonance gently.
-    { "MPE", "Ribbon Strings",
-      { { 0, 7, 14.0f,   0.0f, 0.35f, 1,  600.0f, 0.15f },
-        { 0, 5, 20.0f,  12.0f, 0.20f, 1,  500.0f, 0.15f },
-        { 1, 1,  0.0f, -12.0f, 0.12f, 1,  400.0f, 0.20f } },
-      0.5f, 0.8f, 0.9f, 1.0f, 0.5f,
-      true, { 0.12f, 0.90f, 0.35f, 0.0f, 0.5f }, {}, { 0, 1, 2 },
-      {},
-      { { true, 0.3f, 0.5f, 0.8f, 0.9f, 1.0f, { { "osc1_cutoff", 0.2f } } } } },
-
-    // Sine and triangle keys with a quick decay. Pressure brightens the note as it sounds.
-    { "MPE", "Soft Keys",
-      { { 2, 1,  0.0f,  0.0f, 0.60f, 1,  900.0f, 0.15f },
-        { 3, 1,  0.0f, 12.0f, 0.20f, 1, 1800.0f, 0.15f },
-        { 2, 1,  0.0f, 24.0f, 0.08f, 0, 1800.0f, 0.15f } },
-      0.002f, 0.80f, 0.35f, 0.60f, 0.5f,
-      true, { 0.10f, 0.70f, 0.20f, 0.0f, 0.6f }, {}, { 0, 1, 2 },
-      {},
-      { { true, 0.0f, 0.002f, 0.8f, 0.35f, 0.6f, { { "osc1_cutoff", 0.3f } } } } },
-
-    // Vibrato: a sine LFO moves the saw lead's pitch a few tenths of a semitone.
-    { "MPE", "Vibrato Lead",
-      { { 0, 3, 10.0f,   0.0f, 0.50f, 1,  800.0f, 0.35f },
-        { 1, 1,  0.0f,  12.0f, 0.20f, 1,  800.0f, 0.35f },
-        { 2, 1,  0.0f,   0.0f, 0.00f, 0, 1200.0f, 0.20f } },
-      0.01f, 0.25f, 0.8f, 0.3f, 0.5f,
-      true, { 0.25f, 1.00f, 0.60f, 0.0f, 0.5f },
-      { { true, 0, 0, 5.5f, 4, { { "osc1_pitch", 0.015f } } } },
-      { 0, 1, 2 },
-      {},
-      { { true, 0.6f, 0.2f, 0.25f, 1.0f, 0.3f, { { "osc1_cutoff", 0.15f } } } } },
-
-    // Tempo-synced wobble: a triangle LFO on 1/8 notes sweeps the shared filter. All three waves feed it.
-    // A slow random drift moves the wavetable as well.
-    { "MPE", "Tempo Wobble Pad",
-      { { 3, 5, 18.0f,   0.0f, 0.45f, 1,  600.0f, 0.25f },
-        { 0, 3, 14.0f, -12.0f, 0.25f, 1,  600.0f, 0.25f },
-        { 2, 1,  0.0f,  12.0f, 0.12f, 1, 1200.0f, 0.10f } },
-      1.2f, 1.5f, 0.85f, 2.0f, 0.5f,
-      true, { 0.10f, 0.80f, 0.50f, 0.0f, 0.5f },
-      { { true, 1, 2, 1.0f, 5, { { "osc1_cutoff", 0.30f } } } },
-      { 0, 0, 0 },
-      { { true, 0.7f, 0.6f, { { "osc1_position", 0.15f } } } },
-      {} },
-
-    // Tremolo: a sine LFO pulses the level of the second saw stack. Pressure opens the filter.
-    // The strings bloom after a short delay.
-    { "MPE", "Tremolo Strings",
-      { { 0, 7, 14.0f,   0.0f, 0.35f, 1, 2500.0f, 0.15f },
-        { 0, 5, 20.0f,  12.0f, 0.20f, 1, 2500.0f, 0.15f },
-        { 1, 1,  0.0f, -12.0f, 0.12f, 1, 2500.0f, 0.20f } },
-      0.5f, 0.8f, 0.9f, 1.0f, 0.5f,
-      true, { 0.12f, 0.90f, 0.35f, 0.0f, 0.5f },
-      { { true, 0, 0, 4.5f, 4, { { "osc2_level", 0.25f } } } },
-      { 0, 1, 2 },
-      {},
-      { { true, 0.4f, 0.8f, 0.5f, 0.9f, 1.0f, { { "osc1_cutoff", 0.2f } } } } },
-
-    // Wah: a slow triangle LFO on the band-pass filter that the saw and square feed. Pressure gives the bite.
-    // A random resonance flutter adds a second layer of movement.
-    { "MPE", "Pressure Wah",
-      { { 0, 3, 12.0f,   0.0f, 0.45f, 3,  700.0f, 0.60f },
-        { 1, 1,  0.0f, -12.0f, 0.30f, 3,  700.0f, 0.60f },
-        { 2, 1,  0.0f,  12.0f, 0.15f, 0,  900.0f, 0.20f } },
-      0.02f, 0.4f, 0.8f, 0.5f, 0.5f,
-      true, { 0.15f, 1.00f, 0.70f, 0.0f, 0.3f },
-      { { false, 0, 0, 1.0f, 4, {} },
-        { true, 1, 1, 8.0f, 4, { { "osc2_cutoff", 0.20f } } } },
-      { 1, 1, 2 },
-      { { true, 3.0f, 0.5f, { { "osc1_resonance", 0.15f } } } },
-      {} },
-
-    // Sweep: the slide gesture sweeps a high-pass filter with strong resonance.
-    // The envelope sweeps the cutoff open on each note.
-    { "MPE", "Sweep Lead",
-      { { 0, 3, 15.0f,  0.0f, 0.40f, 0,  400.0f, 0.50f },
-        { 1, 1,  0.0f,  0.0f, 0.30f, 0,  400.0f, 0.50f },
-        { 0, 1,  0.0f, 12.0f, 0.00f, 2,  600.0f, 0.50f } },
-      0.01f, 0.3f, 0.8f, 0.3f, 0.5f,
-      true, { 0.20f, 0.60f, 1.00f, 0.0f, 0.3f },
-      {},
-      { 2, 2, 2 },
-      {},
-      { { true, 0.0f, 0.01f, 0.4f, 0.5f, 0.3f, { { "osc1_cutoff", 0.5f } } } } },
-
-    // Slow air: a sine LFO with a twelve-second cycle breathes the resonance of the high-passed triangle.
-    // A random wavetable drift keeps the air moving.
-    { "MPE", "Slow Air",
-      { { 3, 3, 10.0f,  0.0f, 0.45f, 2, 1500.0f, 0.10f },
-        { 2, 1,  0.0f, 12.0f, 0.20f, 2, 3000.0f, 0.10f },
-        { 2, 1,  0.0f, 24.0f, 0.06f, 0, 6000.0f, 0.10f } },
-      1.5f, 1.8f, 0.9f, 2.5f, 0.5f,
-      true, { 0.08f, 1.00f, 0.40f, 0.0f, 0.6f },
-      { { true, 0, 1, 12.0f, 4, { { "osc1_resonance", 0.15f } } } },
-      { 0, 1, 2 },
-      { { true, 0.1f, 1.0f, { { "osc1_position", 0.3f } } } },
-      {} },
-
-    // ---- Mellow MPE ------------------------------------------------------------
-    // Soft, slow sounds. Pressure does the expressive work: it morphs the wavetable
-    // and opens the filter a little.
-
-    // A soft pad that brightens as you press. Pressure moves the Morph table from its
-    // round frames toward the buzzy ones, while the slide draws the filter.
-    // The morph arrives half a second after each note starts.
-    { "MPE", "Velvet Morph",
-      { { 4, 5, 12.0f,   0.0f, 0.45f, 1, 1400.0f, 0.15f, 0, 0.15f },
-        { 2, 1,  0.0f,  12.0f, 0.15f, 0, 1800.0f, 0.10f },
-        { 4, 1,  0.0f,   0.0f, 0.12f, 1,  900.0f, 0.20f, 1, 0.00f } },
-      1.2f, 1.5f, 0.85f, 2.5f, 0.5f,
-      true, { 0.10f, 0.50f, 0.35f, 0.80f, 0.6f }, {}, { 0, 1, 2 },
-      {},
-      { { true, 0.5f, 1.2f, 1.5f, 0.85f, 2.5f, { { "osc1_position", 0.2f } } } } },
 
     // A drawbar organ that starts as a flute. Press to move from the flute stop
     // toward the full and reed mixes, like pulling more drawbars. A random flicker on
     // the level keeps the organ alive.
-    { "MPE", "Candle Organ",
+    { "Other", "Candle Organ",
       { { 4, 3,  6.0f,   0.0f, 0.50f, 1, 2200.0f, 0.20f, 3, 0.05f },
         { 2, 1,  0.0f,  12.0f, 0.15f, 0,  900.0f, 0.10f },
         { 2, 1,  0.0f, -12.0f, 0.20f, 0,  900.0f, 0.10f } },
       0.25f, 1.0f, 1.0f, 1.2f, 0.5f,
-      true, { 0.08f, 0.60f, 0.30f, 0.60f, 0.7f }, {}, { 0, 1, 2 },
+      { 0.08f, 0.60f, 0.30f, 0.60f, 0.7f }, {}, { 0, 1, 2 },
       { { true, 4.0f, 0.2f, { { "osc1_level", 0.05f } } } },
       {} },
-
-    // A vowel that glides from A toward U as you press, over a soft triangle octave.
-    // A slow random drift moves the vowel between presses.
-    { "MPE", "Moon Vowel",
-      { { 4, 3,  8.0f,   0.0f, 0.50f, 1, 1600.0f, 0.25f, 1, 0.00f },
-        { 3, 1,  0.0f,  12.0f, 0.12f, 0, 1600.0f, 0.10f },
-        { 2, 1,  0.0f,   0.0f, 0.00f, 0, 1600.0f, 0.10f } },
-      0.6f, 1.2f, 0.9f, 2.2f, 0.5f,
-      true, { 0.12f, 0.70f, 0.50f, 0.90f, 0.5f }, {}, { 0, 1, 2 },
-      { { true, 0.4f, 0.9f, { { "osc1_position", 0.2f } } } },
-      {} },
-
-    // A slow ambient swell. Ghost grain on top, a Morph table underneath, and the
-    // slide draws the filter. The morph arrives after a slow delay.
-    { "MPE", "Glass Tide",
-      { { 4, 5, 14.0f,   0.0f, 0.40f, 1, 2600.0f, 0.20f, 5, 0.10f },
-        { 4, 3, 10.0f,  12.0f, 0.20f, 1, 1800.0f, 0.15f, 0, 0.50f },
-        { 2, 1,  0.0f,   0.0f, 0.00f, 0, 1800.0f, 0.10f } },
-      1.8f, 2.0f, 0.9f, 3.0f, 0.5f,
-      true, { 0.10f, 0.80f, 0.60f, 0.70f, 0.6f }, {}, { 0, 1, 2 },
-      { { true, 0.15f, 0.9f, { { "osc2_cutoff", 0.15f } } } },
-      { { true, 1.2f, 1.5f, 2.0f, 0.9f, 3.0f, { { "osc1_position", 0.2f } } } } },
-
-    // ---- Crazy MPE -------------------------------------------------------------
-    // Loud, unstable sounds. Bend is kept low, but pressure and slide do the damage.
-
-    // A wavefolder lead. Pressure folds it harder, slide sweeps the resonant band-pass,
-    // and a 5.5 Hz LFO wobbles the fold position. The envelope adds a quick fold snap.
-    { "MPE", "Fold Shriek",
-      { { 4, 3, 20.0f,   0.0f, 0.50f, 3, 1600.0f, 0.60f, 4, 0.20f },
-        { 4, 1,  0.0f,  12.0f, 0.25f, 1, 3000.0f, 0.40f, 2, 0.40f },
-        { 2, 1,  0.0f, -12.0f, 0.00f, 0,  900.0f, 0.10f } },
-      0.005f, 0.3f, 0.75f, 0.25f, 0.45f,
-      true, { 0.35f, 1.00f, 0.90f, 1.00f, 0.2f },
-      { { true, 0, 0, 5.5f, 4, { { "osc1_position", 0.25f } } } },
-      { 0, 1, 2 },
-      {},
-      { { true, 0.0f, 0.005f, 0.3f, 0.4f, 0.25f, { { "osc2_cutoff", 0.3f } } } } },
-
-    // Grainy ghost voices that stutter. A triangle LFO on 1/8 notes jumps the table
-    // position, so each note flutters like a choir breathing in time.
-    { "MPE", "Ghost Choir",
-      { { 4, 5, 25.0f,   0.0f, 0.45f, 3, 1100.0f, 0.55f, 5, 0.00f },
-        { 4, 1,  0.0f,  12.0f, 0.30f, 1, 2400.0f, 0.30f, 1, 0.30f },
-        { 2, 1,  0.0f, -12.0f, 0.20f, 0,  900.0f, 0.10f } },
-      0.2f, 0.6f, 0.7f, 1.0f, 0.45f,
-      true, { 0.25f, 0.90f, 0.80f, 1.00f, 0.3f },
-      { { false, 0, 0, 1.0f, 4, {} },
-        { true, 1, 2, 1.0f, 5, { { "osc1_position", 0.50f } } } },
-      { 0, 1, 2 },
-      {},
-      { { true, 0.25f, 0.05f, 0.3f, 0.5f, 1.0f, { { "osc2_cutoff", 0.25f } } } } },
 
     // Two vowel and fold stacks at full morph. Pressure takes the vowel from A to U
     // and the folded band-pass from calm to shrill. A random sweep on the vowel keeps
     // it restless.
-    { "MPE", "Vowel Storm",
+    { "Other", "Vowel Storm",
       { { 4, 5, 30.0f,   0.0f, 0.45f, 1, 2000.0f, 0.50f, 1, 0.00f },
         { 4, 3, 15.0f, -12.0f, 0.35f, 3,  900.0f, 0.70f, 4, 0.50f },
         { 2, 1,  0.0f,   0.0f, 0.00f, 0,  900.0f, 0.10f } },
       0.01f, 0.4f, 0.6f, 0.5f, 0.4f,
-      true, { 0.50f, 1.00f, 1.00f, 1.00f, 0.2f }, {}, { 0, 1, 2 },
+      { 0.50f, 1.00f, 1.00f, 1.00f, 0.2f }, {}, { 0, 1, 2 },
       { { true, 2.5f, 0.3f, { { "osc1_position", 0.2f } } } },
       { { true, 0.3f, 0.6f, 0.3f, 0.6f, 0.5f, { { "osc2_cutoff", 0.3f } } } } },
 
     // Seven detuned pulses that thin out as you press, under a sub organ that stays
     // close to full. Slide gives the thick, unstable wobble. A fast random detune
     // makes the stack chatter.
-    { "MPE", "Pulse Meltdown",
+    { "Other", "Pulse Meltdown",
       { { 4, 7, 35.0f,   0.0f, 0.35f, 1, 2800.0f, 0.30f, 2, 0.00f },
         { 4, 1,  0.0f, -12.0f, 0.35f, 0,  900.0f, 0.10f, 3, 0.80f },
         { 2, 1,  0.0f,  24.0f, 0.10f, 0,  900.0f, 0.10f } },
       0.05f, 1.2f, 0.5f, 1.5f, 0.4f,
-      true, { 0.20f, 0.90f, 0.70f, 1.00f, 0.2f }, {}, { 0, 1, 2 },
+      { 0.20f, 0.90f, 0.70f, 1.00f, 0.2f }, {}, { 0, 1, 2 },
       { { true, 9.0f, 0.1f, { { "osc1_detune", 0.3f } } } },
       {} },
 };
