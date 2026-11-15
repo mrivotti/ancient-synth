@@ -4,6 +4,70 @@
 
 using namespace ancient;
 
+namespace
+{
+void setParam (juce::AudioProcessorValueTreeState& apvts, const juce::String& id, float value)
+{
+    if (auto* param = apvts.getParameter (id))
+        param->setValueNotifyingHost (param->convertTo0to1 (value));
+}
+
+void applyPreset (juce::AudioProcessorValueTreeState& apvts, const ancient::Preset& preset)
+{
+    for (int o = 0; o < numOscs; ++o)
+    {
+        const auto& s = preset.osc[o];
+        setParam (apvts, oscId (o, "wave"),        (float) s.wave);
+        setParam (apvts, oscId (o, "voices"),      (float) s.voices);
+        setParam (apvts, oscId (o, "detune"),      s.detune);
+        setParam (apvts, oscId (o, "pitch"),       s.pitch);
+        setParam (apvts, oscId (o, "level"),       s.level);
+        setParam (apvts, oscId (o, "filter_type"), (float) s.filter);
+        setParam (apvts, oscId (o, "cutoff"),      s.cutoff);
+        setParam (apvts, oscId (o, "resonance"),   s.resonance);
+        setParam (apvts, oscId (o, "table"),       (float) s.table);
+        setParam (apvts, oscId (o, "position"),    s.position);
+    }
+
+    setParam (apvts, "amp_attack",  preset.attack);
+    setParam (apvts, "amp_decay",   preset.decay);
+    setParam (apvts, "amp_sustain", preset.sustain);
+    setParam (apvts, "amp_release", preset.release);
+    setParam (apvts, "master",      preset.master);
+
+    for (int o = 0; o < numOscs; ++o)
+        setParam (apvts, oscRouteId (o), (float) preset.routes[o]);
+
+    // An LFO the preset uses gets its speed and shape, and its assignments reset to exactly the preset's.
+    for (int l = 0; l < numLfos; ++l)
+    {
+        const auto& lfo = preset.lfos[l];
+        if (! lfo.used)
+            continue;
+
+        setParam (apvts, lfoShapeId (l),    (float) lfo.shape);
+        setParam (apvts, lfoModeId (l),     (float) lfo.mode);
+        setParam (apvts, lfoRateId (l),     lfo.rate);
+        setParam (apvts, lfoDivisionId (l), (float) lfo.division);
+
+        for (const auto& target : modTargets())
+            setParam (apvts, modId (target.paramId, l), 0.0f);
+
+        for (const auto& assign : lfo.assigns)
+        {
+            if (assign.param == nullptr)
+                break;
+            setParam (apvts, modId (assign.param, l), assign.amount);
+        }
+    }
+
+    setParam (apvts, "mpe_bend",     preset.depth.bend);
+    setParam (apvts, "mpe_pressure", preset.depth.pressure);
+    setParam (apvts, "mpe_slide",    preset.depth.slide);
+    setParam (apvts, "mpe_morph",    preset.depth.morph);
+}
+}
+
 AncientSynthProcessor::AncientSynthProcessor()
     : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "PARAMETERS", createParameterLayout())
@@ -471,9 +535,30 @@ juce::AudioProcessorEditor* AncientSynthProcessor::createEditor()
     return new AncientSynthEditor (*this);
 }
 
+const juce::String AncientSynthProcessor::getProgramName (int index)
+{
+    if (index < 0 || index >= numPresets)
+        return {};
+
+    const auto& preset = presetList[index];
+    const juce::String category (preset.category);
+    return category.isEmpty() ? juce::String (preset.name)
+                              : category + ": " + preset.name;
+}
+
+void AncientSynthProcessor::loadPreset (int index)
+{
+    if (index < 0 || index >= numPresets)
+        return;
+
+    applyPreset (apvts, presetList[index]);
+    currentPreset.store (index);
+}
+
 void AncientSynthProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     auto state = apvts.copyState();
+    state.setProperty ("preset", currentPreset.load(), nullptr);
     std::unique_ptr<juce::XmlElement> xml (state.createXml());
     copyXmlToBinary (*xml, destData);
 }
@@ -482,7 +567,14 @@ void AncientSynthProcessor::setStateInformation (const void* data, int sizeInByt
 {
     std::unique_ptr<juce::XmlElement> xml (getXmlFromBinary (data, sizeInBytes));
     if (xml != nullptr && xml->hasTagName (apvts.state.getType()))
-        apvts.replaceState (juce::ValueTree::fromXml (*xml));
+    {
+        const auto state = juce::ValueTree::fromXml (*xml);
+        apvts.replaceState (state);
+
+        // Sessions saved before presets were stored have no index, so they open on "Default".
+        const int saved = (int) state.getProperty ("preset", 0);
+        currentPreset.store (juce::jlimit (0, numPresets - 1, saved));
+    }
 }
 
 // This creates new instances of the plugin.

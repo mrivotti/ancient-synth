@@ -9,7 +9,8 @@
 #include "Presets.h"
 #include "Theme.h"
 
-class AncientSynthEditor : public juce::AudioProcessorEditor
+class AncientSynthEditor : public juce::AudioProcessorEditor,
+                           private juce::Timer
 {
 public:
     explicit AncientSynthEditor (AncientSynthProcessor&);
@@ -19,6 +20,11 @@ public:
     void resized() override;
 
 private:
+    void timerCallback() override;
+
+    AncientSynthProcessor& synth;
+
+
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
     using ComboAttachment  = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
 
@@ -954,6 +960,7 @@ private:
     juce::ComboBox presetBox;
     juce::TextButton presetFilterButtons[3];  // ALL, MPE, NON-MPE; index matches ancient::PresetFilter
     ancient::PresetFilter presetFilter = ancient::PresetFilter::All;
+    int shownProgram = -1;  // the program the dropdown last showed
 
     // Refills the dropdown with the presets that pass the current filter.
     void refreshPresetList();

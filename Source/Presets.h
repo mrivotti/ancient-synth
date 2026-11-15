@@ -563,4 +563,6 @@ inline const Preset presetList[] {
       0.05f, 1.2f, 0.5f, 1.5f, 0.4f,
       true, { 0.20f, 0.90f, 0.70f, 1.00f } },
 };
+
+inline constexpr int numPresets = (int) (sizeof (presetList) / sizeof (presetList[0]));
 }

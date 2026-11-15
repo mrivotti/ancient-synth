@@ -4,6 +4,7 @@
 #include <array>
 #include <vector>
 #include "SynthVoice.h"
+#include "Presets.h"
 
 class AncientSynthProcessor : public juce::AudioProcessor
 {
@@ -25,16 +26,21 @@ public:
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 0.0; }
 
-    int getNumPrograms() override { return 1; }
-    int getCurrentProgram() override { return 0; }
-    void setCurrentProgram (int) override {}
-    const juce::String getProgramName (int) override { return {}; }
+    // Each preset in ancient::presetList is one program, so the host's preset menu lists them.
+    int getNumPrograms() override { return ancient::numPresets; }
+    int getCurrentProgram() override { return currentPreset.load(); }
+    void setCurrentProgram (int index) override { loadPreset (index); }
+    const juce::String getProgramName (int index) override;
     void changeProgramName (int, const juce::String&) override {}
+
+    // Sets every parameter to the preset's values and makes it the current program.
+    void loadPreset (int index);
 
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
 
     juce::AudioProcessorValueTreeState apvts;
+    std::atomic<int> currentPreset { 0 };  // index into ancient::presetList; 0 is "Default"
 
     // One entry per voice, written by the audio thread and read by the editor's
     // MPE display. Values are raw controller data, before the depth knobs.

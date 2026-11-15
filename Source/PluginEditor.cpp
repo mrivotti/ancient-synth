@@ -1,74 +1,9 @@
 #include "PluginEditor.h"
 #include "Presets.h"
 
-namespace
-{
-void setParam (juce::AudioProcessorValueTreeState& apvts, const juce::String& id, float value)
-{
-    if (auto* param = apvts.getParameter (id))
-        param->setValueNotifyingHost (param->convertTo0to1 (value));
-}
-
-void applyPreset (juce::AudioProcessorValueTreeState& apvts, const ancient::Preset& preset)
-{
-    using namespace ancient;
-
-    for (int o = 0; o < numOscs; ++o)
-    {
-        const auto& s = preset.osc[o];
-        setParam (apvts, oscId (o, "wave"),        (float) s.wave);
-        setParam (apvts, oscId (o, "voices"),      (float) s.voices);
-        setParam (apvts, oscId (o, "detune"),      s.detune);
-        setParam (apvts, oscId (o, "pitch"),       s.pitch);
-        setParam (apvts, oscId (o, "level"),       s.level);
-        setParam (apvts, oscId (o, "filter_type"), (float) s.filter);
-        setParam (apvts, oscId (o, "cutoff"),      s.cutoff);
-        setParam (apvts, oscId (o, "resonance"),   s.resonance);
-        setParam (apvts, oscId (o, "table"),       (float) s.table);
-        setParam (apvts, oscId (o, "position"),    s.position);
-    }
-
-    setParam (apvts, "amp_attack",  preset.attack);
-    setParam (apvts, "amp_decay",   preset.decay);
-    setParam (apvts, "amp_sustain", preset.sustain);
-    setParam (apvts, "amp_release", preset.release);
-    setParam (apvts, "master",      preset.master);
-
-    for (int o = 0; o < numOscs; ++o)
-        setParam (apvts, oscRouteId (o), (float) preset.routes[o]);
-
-    // An LFO the preset uses gets its speed and shape, and its assignments reset to exactly the preset's.
-    for (int l = 0; l < numLfos; ++l)
-    {
-        const auto& lfo = preset.lfos[l];
-        if (! lfo.used)
-            continue;
-
-        setParam (apvts, lfoShapeId (l),    (float) lfo.shape);
-        setParam (apvts, lfoModeId (l),     (float) lfo.mode);
-        setParam (apvts, lfoRateId (l),     lfo.rate);
-        setParam (apvts, lfoDivisionId (l), (float) lfo.division);
-
-        for (const auto& target : modTargets())
-            setParam (apvts, modId (target.paramId, l), 0.0f);
-
-        for (const auto& assign : lfo.assigns)
-        {
-            if (assign.param == nullptr)
-                break;
-            setParam (apvts, modId (assign.param, l), assign.amount);
-        }
-    }
-
-    setParam (apvts, "mpe_bend",     preset.depth.bend);
-    setParam (apvts, "mpe_pressure", preset.depth.pressure);
-    setParam (apvts, "mpe_slide",    preset.depth.slide);
-    setParam (apvts, "mpe_morph",    preset.depth.morph);
-}
-}
-
 AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
     : AudioProcessorEditor (&p),
+      synth (p),
       envGraph (p.apvts, ancient::theme::phosphor),
       mpeKeyboard (p),
       mpeZone (p)
@@ -107,12 +42,13 @@ AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
     presetBox.setColour (juce::ComboBox::arrowColourId, ancient::theme::phosphor);
 
     refreshPresetList();
+    startTimerHz (10);
 
-    presetBox.onChange = [this, &p]
+    presetBox.onChange = [this]
     {
         const int index = presetBox.getSelectedId() - 1;
         if (index >= 0)
-            applyPreset (p.apvts, ancient::presetList[index]);
+            synth.loadPreset (index);
     };
     canvas.addAndMakeVisible (presetBox);
 
@@ -201,6 +137,7 @@ AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
 
 AncientSynthEditor::~AncientSynthEditor()
 {
+    stopTimer();
     // The look and feel is a member, so detach it before it is destroyed.
     setLookAndFeel (nullptr);
 }
@@ -233,35 +170,49 @@ void AncientSynthEditor::lfoDragged (juce::Point<int> screenPos, bool dropped, i
         target->assignLfo (lfoIndex);
 }
 
-// Fills the dropdown with the presets that pass the filter. Item IDs stay the
-// preset's index in presetList, so onChange can look the preset up directly.
+// Fills the dropdown with the presets that pass the filter and selects the loaded
+// one. Item IDs are the preset's index in presetList plus one, so onChange can look
+// the preset up directly.
 void AncientSynthEditor::refreshPresetList()
 {
-    const int previous = presetBox.getSelectedId();
-
     presetBox.clear (juce::dontSendNotification);
 
-    const int numPresets = (int) (sizeof (ancient::presetList) / sizeof (ancient::presetList[0]));
-    bool previousShown = false;
+    const int current = synth.getCurrentProgram();
+    bool currentShown = false;
 
-    for (int i = 0; i < numPresets; ++i)
+    for (int i = 0; i < ancient::numPresets; ++i)
     {
         const auto& preset = ancient::presetList[i];
         if (! ancient::presetMatches (preset, presetFilter))
             continue;
 
-        const juce::String category (preset.category);
-        presetBox.addItem (category.isEmpty() ? juce::String (preset.name)
-                                              : category + ": " + preset.name,
-                           i + 1);
+        presetBox.addItem (synth.getProgramName (i), i + 1);
 
-        if (i + 1 == previous)
-            previousShown = true;
+        if (i == current)
+            currentShown = true;
     }
 
-    // Keep the current selection if the filter still shows it. Otherwise leave the
-    // box blank rather than claiming a preset that is not loaded.
-    presetBox.setSelectedId (previousShown ? previous : 0, juce::dontSendNotification);
+    // If the filter hides the loaded preset, leave the box blank rather than
+    // showing a preset that is not the one in use.
+    presetBox.setSelectedId (currentShown ? current + 1 : 0, juce::dontSendNotification);
+    shownProgram = current;
+}
+
+// The host can change the program from its own preset menu, so follow it.
+void AncientSynthEditor::timerCallback()
+{
+    const int current = synth.getCurrentProgram();
+    if (current == shownProgram)
+        return;
+
+    if (! ancient::presetMatches (ancient::presetList[current], presetFilter))
+    {
+        presetFilter = ancient::PresetFilter::All;
+        for (int j = 0; j < 3; ++j)
+            presetFilterButtons[j].setToggleState (j == 0, juce::dontSendNotification);
+    }
+
+    refreshPresetList();
 }
 
 void AncientSynthEditor::paint (juce::Graphics& g)
