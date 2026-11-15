@@ -66,12 +66,23 @@ private:
         return type == 0 ? ancient::numLfos : (type == 1 ? ancient::numRandoms : ancient::numAdsrs);
     }
 
+    // Short label for a source, used on the tabs and on the knob chips: LFO 1, RND 1, ADSR 1.
+    static juce::String shortSourceName (int source)
+    {
+        if (source < ancient::numLfos)
+            return "LFO " + juce::String (source + 1);
+        if (source < ancient::numLfos + ancient::numRandoms)
+            return "RND " + juce::String (source - ancient::numLfos + 1);
+        return "ADSR " + juce::String (source - ancient::numLfos - ancient::numRandoms + 1);
+    }
+
     void sourceDragged (juce::Point<int> screenPos, bool dropped, int sourceIndex);
     void showSource (int sourceIndex);
 
     // A rotary knob in a boxed cell with corner brackets and a value bar. Knobs
     // that can be modulated accept an LFO dropped onto them, and light up when assigned.
     struct Knob : juce::Component,
+                  juce::SettableTooltipClient,
                   private juce::Timer
     {
         Knob (AncientSynthProcessor& processor, const juce::String& id,
@@ -79,7 +90,8 @@ private:
             : proc (processor), apvts (processor.apvts), paramId (id), accent (colour), canModulate (modulatable)
         {
             slider.setSliderStyle (juce::Slider::RotaryVerticalDrag);
-            slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 80, 18);
+            // The dial is the slider itself, drawn by the look and feel. Its value is shown beside it.
+            slider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
             slider.setColour (juce::Slider::rotarySliderFillColourId, accent);
             slider.setColour (juce::Slider::rotarySliderOutlineColourId, ancient::theme::boxOutline);
             slider.setColour (juce::Slider::thumbColourId, ancient::theme::text);
@@ -102,18 +114,48 @@ private:
 
         ~Knob() override { stopTimer(); }
 
-        void resized() override
+        // The cell is split in two. The left half (60%) stacks the name, the dial and the value
+        // down one centre line. The automator chips stack down the right half.
+        static constexpr int nameRowHeight = 16, valueRowHeight = 16;
+
+        juce::Rectangle<int> nameAndValueArea() const
+        {
+            const auto area = getLocalBounds().reduced (10, 8);
+            return area.withWidth ((int) (area.getWidth() * 0.6f));
+        }
+
+        juce::Rectangle<int> nameArea() const
+        {
+            return nameAndValueArea().removeFromTop (nameRowHeight);
+        }
+
+        juce::Rectangle<int> valueArea() const
+        {
+            auto area = nameAndValueArea();
+            return area.removeFromBottom (valueRowHeight);
+        }
+
+        // The dial: as big as the space between the name and the value allows, centred.
+        juce::Rectangle<int> dialArea() const
+        {
+            auto middle = nameAndValueArea();
+            middle.removeFromTop (nameRowHeight);
+            middle.removeFromBottom (valueRowHeight);
+            const int size = juce::jmin (middle.getHeight(), middle.getWidth());
+            return middle.withSizeKeepingCentre (size, size);
+        }
+
+        juce::Rectangle<int> chipArea() const
         {
             auto area = getLocalBounds().reduced (10, 8);
-            auto labelArea = area.removeFromTop (22);
+            area.removeFromLeft ((int) (area.getWidth() * 0.6f) + 6);
+            return area;
+        }
 
-            // Leave room for the LFO badge when the knob is assigned.
-            if (assignedShown)
-                labelArea.removeFromRight (badgeWidth + 4);
-
-            label.setBounds (labelArea);
-            area.removeFromTop (2);
-            slider.setBounds (area);
+        void resized() override
+        {
+            label.setBounds (nameArea());
+            slider.setBounds (dialArea());
         }
 
         void paint (juce::Graphics& g) override
@@ -147,18 +189,35 @@ private:
             g.setColour (accent);
             g.fillRect (bar.withWidth (bar.getWidth() * v));
 
-            // Assigned to the LFO: purple border and a badge in the top-right corner.
+            // The value, under the name.
+            g.setColour (ancient::theme::text);
+            g.setFont (ancient::theme::mono (12.0f));
+            g.drawText (slider.getTextFromValue (slider.getValue()),
+                        valueArea().toFloat(), juce::Justification::centred, false);
+
+            // Has automators: a border in the first one's colour, and a chip for each stacked on the right.
             if (assignedShown)
             {
                 g.setColour (assignedColour());
                 g.drawRect (b, 2.0f);
 
-                const auto badge = getLocalBounds().reduced (10, 8).removeFromTop (22)
-                                       .removeFromRight (badgeWidth).withSizeKeepingCentre (badgeWidth, 14).toFloat();
-                g.fillRoundedRectangle (badge, 3.0f);
-                g.setColour (ancient::theme::background);
-                g.setFont (ancient::theme::mono (9.0f));
-                g.drawText ("LFO", badge, juce::Justification::centred, false);
+                const auto chips = chipArea().toFloat();
+                const int count = chipCount();
+                const bool overflowing = (int) shownSources.size() > count;
+                for (int k = 0; k < count; ++k)
+                {
+                    const bool overflow = overflowing && k == count - 1;
+                    const auto chip = juce::Rectangle<float> (chips.getX(), chips.getY() + (float) k * (chipHeight + chipGap),
+                                                              chips.getWidth(), (float) chipHeight);
+                    g.setColour (overflow ? ancient::theme::text : sourceColour (shownSources[(size_t) k]));
+                    g.fillRoundedRectangle (chip, 3.0f);
+
+                    g.setColour (ancient::theme::background);
+                    g.setFont (ancient::theme::mono (9.0f));
+                    const juce::String text = overflow ? "+" + juce::String ((int) shownSources.size() - k)
+                                                       : shortSourceName (shownSources[(size_t) k]);
+                    g.drawText (text, chip, juce::Justification::centred, false);
+                }
             }
 
             // Highlight while an LFO is hovering over this knob.
@@ -213,10 +272,47 @@ private:
 
         bool anyAssigned() const
         {
+            return ! assignedSources().empty();
+        }
+
+        // The sources with a non-zero amount on this knob, in source order.
+        std::vector<int> assignedSources() const
+        {
+            std::vector<int> out;
             for (int s = 0; s < ancient::numSources; ++s)
                 if (amountValue (s) != 0.0f)
-                    return true;
-            return false;
+                    out.push_back (s);
+            return out;
+        }
+
+        // How many chips fit down the right half. When they don't all fit, the last one reads "+n".
+        int chipRows() const
+        {
+            return juce::jmax (1, (chipArea().getHeight() + chipGap) / (chipHeight + chipGap));
+        }
+
+        int chipCount() const
+        {
+            const int n = (int) shownSources.size();
+            return n <= chipRows() ? n : chipRows();
+        }
+
+        // Hover text: each automator and its amount, one per line.
+        void updateTooltip()
+        {
+            juce::String text;
+            for (const int s : shownSources)
+            {
+                if (text.isNotEmpty())
+                    text += "\n";
+                text += ancient::sourceName (s) + ": " + juce::String (juce::roundToInt (amountValue (s) * 100.0f)) + "%";
+            }
+
+            if (text != tooltipText)
+            {
+                tooltipText = text;
+                setTooltip (text);
+            }
         }
 
     private:
@@ -243,19 +339,21 @@ private:
 
             if (canModulate)
             {
-                const bool assigned = anyAssigned();
-                if (assigned != assignedShown)
+                // The automators changed: redraw the chips and the label colour.
+                const auto now = assignedSources();
+                if (now != shownSources)
                 {
-                    assignedShown = assigned;
+                    shownSources = now;
+                    assignedShown = ! now.empty();
                     label.setColour (juce::Label::textColourId,
-                                     assigned ? assignedColour() : ancient::theme::text);
+                                     assignedShown ? assignedColour() : ancient::theme::text);
                     resized();
                     repaint();
                 }
+                updateTooltip();
             }
         }
 
-        static constexpr int badgeWidth = 30;
 
         AncientSynthProcessor& proc;
         juce::AudioProcessorValueTreeState& apvts;
@@ -264,6 +362,9 @@ private:
         bool canModulate = true;
         bool hover = false;
         bool assignedShown = false;
+        std::vector<int> shownSources;  // the automators on this knob, as last drawn
+        juce::String tooltipText;
+        static constexpr int chipHeight = 14, chipGap = 3;
         float lastValue = -1.0f;
 
         juce::Slider slider;
@@ -1017,6 +1118,7 @@ private:
     };
 
     ancient::theme::LookAndFeel laf;
+    juce::TooltipWindow tooltipWindow { this, 400 };  // shows a knob's automator amounts on hover
 
     // The MPE zone, at the foot of the modulation column. Its knobs can be modulated.
     struct MpeZone : juce::Component

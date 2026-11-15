@@ -204,19 +204,10 @@ AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
     }
 
     // Tabs: LFO 1-3, then RND 1-3, then ADSR 1-3, each in its colour.
-    auto shortName = [] (int s) -> juce::String
-    {
-        if (s < ancient::numLfos)
-            return "LFO " + juce::String (s + 1);
-        if (s < ancient::numLfos + ancient::numRandoms)
-            return "RND " + juce::String (s - ancient::numLfos + 1);
-        return "ADSR " + juce::String (s - ancient::numLfos - ancient::numRandoms + 1);
-    };
-
     for (int s = 0; s < ancient::numSources; ++s)
     {
         auto& tab = sourceTabs[s];
-        tab.setButtonText (shortName (s));
+        tab.setButtonText (shortSourceName (s));
         tab.setColour (juce::TextButton::buttonColourId, ancient::theme::box.brighter (0.05f));
         tab.setColour (juce::TextButton::buttonOnColourId, sourceColour (s).darker (0.55f));
         tab.setColour (juce::TextButton::textColourOffId, ancient::theme::text);
