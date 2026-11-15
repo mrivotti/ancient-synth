@@ -118,11 +118,15 @@ private:
         // down one centre line. The automator chips stack down the right half.
         static constexpr int nameRowHeight = 16, valueRowHeight = 16;
 
-        // The right half only exists while the knob has automators; without them the left half fills the cell.
+        // The left half is always 60% of the cell, so the dial is the same size whether or not the
+        // knob has automators. With automators it sits on the left; without, it is centred.
         juce::Rectangle<int> nameAndValueArea() const
         {
             const auto area = getLocalBounds().reduced (10, 8);
-            return area.withWidth (assignedShown ? (int) (area.getWidth() * 0.6f) : area.getWidth());
+            const int width = (int) (area.getWidth() * 0.6f);
+            if (assignedShown)
+                return area.withWidth (width);
+            return area.withWidth (width).withX (area.getX() + (area.getWidth() - width) / 2);
         }
 
         juce::Rectangle<int> nameArea() const
