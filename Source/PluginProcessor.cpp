@@ -61,10 +61,55 @@ void applyPreset (juce::AudioProcessorValueTreeState& apvts, const ancient::Pres
         }
     }
 
+    // Random and ADSR sources the preset uses: their settings, and their assignments reset to the preset's.
+    for (int i = 0; i < numRandoms; ++i)
+    {
+        const auto& r = preset.randoms[i];
+        if (! r.used)
+            continue;
+
+        setParam (apvts, randomRateId (i),   r.rate);
+        setParam (apvts, randomSmoothId (i), r.smooth);
+
+        const int s = randomSource (i);
+        for (const auto& target : modTargets())
+            setParam (apvts, modId (target.paramId, s), 0.0f);
+        for (const auto& assign : r.assigns)
+        {
+            if (assign.param == nullptr)
+                break;
+            setParam (apvts, modId (assign.param, s), assign.amount);
+        }
+    }
+
+    for (int i = 0; i < numAdsrs; ++i)
+    {
+        const auto& a = preset.adsrs[i];
+        if (! a.used)
+            continue;
+
+        setParam (apvts, adsrDelayId (i),   a.delay);
+        setParam (apvts, adsrAttackId (i),  a.attack);
+        setParam (apvts, adsrDecayId (i),   a.decay);
+        setParam (apvts, adsrSustainId (i), a.sustain);
+        setParam (apvts, adsrReleaseId (i), a.release);
+
+        const int s = adsrSource (i);
+        for (const auto& target : modTargets())
+            setParam (apvts, modId (target.paramId, s), 0.0f);
+        for (const auto& assign : a.assigns)
+        {
+            if (assign.param == nullptr)
+                break;
+            setParam (apvts, modId (assign.param, s), assign.amount);
+        }
+    }
+
     setParam (apvts, "mpe_bend",     preset.depth.bend);
     setParam (apvts, "mpe_pressure", preset.depth.pressure);
     setParam (apvts, "mpe_slide",    preset.depth.slide);
     setParam (apvts, "mpe_morph",    preset.depth.morph);
+    setParam (apvts, "pitch_lock",   preset.depth.lock);
 }
 }
 

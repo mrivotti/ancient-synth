@@ -267,7 +267,7 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
                                                        NormalisableRange<float> (0.0f, 1.0f), 1.0f));
     layout.add (std::make_unique<AudioParameterFloat> (pid ("mpe_slide"), "MPE Slide",
                                                        NormalisableRange<float> (0.0f, 1.0f), 1.0f));
-    // Pitch Lock: not part of presets, so loading one keeps your setting.
+    // Pitch Lock: each preset sets it, like the other MPE depths.
     layout.add (std::make_unique<AudioParameterFloat> (pid ("pitch_lock"), "Pitch Lock",
                                                        NormalisableRange<float> (0.0f, 1.0f), 0.0f));
     // Morph: how far pressure moves each wavetable's Position. Off by default, so older presets sound the same.
