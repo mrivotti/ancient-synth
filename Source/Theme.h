@@ -31,23 +31,24 @@ namespace ancient::theme
     }
 
     // Each LFO's accent: purple, blue and green. None of them is a wave colour.
+    // LFOs, 1 to 3: tones of purple.
     inline juce::Colour lfoColour (int lfo)
     {
-        const juce::Colour colours[] { purple, blue, phosphor };
+        const juce::Colour colours[] { juce::Colour (0xffc7a2ff), juce::Colour (0xffa67cf0), juce::Colour (0xffe2d0ff) };
         return colours[lfo % 3];
     }
 
-    // Random sources, 1 to 3: orange, pink, yellow.
+    // Random sources, 1 to 3: tones of red.
     inline juce::Colour randomColour (int i)
     {
-        const juce::Colour colours[] { juce::Colour (0xffffb347), juce::Colour (0xffff7eb6), juce::Colour (0xffffe066) };
+        const juce::Colour colours[] { juce::Colour (0xffff5a5a), juce::Colour (0xffd13a4c), juce::Colour (0xffff9090) };
         return colours[i % 3];
     }
 
-    // ADSR sources, 1 to 3: sky, mint, coral.
+    // ADSR sources, 1 to 3: tones of green.
     inline juce::Colour adsrColour (int i)
     {
-        const juce::Colour colours[] { juce::Colour (0xff7fe0ff), juce::Colour (0xff9dffb0), juce::Colour (0xffff9e6b) };
+        const juce::Colour colours[] { juce::Colour (0xff51d674), juce::Colour (0xff2ea35c), juce::Colour (0xffa6f2c0) };
         return colours[i % 3];
     }
 
