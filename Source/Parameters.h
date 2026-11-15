@@ -16,6 +16,21 @@ enum class FilterType { Off = 0, LowPass, HighPass, BandPass };
 
 constexpr int numLfos = 3;  // LFO 1 keeps the original parameter IDs; 2 and 3 are added after it
 
+// Pitch Lock: a dead zone around the centre of the bend. At full lock, bend within half a
+// semitone of the centre is ignored, so a note played slightly off still sounds in tune.
+// Past the zone the pitch follows the bend, minus the zone, so it doesn't jump.
+inline constexpr float pitchLockZoneSemitones = 0.5f;
+
+inline float lockedBend (float bend, float lock) noexcept
+{
+    const float zone = juce::jlimit (0.0f, 1.0f, lock) * pitchLockZoneSemitones;
+    if (bend > zone)
+        return bend - zone;
+    if (bend < -zone)
+        return bend + zone;
+    return 0.0f;
+}
+
 // Parameter ID for oscillator `osc` (0-based), e.g. "osc1_wave".
 inline juce::String oscId (int osc, const char* suffix)
 {
@@ -192,6 +207,9 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
                                                        NormalisableRange<float> (0.0f, 1.0f), 1.0f));
     layout.add (std::make_unique<AudioParameterFloat> (pid ("mpe_slide"), "MPE Slide",
                                                        NormalisableRange<float> (0.0f, 1.0f), 1.0f));
+    // Pitch Lock: not part of presets, so loading one keeps your setting.
+    layout.add (std::make_unique<AudioParameterFloat> (pid ("pitch_lock"), "Pitch Lock",
+                                                       NormalisableRange<float> (0.0f, 1.0f), 0.0f));
     // Morph: how far pressure moves each wavetable's Position. Off by default, so older presets sound the same.
     layout.add (std::make_unique<AudioParameterFloat> (pid ("mpe_morph"), "MPE Morph",
                                                        NormalisableRange<float> (0.0f, 1.0f), 0.0f));

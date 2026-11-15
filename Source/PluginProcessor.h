@@ -100,6 +100,7 @@ private:
     struct MpeDepth
     {
         float bend = 1.0f, pressure = 1.0f, slide = 1.0f, morph = 0.0f;
+        float lock = 0.0f;  // Pitch Lock, 0..1
     } mpeDepth;
     bool mpeForced = false;    // mpe_mode is On
 

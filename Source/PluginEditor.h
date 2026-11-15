@@ -755,10 +755,11 @@ private:
             addAndMakeVisible (titleBox);
 
             const std::pair<const char*, const char*> depths[] {
-                { "mpe_bend",     "MPE Bend" },
-                { "mpe_pressure", "MPE Press" },
-                { "mpe_slide",    "MPE Slide" },
-                { "mpe_morph",    "MPE Morph" },
+                { "mpe_bend",     "Bend" },
+                { "pitch_lock",   "Pitch Lock" },
+                { "mpe_pressure", "Press" },
+                { "mpe_slide",    "Slide" },
+                { "mpe_morph",    "Morph" },
             };
 
             for (const auto& [id, caption] : depths)

@@ -109,6 +109,7 @@ void AncientSynthProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
     mpeDepth.pressure = apvts.getRawParameterValue ("mpe_pressure")->load();
     mpeDepth.slide    = apvts.getRawParameterValue ("mpe_slide")->load();
     mpeDepth.morph    = apvts.getRawParameterValue ("mpe_morph")->load();
+    mpeDepth.lock     = apvts.getRawParameterValue ("pitch_lock")->load();
     mpeForced         = apvts.getRawParameterValue ("mpe_mode")->load() >= 0.5f;
 
     // Render audio up to each MIDI event so its timing is sample-accurate.
@@ -144,7 +145,7 @@ void AncientSynthProcessor::publishFingers()
         if (mpeActive() && isMpeMember (ch))
         {
             const auto& c = mpeChannels[(size_t) ch];
-            bend     = (float) (c.pitchWheel - 8192) / 8192.0f * (float) c.bendRange;
+            bend     = ancient::lockedBend ((float) (c.pitchWheel - 8192) / 8192.0f * (float) c.bendRange, mpeDepth.lock);
             pressure = c.pressure;
             slide    = c.slide;
         }
@@ -250,7 +251,7 @@ ancient::MpeExpression AncientSynthProcessor::expressionFor (int channel) const
         return e;
 
     const auto& c = mpeChannels[(size_t) channel];
-    e.bendSemitones = (float) (c.pitchWheel - 8192) / 8192.0f * (float) c.bendRange * mpeDepth.bend;
+    e.bendSemitones = ancient::lockedBend ((float) (c.pitchWheel - 8192) / 8192.0f * (float) c.bendRange * mpeDepth.bend, mpeDepth.lock);
     e.pressure      = c.pressure * mpeDepth.pressure;
     e.slide         = c.slide * mpeDepth.slide;
     e.morph         = c.pressure * mpeDepth.morph;

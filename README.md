@@ -50,11 +50,12 @@ The synth accepts MPE (MIDI Polyphonic Expression) controllers such as ROLI Seab
 
 - **Zones:** the synth turns MPE on when the controller sends an MPE Configuration Message (RPN 6) on channel 1 (lower zone) or channel 16 (upper zone). Member channels are then used per note; channel 1 or 16 still plays normal notes.
 - **Pitch bend:** per note, using the bend range the controller sets with RPN 0 (48 semitones by default).
+- **Pitch Lock:** a dead zone around the centre of the bend, up to half a semitone at full. Bend inside the zone is ignored, so a note played slightly off sounds in tune. Past the zone the pitch follows the bend. Off by default, and it isn't saved in presets, so loading one keeps your setting.
 - **Pressure:** channel pressure opens the filter cutoff by up to two octaves.
 - **Slide:** CC74 moves the filter cutoff by up to an octave, up or down, and the resonance by up to half its range. Slide is the vertical axis on the MPE display.
-- **Morph:** pressure moves the Position of every wavetable wave up toward the end of its table, by up to the MPE Morph depth. Off by default.
+- **Morph:** pressure moves the Position of every wavetable wave up toward the end of its table, by up to the Morph depth. Off by default.
 
-Four knobs in the bottom row set how far each input reaches: **MPE Bend**, **MPE Press**, **MPE Slide** and **MPE Morph**. Each runs from 0 (off) to 1 (full). They are saved with the project and can be automated. A preset sets them too.
+Five knobs in the bottom row set how far each input reaches: **Bend**, **Press**, **Slide** and **Morph**, plus **Pitch Lock**, which is described below. Each runs from 0 (off) to 1 (full). They are saved with the project and can be automated. A preset sets them too.
 
 Pressure and slide only affect filters that are on, and morph only affects wavetable waves. Without MPE the synth ignores pitch bend, pressure and CC74, and behaves as it did before.
 
