@@ -37,6 +37,20 @@ namespace ancient::theme
         return colours[lfo % 3];
     }
 
+    // Random sources, 1 to 3: orange, pink, yellow.
+    inline juce::Colour randomColour (int i)
+    {
+        const juce::Colour colours[] { juce::Colour (0xffffb347), juce::Colour (0xffff7eb6), juce::Colour (0xffffe066) };
+        return colours[i % 3];
+    }
+
+    // ADSR sources, 1 to 3: sky, mint, coral.
+    inline juce::Colour adsrColour (int i)
+    {
+        const juce::Colour colours[] { juce::Colour (0xff7fe0ff), juce::Colour (0xff9dffb0), juce::Colour (0xffff9e6b) };
+        return colours[i % 3];
+    }
+
     inline juce::Font mono (float size, bool bold = true)
     {
         return juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(),

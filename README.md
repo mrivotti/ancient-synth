@@ -1,6 +1,6 @@
 # Ancient Synth
 
-A polyphonic synth plugin (VST3, AU and standalone) built with JUCE. It has three waves per voice, each with its own unison, detune, pitch and level, six built-in wavetables with a Position knob to morph through them, three shared filters that the waves are routed to, plus a shared ADSR, an LFO you can drag onto any knob, and a preset list. The look matches [ancient-fx](../ancient-fx): an old, glitching CRT terminal.
+A polyphonic synth plugin (VST3, AU and standalone) built with JUCE. It has three waves per voice, each with its own unison, detune, pitch and level, six built-in wavetables with a Position knob to morph through them, three shared filters that the waves are routed to, plus a shared volume ADSR, nine modulation sources (three LFOs, three Random and three ADSR) that you can drag onto any knob, and a preset list. The look matches [ancient-fx](../ancient-fx): an old, glitching CRT terminal.
 
 ## Sound engine
 
@@ -28,7 +28,7 @@ The **filters** form their own row under the waves. There are three, each with a
 
 ## Modulation
 
-The **LFO** column on the right has three LFOs, switched with the LFO 1 / 2 / 3 tabs at the top. Each has a shape (Sine, Triangle, Saw or Square) and a rate, set by its **Mode**:
+The **modulation** column on the right has nine sources, switched with the tabs at the top: LFO 1 to 3, RND 1 to 3 and ADSR 1 to 3. Each has its own panel. The LFOs are described here: Each has a shape (Sine, Triangle, Saw or Square) and a rate, set by its **Mode**:
 
 - **Hz:** the rate in cycles per second, 0.05 to 20 Hz. This is the default.
 - **Seconds:** the length of one cycle, 0.05 to 20 seconds.
@@ -40,9 +40,11 @@ The three start at different rates and shapes.
 - **Amount:** each LFO's ASSIGNED list shows the knobs it's on, with a bipolar slider from -100% to +100%. Negative values invert the sweep. The `x` button removes an assignment.
 - **Stacking:** a knob can have more than one LFO. Their contributions add up, and the total is clamped to the knob's range.
 - **Live position:** every knob moves to show where it's actually playing, including the LFO movement. Drag a knob to set its stored value.
-- **Non-destructive:** the LFOs are added when the synth reads its settings. A knob's stored value never changes, so removing an assignment returns the knob to where you left it.
+- **Random:** picks a new value from -1 to 1 at its RATE. SMOOTH glides toward each value; at 0 the value steps.
+- **ADSR:** a shape that runs while a note is held, or while you hold its HOLD button. It rises through ATTACK, falls to SUSTAIN over DECAY, and releases when you let go. Its output runs from 0 to 1, so an amount on it moves a knob by up to that much, in the direction of the amount.
+- **Non-destructive:** the sources are added when the synth reads its settings. A knob's stored value never changes, so removing an assignment returns the knob to where you left it.
 
-Knobs that can be modulated are the voices, detune, pitch, level and Position of each wave, the cutoff and resonance of each filter, plus the ADSR and master. The LFO rates and the dropdowns can't be modulated.
+Knobs that can be modulated are the voices, detune, pitch, level and Position of each wave, the cutoff and resonance of each filter, the volume ADSR and master, and the MPE knobs. The sources' own rates, shapes and times, and the dropdowns, can't be modulated.
 
 ## MPE
 
@@ -102,10 +104,10 @@ To install, copy the VST3 bundle to `~/Library/Audio/Plug-Ins/VST3/` and the AU 
 | File | Purpose |
 | --- | --- |
 | `CMakeLists.txt` | Build setup. Fetches JUCE 9.0.5 and defines the three plugin formats. |
-| `Source/Parameters.h` | Parameter IDs, enums, the parameter layout and the LFO modulation targets |
+| `Source/Parameters.h` | Parameter IDs, enums, the parameter layout and the modulation sources and targets |
 | `Source/SynthVoice.h` | Oscillators, unison, PolyBLEP, the filter and the voice DSP |
-| `Source/PluginProcessor.*` | MIDI handling, MPE zones and expression, voice allocation, the LFO, modulation and state save/load |
-| `Source/PluginEditor.*` | The window: wave columns, LFO column, envelope and master knobs, preset dropdown |
+| `Source/PluginProcessor.*` | MIDI handling, MPE zones and expression, voice allocation, the modulation sources (LFO, Random, ADSR), modulation and state save/load |
+| `Source/PluginEditor.*` | The window: wave columns, modulation column, envelope and master knobs, preset dropdown |
 | `Source/Graphs.h` | The wave, filter and envelope graphs |
 | `Source/Presets.h` | The preset table |
 | `Source/Wavetables.h` | The built-in wavetables: frame generation, band limits and table lookup. No JUCE dependency |

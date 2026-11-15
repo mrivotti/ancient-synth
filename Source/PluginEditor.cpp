@@ -85,23 +85,146 @@ AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
     }
 
     canvas.addAndMakeVisible (envGraph);
-    // One LFO panel per LFO, with a tab for each. The tabs show one panel at a time.
+
+    // The modulation column: a panel per source, with a tab for each. The tabs show one panel at a time.
+    // The panels hold the processor by pointer, which outlives the editor.
+    AncientSynthProcessor* proc = &p;
+    constexpr int historyLength = 96;
+
     for (int l = 0; l < ancient::numLfos; ++l)
     {
         lfoPanels.push_back (std::make_unique<LfoPanel> (p, l, [this, l] (juce::Point<int> pos, bool dropped)
-                                                             { lfoDragged (pos, dropped, l); }));
+                                                             { sourceDragged (pos, dropped, l); }));
         canvas.addAndMakeVisible (*lfoPanels.back());
+        sourcePanels.push_back (lfoPanels.back().get());
+    }
 
-        auto& tab = lfoTabs[l];
-        tab.setButtonText ("LFO " + juce::String (l + 1));
+    for (int i = 0; i < ancient::numRandoms; ++i)
+    {
+        const int s = ancient::randomSource (i);
+        const juce::Colour c = sourceColour (s);
+
+        // The preview traces the last few values the source has produced.
+        auto history = std::make_shared<std::vector<float>> ((size_t) historyLength, 0.0f);
+        auto head = std::make_shared<int> (0);
+
+        auto tile = std::make_unique<SourceTile> (c, "DRAG ONTO A KNOB",
+            [this, s] (juce::Point<int> pos, bool dropped) { sourceDragged (pos, dropped, s); },
+            [proc, s, history, head]
+            {
+                (*history)[(size_t) *head] = proc->sourceOut[(size_t) s].load();
+                *head = (*head + 1) % historyLength;
+            },
+            [history, head, c] (juce::Graphics& g, juce::Rectangle<float> wave)
+            {
+                juce::Path path;
+                for (int k = 0; k < historyLength; ++k)
+                {
+                    const float x = wave.getX() + wave.getWidth() * (float) k / (float) (historyLength - 1);
+                    const float v = (*history)[(size_t) ((*head + k) % historyLength)];
+                    const float y = wave.getCentreY() - v * wave.getHeight() * 0.45f;
+                    if (k == 0) path.startNewSubPath (x, y);
+                    else        path.lineTo (x, y);
+                }
+                g.setColour (c);
+                g.strokePath (path, juce::PathStrokeType (1.6f));
+            });
+
+        std::vector<std::unique_ptr<juce::Component>> controls;
+        controls.push_back (std::make_unique<ParamRow> (p.apvts, ancient::randomRateId (i), "RATE", c,
+                                                        [] (double v) { return juce::String (v, 2) + " Hz"; }));
+        controls.push_back (std::make_unique<ParamRow> (p.apvts, ancient::randomSmoothId (i), "SMOOTH", c,
+                                                        [] (double v) { return juce::String (juce::roundToInt (v * 100.0)) + "%"; }));
+
+        randomPanels.push_back (std::make_unique<SourcePanel> (p, s, ancient::sourceName (s), std::move (tile),
+                                                               std::move (controls), nullptr));
+        canvas.addAndMakeVisible (*randomPanels.back());
+        sourcePanels.push_back (randomPanels.back().get());
+    }
+
+    for (int i = 0; i < ancient::numAdsrs; ++i)
+    {
+        const int s = ancient::adsrSource (i);
+        const juce::Colour c = sourceColour (s);
+
+        // The preview draws the envelope from its sliders, with a bar at the live level.
+        auto tile = std::make_unique<SourceTile> (c, "DRAG ONTO A KNOB",
+            [this, s] (juce::Point<int> pos, bool dropped) { sourceDragged (pos, dropped, s); },
+            nullptr,
+            [proc, i, s, c] (juce::Graphics& g, juce::Rectangle<float> wave)
+            {
+                const float attack  = proc->apvts.getRawParameterValue (ancient::adsrAttackId (i))->load();
+                const float decay   = proc->apvts.getRawParameterValue (ancient::adsrDecayId (i))->load();
+                const float sustain = proc->apvts.getRawParameterValue (ancient::adsrSustainId (i))->load();
+                const float release = proc->apvts.getRawParameterValue (ancient::adsrReleaseId (i))->load();
+                const float level   = proc->sourceOut[(size_t) s].load();
+
+                // Segment widths follow the times. The sustain hold takes a fixed share of the width.
+                constexpr float holdShare = 0.2f;
+                const float total = std::max (attack + decay + release, 0.001f);
+                const float wA = (1.0f - holdShare) * attack / total;
+                const float wD = (1.0f - holdShare) * decay / total;
+                const float x0 = wave.getX(), w = wave.getWidth();
+                auto yFor = [&wave] (float v) { return wave.getBottom() - v * wave.getHeight(); };
+
+                juce::Path path;
+                path.startNewSubPath (x0, yFor (0.0f));
+                path.lineTo (x0 + w * wA, yFor (1.0f));
+                path.lineTo (x0 + w * (wA + wD), yFor (sustain));
+                path.lineTo (x0 + w * (wA + wD + holdShare), yFor (sustain));
+                path.lineTo (x0 + w, yFor (0.0f));
+
+                g.setColour (c);
+                g.strokePath (path, juce::PathStrokeType (1.6f));
+                g.fillRect (juce::Rectangle<float> (x0 - 6.0f, yFor (level), 4.0f, 2.0f));
+            });
+
+        // HOLD runs the envelope while it is pressed, and releases it when let go.
+        auto hold = std::make_unique<juce::TextButton> ("HOLD");
+        hold->setColour (juce::TextButton::buttonColourId, ancient::theme::box.brighter (0.05f));
+        hold->setColour (juce::TextButton::buttonOnColourId, c.darker (0.55f));
+        hold->setColour (juce::TextButton::textColourOffId, ancient::theme::text);
+        hold->setColour (juce::TextButton::textColourOnId, ancient::theme::background);
+        hold->onStateChange = [proc, i, btn = hold.get()] { proc->setAdsrGate (i, btn->isDown()); };
+
+        std::vector<std::unique_ptr<juce::Component>> controls;
+        controls.push_back (std::make_unique<ParamRow> (p.apvts, ancient::adsrAttackId (i), "ATTACK", c,
+                                                        [] (double v) { return juce::String (v, 2) + " s"; }));
+        controls.push_back (std::make_unique<ParamRow> (p.apvts, ancient::adsrDecayId (i), "DECAY", c,
+                                                        [] (double v) { return juce::String (v, 2) + " s"; }));
+        controls.push_back (std::make_unique<ParamRow> (p.apvts, ancient::adsrSustainId (i), "SUSTAIN", c,
+                                                        [] (double v) { return juce::String (juce::roundToInt (v * 100.0)) + "%"; }));
+        controls.push_back (std::make_unique<ParamRow> (p.apvts, ancient::adsrReleaseId (i), "RELEASE", c,
+                                                        [] (double v) { return juce::String (v, 2) + " s"; }));
+
+        adsrPanels.push_back (std::make_unique<SourcePanel> (p, s, ancient::sourceName (s), std::move (tile),
+                                                             std::move (controls), std::move (hold)));
+        canvas.addAndMakeVisible (*adsrPanels.back());
+        sourcePanels.push_back (adsrPanels.back().get());
+    }
+
+    // Tabs: LFO 1-3, then RND 1-3, then ADSR 1-3, each in its colour.
+    auto shortName = [] (int s) -> juce::String
+    {
+        if (s < ancient::numLfos)
+            return "LFO " + juce::String (s + 1);
+        if (s < ancient::numLfos + ancient::numRandoms)
+            return "RND " + juce::String (s - ancient::numLfos + 1);
+        return "ADSR " + juce::String (s - ancient::numLfos - ancient::numRandoms + 1);
+    };
+
+    for (int s = 0; s < ancient::numSources; ++s)
+    {
+        auto& tab = sourceTabs[s];
+        tab.setButtonText (shortName (s));
         tab.setColour (juce::TextButton::buttonColourId, ancient::theme::box.brighter (0.05f));
-        tab.setColour (juce::TextButton::buttonOnColourId, ancient::theme::lfoColour (l).darker (0.55f));
+        tab.setColour (juce::TextButton::buttonOnColourId, sourceColour (s).darker (0.55f));
         tab.setColour (juce::TextButton::textColourOffId, ancient::theme::text);
         tab.setColour (juce::TextButton::textColourOnId, ancient::theme::text);
-        tab.onClick = [this, l] { showLfo (l); };
+        tab.onClick = [this, s] { showSource (s); };
         canvas.addAndMakeVisible (tab);
     }
-    showLfo (0);
+    showSource (0);
     canvas.addAndMakeVisible (mpeKeyboard);
     canvas.addAndMakeVisible (mpeZone);
 
@@ -126,6 +249,7 @@ AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
         panel->gatherKnobs (modKnobs);
     for (auto& knob : bottomKnobs)
         modKnobs.push_back (knob.get());
+    mpeZone.gatherKnobs (modKnobs);
 
     // The scanline overlay goes on top of everything.
     addAndMakeVisible (overlay);
@@ -143,16 +267,23 @@ AncientSynthEditor::~AncientSynthEditor()
 }
 
 // Follows the LFO tile's pointer: highlights the knob under it, and assigns the LFO on release.
-void AncientSynthEditor::showLfo (int lfoIndex)
+// Selects a source within its type. Each type keeps its own selection, so every group shows one panel.
+void AncientSynthEditor::showSource (int sourceIndex)
 {
-    for (int l = 0; l < (int) lfoPanels.size(); ++l)
-        lfoPanels[(size_t) l]->setVisible (l == lfoIndex);
-    // Set every tab explicitly, so exactly the selected one is lit.
-    for (int l = 0; l < ancient::numLfos; ++l)
-        lfoTabs[l].setToggleState (l == lfoIndex, juce::dontSendNotification);
+    const int type = typeOf (sourceIndex);
+    typeSelection[type] = sourceIndex - firstOfType (type);
+
+    for (int s = 0; s < ancient::numSources; ++s)
+    {
+        const int t = typeOf (s);
+        const bool selected = s == firstOfType (t) + typeSelection[t];
+        sourcePanels[(size_t) s]->setVisible (selected);
+        // Set every tab explicitly, so exactly the selected one of each type is lit.
+        sourceTabs[s].setToggleState (selected, juce::dontSendNotification);
+    }
 }
 
-void AncientSynthEditor::lfoDragged (juce::Point<int> screenPos, bool dropped, int lfoIndex)
+void AncientSynthEditor::sourceDragged (juce::Point<int> screenPos, bool dropped, int sourceIndex)
 {
     AncientSynthEditor::Knob* target = nullptr;
     for (auto* knob : modKnobs)
@@ -167,7 +298,7 @@ void AncientSynthEditor::lfoDragged (juce::Point<int> screenPos, bool dropped, i
         knob->setDropHighlight (knob == target && ! dropped);
 
     if (dropped && target != nullptr)
-        target->assignLfo (lfoIndex);
+        target->assignSource (sourceIndex);
 }
 
 // Fills the dropdown with the presets that pass the filter and selects the loaded
@@ -250,13 +381,26 @@ void AncientSynthEditor::resized()
     mpeZone.setBounds (lfoColumn.removeFromBottom (170));
     lfoColumn.removeFromBottom (10);
 
-    auto tabRow = lfoColumn.removeFromTop (26);
-    const int tabWidth = tabRow.getWidth() / ancient::numLfos;
-    for (auto& tab : lfoTabs)
-        tab.setBounds (tabRow.removeFromLeft (tabWidth).reduced (2, 0));
-    lfoColumn.removeFromTop (6);
-    for (auto& panel : lfoPanels)
-        panel->setBounds (lfoColumn);
+    // Three groups, one per source type: a row of its tabs, then the panel of the selected source.
+    // The groups share the column's height equally.
+    constexpr int tabHeight = 26, tabsGap = 4, groupGap = 8;
+    const int panelHeight = (lfoColumn.getHeight() - 3 * (tabHeight + tabsGap) - 2 * groupGap) / 3;
+
+    for (int t = 0; t < 3; ++t)
+    {
+        auto tabRow = lfoColumn.removeFromTop (tabHeight);
+        const int tabWidth = tabRow.getWidth() / countOfType (t);
+        for (int k = 0; k < countOfType (t); ++k)
+            sourceTabs[firstOfType (t) + k].setBounds (tabRow.removeFromLeft (tabWidth).reduced (2, 0));
+        lfoColumn.removeFromTop (tabsGap);
+
+        const auto panelArea = lfoColumn.removeFromTop (panelHeight);
+        for (int k = 0; k < countOfType (t); ++k)
+            sourcePanels[(size_t) (firstOfType (t) + k)]->setBounds (panelArea);
+
+        if (t < 2)
+            lfoColumn.removeFromTop (groupGap);
+    }
     area.removeFromRight (10);
 
     auto bottom = area.removeFromBottom (170);

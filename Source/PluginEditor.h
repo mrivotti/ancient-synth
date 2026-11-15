@@ -35,11 +35,39 @@ private:
     static constexpr int designHeight = 1240;
     juce::Component canvas;
 
-    // Called by the LFO tile while it is dragged (dropped == false) and when released (dropped == true).
+    // Called by a source tile while it is dragged (dropped == false) and when released (dropped == true).
     using DragCallback = std::function<void (juce::Point<int> screenPos, bool dropped)>;
 
-    void lfoDragged (juce::Point<int> screenPos, bool dropped, int lfoIndex);
-    void showLfo (int lfoIndex);
+    // The colour of a modulation source: LFOs, Random and ADSR each have their own three.
+    static juce::Colour sourceColour (int source)
+    {
+        if (source < ancient::numLfos)
+            return ancient::theme::lfoColour (source);
+        if (source < ancient::numLfos + ancient::numRandoms)
+            return ancient::theme::randomColour (source - ancient::numLfos);
+        return ancient::theme::adsrColour (source - ancient::numLfos - ancient::numRandoms);
+    }
+
+    // The three source types, in the order their groups appear: 0 LFO, 1 Random, 2 ADSR.
+    static int typeOf (int source)
+    {
+        if (source < ancient::numLfos)
+            return 0;
+        return source < ancient::numLfos + ancient::numRandoms ? 1 : 2;
+    }
+
+    static int firstOfType (int type)
+    {
+        return type == 0 ? 0 : (type == 1 ? ancient::numLfos : ancient::numLfos + ancient::numRandoms);
+    }
+
+    static int countOfType (int type)
+    {
+        return type == 0 ? ancient::numLfos : (type == 1 ? ancient::numRandoms : ancient::numAdsrs);
+    }
+
+    void sourceDragged (juce::Point<int> screenPos, bool dropped, int sourceIndex);
+    void showSource (int sourceIndex);
 
     // A rotary knob in a boxed cell with corner brackets and a value bar. Knobs
     // that can be modulated accept an LFO dropped onto them, and light up when assigned.
@@ -158,35 +186,35 @@ private:
             return canModulate && getScreenBounds().contains (screenPos);
         }
 
-        // Assigns the LFO at 50% when the knob has none; the amount is then
+        // Assigns the source at 50% when the knob has none; the amount is then
         // adjusted in the assignment list.
-        void assignLfo (int lfo)
+        void assignSource (int source)
         {
             hover = false;
-            if (auto* amount = apvts.getParameter (ancient::modId (paramId, lfo)))
-                if (amountValue (lfo) == 0.0f)
+            if (auto* amount = apvts.getParameter (ancient::modId (paramId, source)))
+                if (amountValue (source) == 0.0f)
                     amount->setValueNotifyingHost (amount->convertTo0to1 (0.5f));
             repaint();
         }
 
-        float amountValue (int lfo) const
+        float amountValue (int source) const
         {
-            return apvts.getRawParameterValue (ancient::modId (paramId, lfo))->load();
+            return apvts.getRawParameterValue (ancient::modId (paramId, source))->load();
         }
 
-        // The colour of the lowest-numbered LFO on this knob, or purple if there is none.
+        // The colour of the lowest-numbered source on this knob, or purple if there is none.
         juce::Colour assignedColour() const
         {
-            for (int l = 0; l < ancient::numLfos; ++l)
-                if (amountValue (l) != 0.0f)
-                    return ancient::theme::lfoColour (l);
+            for (int s = 0; s < ancient::numSources; ++s)
+                if (amountValue (s) != 0.0f)
+                    return sourceColour (s);
             return ancient::theme::purple;
         }
 
         bool anyAssigned() const
         {
-            for (int l = 0; l < ancient::numLfos; ++l)
-                if (amountValue (l) != 0.0f)
+            for (int s = 0; s < ancient::numSources; ++s)
+                if (amountValue (s) != 0.0f)
                     return true;
             return false;
         }
@@ -505,8 +533,8 @@ private:
     // One row in an LFO's assignment list: a knob name and its amount, from -100% to +100%.
     struct AssignRow : juce::Component
     {
-        AssignRow (juce::AudioProcessorValueTreeState& state, int lfoIndex, const juce::String& id, const juce::String& name)
-            : apvts (state), lfo (lfoIndex), paramId (id)
+        AssignRow (juce::AudioProcessorValueTreeState& state, int sourceIndex, const juce::String& id, const juce::String& name)
+            : apvts (state), source (sourceIndex), paramId (id)
         {
             nameLabel.setText (name, juce::dontSendNotification);
             nameLabel.setFont (ancient::theme::mono (11.0f, false));
@@ -520,7 +548,7 @@ private:
             slider.setColour (juce::Slider::textBoxTextColourId, ancient::theme::text);
             slider.setColour (juce::Slider::textBoxBackgroundColourId, ancient::theme::background);
             slider.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
-            slider.setColour (juce::Slider::trackColourId, ancient::theme::lfoColour (lfo));
+            slider.setColour (juce::Slider::trackColourId, sourceColour (source));
 
             clearButton.setButtonText ("x");
             clearButton.onClick = [this] { slider.setValue (0.0, juce::sendNotificationSync); };
@@ -529,12 +557,12 @@ private:
             addAndMakeVisible (slider);
             addAndMakeVisible (clearButton);
 
-            attachment = std::make_unique<SliderAttachment> (apvts, ancient::modId (paramId, lfo), slider);
+            attachment = std::make_unique<SliderAttachment> (apvts, ancient::modId (paramId, source), slider);
         }
 
         bool isAssigned() const
         {
-            return apvts.getRawParameterValue (ancient::modId (paramId, lfo))->load() != 0.0f;
+            return apvts.getRawParameterValue (ancient::modId (paramId, source))->load() != 0.0f;
         }
 
         void resized() override
@@ -547,7 +575,7 @@ private:
 
     private:
         juce::AudioProcessorValueTreeState& apvts;
-        int lfo;
+        int source;
         juce::String paramId;
 
         juce::Label nameLabel;
@@ -745,9 +773,252 @@ private:
         std::vector<bool> shownState;
     };
 
+    // The draggable preview of a Random or ADSR source. The owner paints it, and may update
+    // it on the timer. Dragging works as it does on the LFO tile.
+    struct SourceTile : juce::Component,
+                        private juce::Timer
+    {
+        using Paint = std::function<void (juce::Graphics&, juce::Rectangle<float>)>;
+
+        SourceTile (juce::Colour c, juce::String text, DragCallback callback, std::function<void()> tick, Paint draw)
+            : colour (c), caption (std::move (text)), onDrag (std::move (callback)),
+              onTick (std::move (tick)), drawWave (std::move (draw))
+        {
+            startTimerHz (15);
+        }
+
+        ~SourceTile() override { stopTimer(); }
+
+        void paint (juce::Graphics& g) override
+        {
+            auto full = getLocalBounds().toFloat().reduced (1.0f);
+            g.setColour (hovered ? ancient::theme::box.interpolatedWith (colour, 0.22f) : ancient::theme::box);
+            g.fillRect (full);
+            g.setColour (hovered ? colour : colour.withAlpha (0.8f));
+            g.drawRect (full, hovered ? 2.0f : 1.0f);
+            g.setColour (colour.withAlpha (hovered ? 0.8f : 0.4f));
+            g.drawRect (full.reduced (4.0f), 1.0f);
+
+            if (drawWave)
+                drawWave (g, full.reduced (12.0f, 10.0f).withTrimmedBottom (14.0f));
+
+            g.setColour (ancient::theme::text.withAlpha (hovered ? 1.0f : 0.6f));
+            g.setFont (ancient::theme::mono (10.0f, false));
+            g.drawText (caption, full.removeFromBottom (16.0f), juce::Justification::centred, false);
+        }
+
+        void mouseEnter (const juce::MouseEvent&) override
+        {
+            hovered = true;
+            setMouseCursor (juce::MouseCursor::DraggingHandCursor);
+            repaint();
+        }
+
+        void mouseExit (const juce::MouseEvent&) override
+        {
+            hovered = false;
+            setMouseCursor (juce::MouseCursor::NormalCursor);
+            repaint();
+        }
+
+        void mouseDrag (const juce::MouseEvent& e) override
+        {
+            if (onDrag)
+                onDrag (e.getScreenPosition(), false);
+        }
+
+        void mouseUp (const juce::MouseEvent& e) override
+        {
+            if (onDrag)
+                onDrag (e.getScreenPosition(), true);
+        }
+
+    private:
+        void timerCallback() override
+        {
+            if (onTick)
+                onTick();
+            repaint();
+        }
+
+        juce::Colour colour;
+        juce::String caption;
+        DragCallback onDrag;
+        std::function<void()> onTick;
+        Paint drawWave;
+        bool hovered = false;
+    };
+
+    // A labelled slider bound to a parameter: one row of a source's controls.
+    struct ParamRow : juce::Component
+    {
+        ParamRow (juce::AudioProcessorValueTreeState& state, const juce::String& paramId, const juce::String& caption,
+                  juce::Colour colour, std::function<juce::String (double)> format)
+        {
+            nameLabel.setText (caption, juce::dontSendNotification);
+            nameLabel.setFont (ancient::theme::mono (11.0f));
+            nameLabel.setColour (juce::Label::textColourId, ancient::theme::text);
+
+            slider.setSliderStyle (juce::Slider::LinearHorizontal);
+            slider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 66, 18);
+            slider.setColour (juce::Slider::trackColourId, colour);
+            slider.setColour (juce::Slider::thumbColourId, ancient::theme::text);
+            slider.setColour (juce::Slider::textBoxTextColourId, ancient::theme::text);
+            slider.setColour (juce::Slider::textBoxBackgroundColourId, ancient::theme::background);
+            slider.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
+            if (format)
+                slider.textFromValueFunction = format;
+            attachment = std::make_unique<SliderAttachment> (state, paramId, slider);
+
+            addAndMakeVisible (nameLabel);
+            addAndMakeVisible (slider);
+        }
+
+        void resized() override
+        {
+            auto b = getLocalBounds();
+            nameLabel.setBounds (b.removeFromLeft (56));
+            slider.setBounds (b);
+        }
+
+    private:
+        juce::Label nameLabel;
+        juce::Slider slider;
+        std::unique_ptr<SliderAttachment> attachment;
+    };
+
+    // A Random or ADSR source's panel, laid out like the LFO panel: its title, the draggable
+    // preview with its controls beside it, and the list of knobs it is assigned to.
+    struct SourcePanel : juce::Component,
+                         private juce::Timer
+    {
+        SourcePanel (AncientSynthProcessor& processor, int sourceIndex, const juce::String& caption,
+                     std::unique_ptr<SourceTile> preview,
+                     std::vector<std::unique_ptr<juce::Component>> controlRows,
+                     std::unique_ptr<juce::Component> footerComponent)
+            : colour (sourceColour (sourceIndex)),
+              titleBox (caption, sourceColour (sourceIndex), 14.0f),
+              tile (std::move (preview)),
+              controls (std::move (controlRows)),
+              footer (std::move (footerComponent))
+        {
+            assignedTitle.setText ("ASSIGNED", juce::dontSendNotification);
+            assignedTitle.setFont (ancient::theme::mono (12.0f));
+            assignedTitle.setColour (juce::Label::textColourId, colour);
+
+            for (const auto& target : ancient::modTargets())
+            {
+                rows.push_back (std::make_unique<AssignRow> (processor.apvts, sourceIndex, target.paramId, target.name));
+                holder.addAndMakeVisible (*rows.back());
+            }
+
+            viewport.setViewedComponent (&holder, false);
+            viewport.setScrollBarsShown (true, false);
+
+            addAndMakeVisible (titleBox);
+            addAndMakeVisible (*tile);
+            for (auto& control : controls)
+                addAndMakeVisible (*control);
+            if (footer)
+                addAndMakeVisible (*footer);
+            addAndMakeVisible (assignedTitle);
+            addAndMakeVisible (viewport);
+
+            startTimerHz (10);
+        }
+
+        ~SourcePanel() override { stopTimer(); }
+
+        void paint (juce::Graphics& g) override
+        {
+            const auto b = getLocalBounds().toFloat().reduced (1.0f);
+            g.setColour (ancient::theme::box.interpolatedWith (colour, 0.07f));
+            g.fillRect (b);
+            g.setColour (ancient::theme::boxOutline);
+            g.drawRect (b, 1.0f);
+        }
+
+        void resized() override
+        {
+            auto b = getLocalBounds().reduced (10);
+            titleBox.setBounds (b.removeFromTop (30));
+            b.removeFromTop (6);
+
+            // The preview on the left, with the footer (if any) under it. The controls share
+            // the space on the right, one per row.
+            auto row = b.removeFromTop (90);
+            auto left = row.removeFromLeft (200);
+            if (footer)
+                footer->setBounds (left.removeFromBottom (26).reduced (0, 3));
+            tile->setBounds (left.reduced (0, 2));
+            row.removeFromLeft (8);
+
+            const int controlHeight = controls.empty() ? 0 : row.getHeight() / (int) controls.size();
+            for (auto& control : controls)
+                control->setBounds (row.removeFromTop (controlHeight).reduced (0, 2));
+
+            b.removeFromTop (8);
+            assignedTitle.setBounds (b.removeFromTop (20));
+            viewport.setBounds (b);
+
+            layoutRows();
+        }
+
+    private:
+        static constexpr int rowHeight = 26;
+
+        // Only assigned targets are shown, so the list stays short.
+        void layoutRows()
+        {
+            const int width = viewport.getMaximumVisibleWidth();
+            int y = 0;
+
+            for (auto& row : rows)
+            {
+                const bool on = row->isAssigned();
+                row->setVisible (on);
+                if (on)
+                {
+                    row->setBounds (0, y, width, rowHeight);
+                    y += rowHeight;
+                }
+            }
+
+            holder.setSize (width, juce::jmax (y, viewport.getHeight()));
+        }
+
+        void timerCallback() override
+        {
+            std::vector<bool> state;
+            state.reserve (rows.size());
+            for (auto& row : rows)
+                state.push_back (row->isAssigned());
+
+            if (state != shownState)
+            {
+                shownState = state;
+                layoutRows();
+            }
+        }
+
+        juce::Colour colour;
+
+        ancient::theme::Box titleBox;
+        std::unique_ptr<SourceTile> tile;
+        std::vector<std::unique_ptr<juce::Component>> controls;
+        std::unique_ptr<juce::Component> footer;
+        juce::Label assignedTitle;
+
+        std::vector<std::unique_ptr<AssignRow>> rows;
+        juce::Component holder;
+        juce::Viewport viewport;
+
+        std::vector<bool> shownState;
+    };
+
     ancient::theme::LookAndFeel laf;
 
-    // The MPE zone, under the LFO column. Its four depth knobs are not LFO targets.
+    // The MPE zone, at the foot of the modulation column. Its knobs can be modulated.
     struct MpeZone : juce::Component
     {
         MpeZone (AncientSynthProcessor& processor)
@@ -765,9 +1036,16 @@ private:
 
             for (const auto& [id, caption] : depths)
             {
-                knobs.push_back (std::make_unique<Knob> (processor, id, caption, ancient::theme::cyan, false));
+                knobs.push_back (std::make_unique<Knob> (processor, id, caption, ancient::theme::cyan));
                 addAndMakeVisible (*knobs.back());
             }
+        }
+
+        // The MPE knobs can take a source dropped on them, like the wave knobs.
+        void gatherKnobs (std::vector<Knob*>& out)
+        {
+            for (auto& knob : knobs)
+                out.push_back (knob.get());
         }
 
         void paint (juce::Graphics& g) override
@@ -937,8 +1215,13 @@ private:
     std::vector<std::unique_ptr<OscPanel>> oscPanels;
     std::vector<std::unique_ptr<FilterPanel>> filterPanels;
     ancient::ui::EnvGraph envGraph;
+    // The modulation column: one tab per source (LFO 1-3, Random 1-3, ADSR 1-3). Each tab shows its panel.
     std::vector<std::unique_ptr<LfoPanel>> lfoPanels;
-    juce::TextButton lfoTabs[ancient::numLfos];
+    std::vector<std::unique_ptr<SourcePanel>> randomPanels;
+    std::vector<std::unique_ptr<SourcePanel>> adsrPanels;
+    std::vector<juce::Component*> sourcePanels;  // every source's panel, by source index
+    juce::TextButton sourceTabs[ancient::numSources];
+    int typeSelection[3] { 0, 0, 0 };  // which source of each type is shown, counted within the type
     MpeKeyboard mpeKeyboard;
     MpeZone mpeZone;
     std::vector<std::unique_ptr<Knob>> bottomKnobs; // amp envelope + master

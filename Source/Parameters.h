@@ -15,6 +15,13 @@ enum class Wave { Saw = 0, Square, Sine, Triangle, Wavetable };
 enum class FilterType { Off = 0, LowPass, HighPass, BandPass };
 
 constexpr int numLfos = 3;  // LFO 1 keeps the original parameter IDs; 2 and 3 are added after it
+constexpr int numRandoms = 3;
+constexpr int numAdsrs = 3;
+// Modulation sources, by index: the LFOs, then the Random sources, then the ADSR sources.
+// Each source has its own amount on every modulatable target.
+constexpr int numSources = numLfos + numRandoms + numAdsrs;
+inline constexpr int randomSource (int i) noexcept { return numLfos + i; }
+inline constexpr int adsrSource (int i) noexcept { return numLfos + numRandoms + i; }
 
 // Pitch Lock: a dead zone around the centre of the bend. At full lock, bend within half a
 // semitone of the centre is ignored, so a note played slightly off still sounds in tune.
@@ -85,6 +92,26 @@ inline juce::String lfoDivisionId (int lfo)
     return lfo == 0 ? juce::String ("lfo_division") : "lfo" + juce::String (lfo + 1) + "_division";
 }
 
+// The display name of a modulation source, by its index.
+inline juce::String sourceName (int s)
+{
+    if (s < numLfos)
+        return "LFO " + juce::String (s + 1);
+    if (s < numLfos + numRandoms)
+        return "Random " + juce::String (s - numLfos + 1);
+    return "ADSR " + juce::String (s - numLfos - numRandoms + 1);
+}
+
+// Random source i: how often it picks a new value, and how far it glides toward it.
+inline juce::String randomRateId (int i)   { return "rnd" + juce::String (i + 1) + "_rate"; }
+inline juce::String randomSmoothId (int i) { return "rnd" + juce::String (i + 1) + "_smooth"; }
+
+// ADSR source i: its shape. Its trigger is a button, not a parameter, so it is not saved.
+inline juce::String adsrAttackId (int i)  { return "adsr" + juce::String (i + 1) + "_attack"; }
+inline juce::String adsrDecayId (int i)   { return "adsr" + juce::String (i + 1) + "_decay"; }
+inline juce::String adsrSustainId (int i) { return "adsr" + juce::String (i + 1) + "_sustain"; }
+inline juce::String adsrReleaseId (int i) { return "adsr" + juce::String (i + 1) + "_release"; }
+
 // Tempo divisions: the beats in one LFO cycle, in the order the dropdown lists them.
 inline constexpr double lfoDivisionBeats[] { 16.0, 8.0, 4.0, 2.0, 1.0, 0.5, 0.25, 0.125 };
 inline constexpr int numLfoDivisions = 8;
@@ -111,6 +138,12 @@ inline std::vector<ModTarget> modTargets()
     targets.push_back ({ "amp_sustain", "Amp Sustain" });
     targets.push_back ({ "amp_release", "Amp Release" });
     targets.push_back ({ "master",      "Master" });
+
+    targets.push_back ({ "mpe_bend",     "MPE Bend" });
+    targets.push_back ({ "pitch_lock",   "Pitch Lock" });
+    targets.push_back ({ "mpe_pressure", "MPE Press" });
+    targets.push_back ({ "mpe_slide",    "MPE Slide" });
+    targets.push_back ({ "mpe_morph",    "MPE Morph" });
 
     return targets;
 }
@@ -175,12 +208,36 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
     layout.add (std::make_unique<AudioParameterFloat> (pid ("master"), "Master",
                                                        NormalisableRange<float> (0.0f, 1.0f), 0.5f));
 
-    // One amount parameter per LFO and modulatable target.
-    for (int l = 0; l < numLfos; ++l)
+    // One amount parameter per modulation source and modulatable target.
+    for (int s = 0; s < numSources; ++s)
         for (const auto& target : modTargets())
-            layout.add (std::make_unique<AudioParameterFloat> (pid (modId (target.paramId, l)),
-                                                               "LFO " + String (l + 1) + " Mod " + target.name,
+            layout.add (std::make_unique<AudioParameterFloat> (pid (modId (target.paramId, s)),
+                                                               sourceName (s) + " Mod " + target.name,
                                                                NormalisableRange<float> (-1.0f, 1.0f), 0.0f));
+
+    // The Random sources: how often each picks a value, and how far it glides toward it.
+    for (int i = 0; i < numRandoms; ++i)
+    {
+        const String name = "Random " + String (i + 1) + " ";
+        layout.add (std::make_unique<AudioParameterFloat> (pid (randomRateId (i)), name + "Rate",
+                                                           NormalisableRange<float> (0.05f, 20.0f, 0.0f, 0.3f), 2.0f));
+        layout.add (std::make_unique<AudioParameterFloat> (pid (randomSmoothId (i)), name + "Smooth",
+                                                           NormalisableRange<float> (0.0f, 1.0f), 0.0f));
+    }
+
+    // The ADSR sources: the shape of each. Their output runs 0 to 1.
+    for (int i = 0; i < numAdsrs; ++i)
+    {
+        const String name = "ADSR " + String (i + 1) + " ";
+        layout.add (std::make_unique<AudioParameterFloat> (pid (adsrAttackId (i)), name + "Attack",
+                                                           NormalisableRange<float> (0.001f, 5.0f, 0.0f, 0.3f), 0.05f));
+        layout.add (std::make_unique<AudioParameterFloat> (pid (adsrDecayId (i)), name + "Decay",
+                                                           NormalisableRange<float> (0.001f, 5.0f, 0.0f, 0.3f), 0.3f));
+        layout.add (std::make_unique<AudioParameterFloat> (pid (adsrSustainId (i)), name + "Sustain",
+                                                           NormalisableRange<float> (0.0f, 1.0f), 0.6f));
+        layout.add (std::make_unique<AudioParameterFloat> (pid (adsrReleaseId (i)), name + "Release",
+                                                           NormalisableRange<float> (0.001f, 10.0f, 0.0f, 0.3f), 0.5f));
+    }
 
     // The LFOs: a rate and a shape each.
     const float defaultRate[numLfos]  { 1.0f, 0.25f, 4.0f };

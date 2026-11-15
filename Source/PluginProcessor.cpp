@@ -99,6 +99,8 @@ void AncientSynthProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
     // The LFO advances once per block; the modulated settings below use its value.
     readHost();
     updateLfo (numSamples);
+    updateRandoms (numSamples);
+    updateAdsrs (numSamples);
 
     // Snapshot the parameters once per block; voices render from this copy.
     const auto settings = readSettings();
@@ -228,8 +230,120 @@ void AncientSynthProcessor::updateLfo (int numSamples)
 
         phase -= std::floor (phase);
 
-        lfoValue[(size_t) l] = oscSample (shapes[shapeIndex], phase, 0.0);
-        lfoOut[(size_t) l].store (lfoValue[(size_t) l]);
+        sourceValue[(size_t) l] = oscSample (shapes[shapeIndex], phase, 0.0);
+        sourceOut[(size_t) l].store (sourceValue[(size_t) l]);
+    }
+}
+
+void AncientSynthProcessor::updateRandoms (int numSamples)
+{
+    const double secondsPerBlock = (double) numSamples / sampleRate;
+
+    for (int i = 0; i < numRandoms; ++i)
+    {
+        const double rate   = apvts.getRawParameterValue (randomRateId (i))->load();
+        const float  smooth = apvts.getRawParameterValue (randomSmoothId (i))->load();
+
+        // A new target at the start of each cycle. The value glides toward it. Smoothing is
+        // the glide time as a fraction of the cycle, so 0 is a hard step.
+        auto& phase = randomPhase[(size_t) i];
+        phase += rate * secondsPerBlock;
+        if (phase >= 1.0)
+        {
+            phase -= std::floor (phase);
+            randomTarget[(size_t) i] = random.nextFloat() * 2.0f - 1.0f;
+        }
+
+        auto& value = randomValue[(size_t) i];
+        if (smooth <= 0.001f)
+        {
+            value = randomTarget[(size_t) i];
+        }
+        else
+        {
+            const double glideSeconds = (double) smooth * 0.5 / rate;
+            value += (randomTarget[(size_t) i] - value) * (float) (1.0 - std::exp (-secondsPerBlock / glideSeconds));
+        }
+
+        const int s = ancient::randomSource (i);
+        sourceValue[(size_t) s] = value;
+        sourceOut[(size_t) s].store (value);
+    }
+}
+
+namespace
+{
+// Where an ADSR source is in its shape.
+constexpr int adsrIdle = 0, adsrAttack = 1, adsrDecay = 2, adsrSustain = 3, adsrRelease = 4;
+}
+
+void AncientSynthProcessor::updateAdsrs (int numSamples)
+{
+    const double dt = (double) numSamples / sampleRate;
+
+    // An ADSR runs while any note is held, or while its HOLD button is down.
+    bool noteHeld = false;
+    for (const auto& v : voices)
+        noteHeld = noteHeld || v.isHeld();
+
+    for (int i = 0; i < numAdsrs; ++i)
+    {
+        const float attack  = apvts.getRawParameterValue (adsrAttackId (i))->load();
+        const float decay   = apvts.getRawParameterValue (adsrDecayId (i))->load();
+        const float sustain = apvts.getRawParameterValue (adsrSustainId (i))->load();
+        const float release = apvts.getRawParameterValue (adsrReleaseId (i))->load();
+        const bool  held    = noteHeld || adsrGate[(size_t) i].load();
+
+        auto& stage = adsrStage[(size_t) i];
+        auto& level = adsrLevel[(size_t) i];
+
+        // Holding the button starts the attack from the current level; letting go starts the release.
+        if (held && (stage == adsrIdle || stage == adsrRelease))
+            stage = adsrAttack;
+        else if (! held && (stage == adsrAttack || stage == adsrDecay || stage == adsrSustain))
+            stage = adsrRelease;
+
+        switch (stage)
+        {
+            case adsrAttack:
+                level += (float) (dt / std::max (attack, 0.001f));
+                if (level >= 1.0f)
+                {
+                    level = 1.0f;
+                    stage = adsrDecay;
+                }
+                break;
+
+            case adsrDecay:
+                level -= (float) (dt * (1.0f - sustain) / std::max (decay, 0.001f));
+                if (level <= sustain)
+                {
+                    level = sustain;
+                    stage = adsrSustain;
+                }
+                break;
+
+            case adsrSustain:
+                level = sustain;
+                break;
+
+            case adsrRelease:
+                level -= (float) (dt / std::max (release, 0.001f));
+                if (level <= 0.0f)
+                {
+                    level = 0.0f;
+                    stage = adsrIdle;
+                }
+                break;
+
+            default:
+                level = 0.0f;
+                break;
+        }
+
+        const int s = ancient::adsrSource (i);
+        sourceValue[(size_t) s] = level;
+        sourceOut[(size_t) s].store (level);
     }
 }
 
@@ -382,11 +496,11 @@ void AncientSynthProcessor::noteOff (int note, int channel)
 // A knob's normalised value with every LFO assigned to it added. Each LFO adds its
 // value times its amount, and the sum is clamped to the knob's range.
 float AncientSynthProcessor::modulatedNorm (const juce::String& paramId,
-                                            const std::array<float, numLfos>& values) const
+                                            const std::array<float, numSources>& values) const
 {
     float n = apvts.getParameter (paramId)->getValue();
 
-    for (int l = 0; l < numLfos; ++l)
+    for (int l = 0; l < numSources; ++l)
     {
         const float amount = apvts.getRawParameterValue (modId (paramId, l))->load();
         if (amount != 0.0f)
@@ -399,7 +513,7 @@ float AncientSynthProcessor::modulatedNorm (const juce::String& paramId,
 // The knob's value, with the LFOs applied.
 float AncientSynthProcessor::modded (const juce::String& paramId) const
 {
-    return apvts.getParameter (paramId)->convertFrom0to1 (modulatedNorm (paramId, lfoValue));
+    return apvts.getParameter (paramId)->convertFrom0to1 (modulatedNorm (paramId, sourceValue));
 }
 
 float AncientSynthProcessor::displayNormalised (const juce::String& paramId) const
@@ -410,9 +524,9 @@ float AncientSynthProcessor::displayNormalised (const juce::String& paramId) con
     if (apvts.getParameter (modId (paramId, 0)) == nullptr)
         return param->getValue();
 
-    std::array<float, numLfos> values {};
-    for (size_t l = 0; l < values.size(); ++l)
-        values[l] = lfoOut[l].load();
+    std::array<float, numSources> values {};
+    for (size_t s = 0; s < values.size(); ++s)
+        values[s] = sourceOut[s].load();
 
     return modulatedNorm (paramId, values);
 }

@@ -54,7 +54,10 @@ public:
     };
     std::array<FingerView, ancient::numVoices> fingers;
     std::atomic<int> zoneLower { 0 }, zoneUpper { 0 };  // member channels in effect, for the display
-    std::array<std::atomic<float>, ancient::numLfos> lfoOut {};  // current LFO values, -1..1, for the knobs
+    std::array<std::atomic<float>, ancient::numSources> sourceOut {};  // current value of each source, for the tiles and knobs
+
+    // The ADSR's trigger: the button on its tile, held down to gate it.
+    void setAdsrGate (int adsr, bool held) noexcept { adsrGate[(size_t) adsr].store (held); }
     // The wavetable Position each oscillator is playing, for the wave graph: the newest held
     // note's, which includes MPE morph, or the knob with LFO when no note is held.
     std::array<std::atomic<float>, ancient::numOscs> displayPosition {};
@@ -80,6 +83,8 @@ private:
     ancient::SynthSettings readSettings() const;
     float modded (const juce::String& paramId) const;
     void updateLfo (int numSamples);
+    void updateRandoms (int numSamples);
+    void updateAdsrs (int numSamples);
     void handleMidi (const juce::MidiMessage& message);
     void handleController (int channel, int controller, int value);
     void noteOn (int note, float velocity, int channel);
@@ -112,12 +117,23 @@ private:
     void readHost();
 
     std::array<double, ancient::numLfos> lfoPhase {};
+
+    // Random sources: the phase of each pick, the value it is heading to, and the value now.
+    std::array<double, ancient::numRandoms> randomPhase {};
+    std::array<float, ancient::numRandoms> randomTarget {};
+    std::array<float, ancient::numRandoms> randomValue {};
+    juce::Random random;
+
+    // ADSR sources: the stage each is in (0 idle, 1 attack, 2 decay, 3 sustain, 4 release) and its level, 0..1.
+    std::array<int, ancient::numAdsrs> adsrStage {};
+    std::array<float, ancient::numAdsrs> adsrLevel {};
+    std::array<std::atomic<bool>, ancient::numAdsrs> adsrGate {};
     double hostBpm = 120.0;      // the host's tempo, or 120 without one
     double hostPpq = 0.0;        // the host's position in quarter notes
     bool hostHasPpq = false;     // true when the host reports a position
-    std::array<float, ancient::numLfos> lfoValue {};   // -1..1, updated once per block
+    std::array<float, ancient::numSources> sourceValue {};   // each source's value this block, for the modulation
 
-    float modulatedNorm (const juce::String& paramId, const std::array<float, ancient::numLfos>& values) const;
+    float modulatedNorm (const juce::String& paramId, const std::array<float, ancient::numSources>& values) const;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AncientSynthProcessor)
 };
