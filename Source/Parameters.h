@@ -107,6 +107,7 @@ inline juce::String randomRateId (int i)   { return "rnd" + juce::String (i + 1)
 inline juce::String randomSmoothId (int i) { return "rnd" + juce::String (i + 1) + "_smooth"; }
 
 // ADSR source i: its shape. Its trigger is a button, not a parameter, so it is not saved.
+inline juce::String adsrDelayId (int i)   { return "adsr" + juce::String (i + 1) + "_delay"; }
 inline juce::String adsrAttackId (int i)  { return "adsr" + juce::String (i + 1) + "_attack"; }
 inline juce::String adsrDecayId (int i)   { return "adsr" + juce::String (i + 1) + "_decay"; }
 inline juce::String adsrSustainId (int i) { return "adsr" + juce::String (i + 1) + "_sustain"; }
@@ -229,6 +230,8 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
     for (int i = 0; i < numAdsrs; ++i)
     {
         const String name = "ADSR " + String (i + 1) + " ";
+        layout.add (std::make_unique<AudioParameterFloat> (pid (adsrDelayId (i)), name + "Delay",
+                                                           NormalisableRange<float> (0.0f, 10.0f, 0.0f, 0.3f), 0.0f));
         layout.add (std::make_unique<AudioParameterFloat> (pid (adsrAttackId (i)), name + "Attack",
                                                            NormalisableRange<float> (0.001f, 5.0f, 0.0f, 0.3f), 0.05f));
         layout.add (std::make_unique<AudioParameterFloat> (pid (adsrDecayId (i)), name + "Decay",

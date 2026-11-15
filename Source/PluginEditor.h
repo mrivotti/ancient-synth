@@ -1238,7 +1238,8 @@ private:
 
             // The preview on the left, with the footer (if any) under it. The controls share
             // the space on the right, one per row.
-            auto row = b.removeFromTop (90);
+            // At least 90 px, and 22 px for each control, so the ADSR's five sliders fit.
+            auto row = b.removeFromTop (juce::jmax (90, 22 * (int) controls.size()));
             auto left = row.removeFromLeft (200);
             if (footer)
                 footer->setBounds (left.removeFromBottom (26).reduced (0, 3));

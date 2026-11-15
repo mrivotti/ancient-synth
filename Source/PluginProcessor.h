@@ -124,9 +124,11 @@ private:
     std::array<float, ancient::numRandoms> randomValue {};
     juce::Random random;
 
-    // ADSR sources: the stage each is in (0 idle, 1 attack, 2 decay, 3 sustain, 4 release) and its level, 0..1.
+    // ADSR sources: the stage each is in (0 idle, 1 attack, 2 decay, 3 sustain, 4 release, 5 delay),
+    // its level, 0..1, and the seconds spent in the delay so far.
     std::array<int, ancient::numAdsrs> adsrStage {};
     std::array<float, ancient::numAdsrs> adsrLevel {};
+    std::array<float, ancient::numAdsrs> adsrElapsed {};
     std::array<std::atomic<bool>, ancient::numAdsrs> adsrGate {};
     double hostBpm = 120.0;      // the host's tempo, or 120 without one
     double hostPpq = 0.0;        // the host's position in quarter notes

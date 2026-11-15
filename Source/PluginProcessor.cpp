@@ -274,7 +274,7 @@ void AncientSynthProcessor::updateRandoms (int numSamples)
 namespace
 {
 // Where an ADSR source is in its shape.
-constexpr int adsrIdle = 0, adsrAttack = 1, adsrDecay = 2, adsrSustain = 3, adsrRelease = 4;
+constexpr int adsrIdle = 0, adsrAttack = 1, adsrDecay = 2, adsrSustain = 3, adsrRelease = 4, adsrDelay = 5;
 }
 
 void AncientSynthProcessor::updateAdsrs (int numSamples)
@@ -288,6 +288,7 @@ void AncientSynthProcessor::updateAdsrs (int numSamples)
 
     for (int i = 0; i < numAdsrs; ++i)
     {
+        const float delay   = apvts.getRawParameterValue (adsrDelayId (i))->load();
         const float attack  = apvts.getRawParameterValue (adsrAttackId (i))->load();
         const float decay   = apvts.getRawParameterValue (adsrDecayId (i))->load();
         const float sustain = apvts.getRawParameterValue (adsrSustainId (i))->load();
@@ -296,15 +297,27 @@ void AncientSynthProcessor::updateAdsrs (int numSamples)
 
         auto& stage = adsrStage[(size_t) i];
         auto& level = adsrLevel[(size_t) i];
+        auto& elapsed = adsrElapsed[(size_t) i];
 
-        // Holding the button starts the attack from the current level; letting go starts the release.
+        // A trigger starts the delay, and the attack follows it. Letting go releases from wherever it is.
         if (held && (stage == adsrIdle || stage == adsrRelease))
-            stage = adsrAttack;
-        else if (! held && (stage == adsrAttack || stage == adsrDecay || stage == adsrSustain))
+        {
+            stage = adsrDelay;
+            elapsed = 0.0f;
+        }
+        else if (! held && (stage == adsrDelay || stage == adsrAttack || stage == adsrDecay || stage == adsrSustain))
+        {
             stage = adsrRelease;
+        }
 
         switch (stage)
         {
+            case adsrDelay:
+                elapsed += (float) dt;
+                if (elapsed >= delay)
+                    stage = adsrAttack;
+                break;
+
             case adsrAttack:
                 level += (float) (dt / std::max (attack, 0.001f));
                 if (level >= 1.0f)

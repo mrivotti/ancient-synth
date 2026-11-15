@@ -155,6 +155,7 @@ AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
             nullptr,
             [proc, i, s, c] (juce::Graphics& g, juce::Rectangle<float> wave)
             {
+                const float delay   = proc->apvts.getRawParameterValue (ancient::adsrDelayId (i))->load();
                 const float attack  = proc->apvts.getRawParameterValue (ancient::adsrAttackId (i))->load();
                 const float decay   = proc->apvts.getRawParameterValue (ancient::adsrDecayId (i))->load();
                 const float sustain = proc->apvts.getRawParameterValue (ancient::adsrSustainId (i))->load();
@@ -163,17 +164,20 @@ AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
 
                 // Segment widths follow the times. The sustain hold takes a fixed share of the width.
                 constexpr float holdShare = 0.2f;
-                const float total = std::max (attack + decay + release, 0.001f);
+                const float total = std::max (delay + attack + decay + release, 0.001f);
+                const float wDel = (1.0f - holdShare) * delay / total;
                 const float wA = (1.0f - holdShare) * attack / total;
                 const float wD = (1.0f - holdShare) * decay / total;
                 const float x0 = wave.getX(), w = wave.getWidth();
                 auto yFor = [&wave] (float v) { return wave.getBottom() - v * wave.getHeight(); };
 
+                // The delay is flat at zero before the attack starts.
                 juce::Path path;
                 path.startNewSubPath (x0, yFor (0.0f));
-                path.lineTo (x0 + w * wA, yFor (1.0f));
-                path.lineTo (x0 + w * (wA + wD), yFor (sustain));
-                path.lineTo (x0 + w * (wA + wD + holdShare), yFor (sustain));
+                path.lineTo (x0 + w * wDel, yFor (0.0f));
+                path.lineTo (x0 + w * (wDel + wA), yFor (1.0f));
+                path.lineTo (x0 + w * (wDel + wA + wD), yFor (sustain));
+                path.lineTo (x0 + w * (wDel + wA + wD + holdShare), yFor (sustain));
                 path.lineTo (x0 + w, yFor (0.0f));
 
                 g.setColour (c);
@@ -190,6 +194,8 @@ AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
         hold->onStateChange = [proc, i, btn = hold.get()] { proc->setAdsrGate (i, btn->isDown()); };
 
         std::vector<std::unique_ptr<juce::Component>> controls;
+        controls.push_back (std::make_unique<ParamRow> (p.apvts, ancient::adsrDelayId (i), "DELAY", c,
+                                                        [] (double v) { return juce::String (v, 2) + " s"; }));
         controls.push_back (std::make_unique<ParamRow> (p.apvts, ancient::adsrAttackId (i), "ATTACK", c,
                                                         [] (double v) { return juce::String (v, 2) + " s"; }));
         controls.push_back (std::make_unique<ParamRow> (p.apvts, ancient::adsrDecayId (i), "DECAY", c,
