@@ -17,6 +17,7 @@ public:
     ~AncientSynthEditor() override;
 
     void paint (juce::Graphics&) override;
+    bool keyPressed (const juce::KeyPress& key) override;
     void resized() override;
 
 private:
@@ -1537,6 +1538,10 @@ private:
 
     juce::Label presetLabel;
     juce::ComboBox presetBox;
+    juce::TextEditor presetSearch;  // narrows the dropdown to presets whose names contain the text
+    juce::TextButton presetPrev, presetNext;  // step to the previous and next preset in the list
+    void stepPreset (bool forward);
+    std::vector<int> visiblePresets;  // the presets the dropdown lists, in order; left and right step through them
     int shownProgram = -1;  // the program the dropdown last showed
 
     // Refills the dropdown with the presets that pass the current filter.

@@ -41,6 +41,33 @@ AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
     presetBox.setColour (juce::ComboBox::outlineColourId, ancient::theme::boxOutline.brighter (0.2f));
     presetBox.setColour (juce::ComboBox::arrowColourId, ancient::theme::phosphor);
 
+    // Search narrows the dropdown to the presets whose names contain the text.
+    presetSearch.setTextToShowWhenEmpty ("search presets", ancient::theme::text.withAlpha (0.4f));
+    presetSearch.setFont (ancient::theme::mono (13.0f));
+    presetSearch.setColour (juce::TextEditor::backgroundColourId, ancient::theme::box.brighter (0.05f));
+    presetSearch.setColour (juce::TextEditor::textColourId, ancient::theme::text);
+    presetSearch.setColour (juce::TextEditor::outlineColourId, ancient::theme::boxOutline.brighter (0.2f));
+    presetSearch.onTextChange = [this] { refreshPresetList(); };
+    canvas.addAndMakeVisible (presetSearch);
+
+    // < and > step through the presets one at a time, as the arrow keys do.
+    for (auto* button : { &presetPrev, &presetNext })
+    {
+        button->setColour (juce::TextButton::buttonColourId, ancient::theme::box.brighter (0.05f));
+        button->setColour (juce::TextButton::buttonOnColourId, ancient::theme::phosphor.darker (0.55f));
+        button->setColour (juce::TextButton::textColourOffId, ancient::theme::text);
+        button->setColour (juce::TextButton::textColourOnId, ancient::theme::background);
+    }
+    presetPrev.setButtonText ("<");
+    presetNext.setButtonText (">");
+    presetPrev.onClick = [this] { stepPreset (false); };
+    presetNext.onClick = [this] { stepPreset (true); };
+    canvas.addAndMakeVisible (presetPrev);
+    canvas.addAndMakeVisible (presetNext);
+
+    // Left and right arrows step through the presets, so the editor needs the keyboard.
+    setWantsKeyboardFocus (true);
+
     refreshPresetList();
     startTimerHz (10);
 
@@ -300,21 +327,67 @@ void AncientSynthEditor::sourceDragged (juce::Point<int> screenPos, bool dropped
 void AncientSynthEditor::refreshPresetList()
 {
     presetBox.clear (juce::dontSendNotification);
+    visiblePresets.clear();
 
     const int current = synth.getCurrentProgram();
+    const auto search = presetSearch.getText().trim();
     bool currentShown = false;
 
     for (int i = 0; i < ancient::numPresets; ++i)
     {
-        presetBox.addItem (synth.getProgramName (i), i + 1);
+        const auto name = synth.getProgramName (i);
+        if (search.isNotEmpty() && ! name.containsIgnoreCase (search))
+            continue;
+
+        presetBox.addItem (name, i + 1);
+        visiblePresets.push_back (i);
 
         if (i == current)
             currentShown = true;
     }
 
+    // A search that hides the loaded preset leaves the box blank rather than showing another one.
     presetBox.setSelectedId (currentShown ? current + 1 : 0, juce::dontSendNotification);
     shownProgram = current;
 }
+
+// Steps to the previous or next preset in the visible list.
+void AncientSynthEditor::stepPreset (bool forward)
+{
+    if (visiblePresets.empty())
+        return;
+
+    const int current = synth.getCurrentProgram();
+    int position = -1;
+    for (size_t k = 0; k < visiblePresets.size(); ++k)
+        if (visiblePresets[k] == current)
+            position = (int) k;
+
+    // If the loaded preset is hidden by the search, start from the nearest end.
+    int next = position < 0 ? (forward ? 0 : (int) visiblePresets.size() - 1)
+                            : (forward ? position + 1 : position - 1);
+    next = juce::jlimit (0, (int) visiblePresets.size() - 1, next);
+
+    synth.loadPreset (visiblePresets[(size_t) next]);
+    refreshPresetList();
+}
+
+// The left and right arrow keys do the same as the < and > buttons.
+bool AncientSynthEditor::keyPressed (const juce::KeyPress& key)
+{
+    if (key.isKeyCode (juce::KeyPress::leftKey))
+    {
+        stepPreset (false);
+        return true;
+    }
+    if (key.isKeyCode (juce::KeyPress::rightKey))
+    {
+        stepPreset (true);
+        return true;
+    }
+    return false;
+}
+
 
 // The host can change the program from its own preset menu, so follow it.
 void AncientSynthEditor::timerCallback()
@@ -342,7 +415,11 @@ void AncientSynthEditor::resized()
     title.setBounds (top.removeFromLeft (330));
     top.removeFromLeft (16);
     presetLabel.setBounds (top.removeFromLeft (80));
-    presetBox.setBounds (top.removeFromLeft (260).reduced (0, 6));
+    presetPrev.setBounds (top.removeFromLeft (30).reduced (0, 6));
+    presetBox.setBounds (top.removeFromLeft (220).reduced (2, 6));
+    presetNext.setBounds (top.removeFromLeft (30).reduced (0, 6));
+    top.removeFromLeft (8);
+    presetSearch.setBounds (top.removeFromLeft (160).reduced (0, 6));
     area.removeFromTop (8);
 
     // The MPE display spans the full width along the bottom.
