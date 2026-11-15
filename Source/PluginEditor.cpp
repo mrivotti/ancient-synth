@@ -409,12 +409,16 @@ void AncientSynthEditor::resized()
     for (auto& panel : oscPanels)
         panel->setBounds (area.removeFromLeft (panelWidth).reduced (6));
 
-    // Envelope graph on the left of the bottom row, knobs on the right.
+    // Master on the far left, wider so its dial is larger. Then the envelope graph, then the
+    // envelope knobs. Master is the last of bottomKnobs.
+    constexpr int masterWidth = 210;
+    bottomKnobs.back()->setBounds (bottom.removeFromLeft (masterWidth));
+
     envGraph.setBounds (bottom.removeFromLeft (340).reduced (6, 10));
 
-    const int knobWidth = bottom.getWidth() / (int) bottomKnobs.size();
-    for (auto& knob : bottomKnobs)
-        knob->setBounds (bottom.removeFromLeft (knobWidth));
+    const int knobWidth = bottom.getWidth() / (int) (bottomKnobs.size() - 1);
+    for (size_t i = 0; i + 1 < bottomKnobs.size(); ++i)
+        bottomKnobs[i]->setBounds (bottom.removeFromLeft (knobWidth));
 
     overlay.setBounds (getLocalBounds());
 }
