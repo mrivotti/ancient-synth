@@ -206,6 +206,9 @@ public:
 
     void setExpression (const MpeExpression& e) noexcept { expression = e; }
 
+    // The wavetable Position this voice is playing now, 0..1 before the morph is added.
+    double getPosition (int o) const noexcept { return positionSmoothed[(size_t) o]; }
+
     // Adds this voice's output into `out` (expects stereo).
     void render (juce::AudioBuffer<float>& out, int startSample, int numSamples)
     {

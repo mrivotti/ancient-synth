@@ -51,8 +51,52 @@ private:
 class WaveGraph : public GraphBase
 {
 public:
-    WaveGraph (juce::AudioProcessorValueTreeState& a, int o, juce::Colour c)
-        : GraphBase (c), apvts (a), osc (o) {}
+    // shown is the Position the oscillator is playing now, including LFO and MPE morph.
+    WaveGraph (juce::AudioProcessorValueTreeState& a, int o, juce::Colour c, const std::atomic<float>& shown)
+        : GraphBase (c), apvts (a), osc (o), position (shown) {}
+
+    // The whole table, seen from the front and above: frame 0 is at the front, and each
+    // later frame sits further back, up and to the right. The frame at Position is bright.
+    void paintStack (juce::Graphics& g, juce::Rectangle<float> area,
+                     const wt::Table& table, int current) const
+    {
+        constexpr int points = 160;
+        const float dx     = area.getWidth()  * 0.35f / (float) (wt::numFrames - 1);
+        const float dy     = area.getHeight() * 0.55f / (float) (wt::numFrames - 1);
+        const float amp    = area.getHeight() * 0.22f;
+        const float frameW = area.getWidth() - dx * (float) (wt::numFrames - 1);
+        const auto& band   = table.data[0];  // full-band level, so the picture shows every harmonic
+
+        // Back frames first, so the front ones cover them.
+        for (int f = wt::numFrames - 1; f >= 0; --f)
+        {
+            const float x0   = area.getX() + dx * (float) f;
+            const float base = area.getBottom() - dy * (float) f;
+            const float mid  = base - amp;
+
+            juce::Path line;
+            for (int i = 0; i < points; ++i)
+            {
+                const float t = (float) i / (float) (points - 1);
+                const int s = juce::jmin (wt::tableSize - 1, juce::roundToInt (t * (float) (wt::tableSize - 1)));
+                const float px = x0 + frameW * t;
+                const float py = mid - band[(size_t) (f * wt::tableSize + s)] * amp;
+                if (i == 0) line.startNewSubPath (px, py);
+                else        line.lineTo (px, py);
+            }
+
+            juce::Path fill (line);
+            fill.lineTo (x0 + frameW, base);
+            fill.lineTo (x0, base);
+            fill.closeSubPath();
+            g.setColour (ancient::theme::box);
+            g.fillPath (fill);
+
+            const bool lit = f == current;
+            g.setColour (lit ? accent : accent.withAlpha (0.35f));
+            g.strokePath (line, juce::PathStrokeType (lit ? 1.8f : 1.0f));
+        }
+    }
 
     void paint (juce::Graphics& g) override
     {
@@ -64,7 +108,6 @@ public:
         const float detune = getParam (apvts, oscId (osc, "detune"));
         const float level  = getParam (apvts, oscId (osc, "level"));
         const int table    = juce::jlimit (0, wt::numTables - 1, juce::roundToInt (getParam (apvts, oscId (osc, "table"))));
-        const auto frames  = wt::Table::framesAt (getParam (apvts, oscId (osc, "position")));
 
         constexpr int numPoints = 240;
         const float centreY = area.getCentreY();
@@ -74,37 +117,46 @@ public:
         g.setColour (ancient::theme::boxOutline);
         g.drawHorizontalLine (juce::roundToInt (centreY), area.getX(), area.getRight());
 
-        // A wavetable draws the frame at Position. Other waves are computed from their formula.
+        // A wavetable shows every frame, with the one at Position bright. Other waves are
+        // computed from their formula and show one period.
         const bool useTable = wave == Wave::Wavetable;
         const auto& wavetable = wt::tables()[(size_t) table];
 
-        juce::Path path;
-        for (int i = 0; i < numPoints; ++i)
+        if (useTable)
         {
-            const double x = (double) i / (numPoints - 1);
-            float sum = 0.0f;
-
-            for (int u = 0; u < voices; ++u)
+            const int current = juce::roundToInt (position.load() * (float) (wt::numFrames - 1));
+            paintStack (g, area, wavetable, current);
+        }
+        else
+        {
+            juce::Path path;
+            for (int i = 0; i < numPoints; ++i)
             {
-                const float spread = voices > 1 ? 2.0f * (float) u / (float) (voices - 1) - 1.0f : 0.0f;
-                const double ratio = std::pow (2.0, spread * detune / 1200.0);
-                const double ph    = std::fmod (x * ratio + 0.618034 * u + 0.137 * osc, 1.0);
-                sum += useTable ? wavetable.read (0, frames, ph) : oscSample (wave, ph, 0.01);
+                const double x = (double) i / (numPoints - 1);
+                float sum = 0.0f;
+
+                for (int u = 0; u < voices; ++u)
+                {
+                    const float spread = voices > 1 ? 2.0f * (float) u / (float) (voices - 1) - 1.0f : 0.0f;
+                    const double ratio = std::pow (2.0, spread * detune / 1200.0);
+                    const double ph    = std::fmod (x * ratio + 0.618034 * u + 0.137 * osc, 1.0);
+                    sum += oscSample (wave, ph, 0.01);
+                }
+
+                const float y = centreY - sum * norm * level * halfH;
+                const float px = area.getX() + area.getWidth() * (float) x;
+                if (i == 0) path.startNewSubPath (px, y);
+                else        path.lineTo (px, y);
             }
 
-            const float y = centreY - sum * norm * level * halfH;
-            const float px = area.getX() + area.getWidth() * (float) x;
-            if (i == 0) path.startNewSubPath (px, y);
-            else        path.lineTo (px, y);
+            g.setColour (accent);
+            g.strokePath (path, juce::PathStrokeType (1.6f));
         }
-
-        g.setColour (accent);
-        g.strokePath (path, juce::PathStrokeType (1.6f));
 
         static const char* names[] { "Saw", "Square", "Sine", "Triangle", "Wavetable" };
         const int waveIndex = juce::jlimit (0, 4, (int) wave);
         const juce::String label = useTable
-            ? juce::String (wt::tableNames[table]) + "  pos " + juce::String (juce::roundToInt (100.0f * getParam (apvts, oscId (osc, "position")))) + "%"
+            ? juce::String (wt::tableNames[table]) + "  pos " + juce::String (juce::roundToInt (100.0f * position.load())) + "%"
             : juce::String (names[waveIndex]);
         paintLabel (g, label + "  " + juce::String (voices) + " voice(s)  "
                            + juce::String (detune, 0) + " ct",
@@ -115,6 +167,7 @@ public:
 private:
     juce::AudioProcessorValueTreeState& apvts;
     int osc;
+    const std::atomic<float>& position;
 };
 
 //==============================================================================

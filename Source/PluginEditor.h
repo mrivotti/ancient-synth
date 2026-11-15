@@ -286,18 +286,19 @@ private:
         OscPanel (AncientSynthProcessor& processor, int index, juce::Colour accent)
             : titleBox ("WAVE " + juce::String (index + 1), accent, 14.0f),
               sectionColour (accent),
-              waveGraph (processor.apvts, index, accent),
+              waveGraph (processor.apvts, index, accent, processor.displayPosition[(size_t) index]),
+              graphPosition (processor, ancient::oscId (index, "position"), "Position", accent),
               wave  (processor.apvts, ancient::oscId (index, "wave"), "Wave"),
               route (processor.apvts, ancient::oscRouteId (index), "Route"),
               voices (processor, ancient::oscId (index, "voices"), "Voices", accent),
               detune (processor, ancient::oscId (index, "detune"), "Detune", accent),
               pitch  (processor, ancient::oscId (index, "pitch"), "Pitch", accent),
               level  (processor, ancient::oscId (index, "level"), "Level", accent),
-              table  (processor.apvts, ancient::oscId (index, "table"), "Table"),
-              position (processor, ancient::oscId (index, "position"), "Position", accent)
+              table  (processor.apvts, ancient::oscId (index, "table"), "Table")
         {
             addAndMakeVisible (titleBox);
             addAndMakeVisible (waveGraph);
+            addAndMakeVisible (graphPosition);
             addAndMakeVisible (wave);
             addAndMakeVisible (route);
             addAndMakeVisible (voices);
@@ -305,7 +306,6 @@ private:
             addAndMakeVisible (pitch);
             addAndMakeVisible (level);
             addAndMakeVisible (table);
-            addAndMakeVisible (position);
         }
 
         void paint (juce::Graphics& g) override
@@ -324,7 +324,9 @@ private:
             titleBox.setBounds (b.removeFromTop (30));
             b.removeFromTop (6);
 
-            waveGraph.setBounds (b.removeFromTop (96).reduced (0, 3));
+            auto graphRow = b.removeFromTop (96).reduced (0, 3);
+            graphPosition.setBounds (graphRow.removeFromRight (72));
+            waveGraph.setBounds (graphRow);
 
             auto choices = b.removeFromTop (44);
             wave.setBounds (choices.removeFromLeft (choices.getWidth() / 2).reduced (4, 0));
@@ -340,19 +342,19 @@ private:
             pitch.setBounds (middle.removeFromLeft (middle.getWidth() / 2));
             level.setBounds (middle);
 
-            table.setBounds (b.removeFromLeft (b.getWidth() / 2).removeFromTop (44).reduced (4, 0));
-            position.setBounds (b);
+            table.setBounds (b.removeFromTop (44).reduced (4, 0));
         }
 
         // Adds this panel's modulatable knobs to the list the editor uses for LFO drops.
         void gatherKnobs (std::vector<Knob*>& out)
         {
-            out.insert (out.end(), { &voices, &detune, &pitch, &level, &position });
+            out.insert (out.end(), { &voices, &detune, &pitch, &level, &graphPosition });
         }
 
         ancient::theme::Box titleBox;
         juce::Colour sectionColour;
         ancient::ui::WaveGraph waveGraph;
+        Knob graphPosition;  // the same parameter as position, placed beside the graph
         Choice wave;
         Choice route;
         Knob voices;
@@ -360,7 +362,6 @@ private:
         Knob pitch;
         Knob level;
         Choice table;
-        Knob position;
     };
 
     // One shared filter: its graph, type, and cutoff and resonance. Waves are routed to it.

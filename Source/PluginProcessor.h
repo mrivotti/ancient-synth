@@ -55,6 +55,9 @@ public:
     std::array<FingerView, ancient::numVoices> fingers;
     std::atomic<int> zoneLower { 0 }, zoneUpper { 0 };  // member channels in effect, for the display
     std::array<std::atomic<float>, ancient::numLfos> lfoOut {};  // current LFO values, -1..1, for the knobs
+    // The wavetable Position each oscillator is playing, for the wave graph: the newest held
+    // note's, which includes MPE morph, or the knob with LFO when no note is held.
+    std::array<std::atomic<float>, ancient::numOscs> displayPosition {};
 
     // The knob's position with every LFO applied, as a normalised value. For the display.
     float displayNormalised (const juce::String& paramId) const;
@@ -103,6 +106,7 @@ private:
         float lock = 0.0f;  // Pitch Lock, 0..1
     } mpeDepth;
     bool mpeForced = false;    // mpe_mode is On
+    std::array<float, ancient::numOscs> blockPosition {};  // Position from the knob and LFO, this block
 
     double sampleRate = 44100.0;
     void readHost();

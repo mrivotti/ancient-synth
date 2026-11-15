@@ -104,6 +104,8 @@ void AncientSynthProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
     const auto settings = readSettings();
     for (auto& v : voices)
         v.setSettings (settings);
+    for (int o = 0; o < ancient::numOscs; ++o)
+        blockPosition[(size_t) o] = settings.osc[(size_t) o].position;
 
     mpeDepth.bend     = apvts.getRawParameterValue ("mpe_bend")->load();
     mpeDepth.pressure = apvts.getRawParameterValue ("mpe_pressure")->load();
@@ -135,6 +137,16 @@ void AncientSynthProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
 
 void AncientSynthProcessor::publishFingers()
 {
+    // The newest held note's Position includes MPE morph; with no note held, the knob value.
+    const SynthVoice* newest = nullptr;
+    for (const auto& v : voices)
+        if (v.isHeld() && (newest == nullptr || v.getStartStamp() > newest->getStartStamp()))
+            newest = &v;
+
+    for (int o = 0; o < ancient::numOscs; ++o)
+        displayPosition[(size_t) o].store (newest != nullptr ? (float) newest->getPosition (o)
+                                                             : blockPosition[(size_t) o]);
+
     for (size_t i = 0; i < voices.size(); ++i)
     {
         const auto& v = voices[i];
