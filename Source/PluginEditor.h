@@ -409,8 +409,134 @@ private:
         std::unique_ptr<ComboAttachment> attachment;
     };
 
-    // One wave: its graph, the Wave and Route dropdowns, the wave's knobs, and the
-    // wavetable Table and Position (used when Wave is Wavetable).
+    // The oscillator's source: a WAVE / WAVETABLE toggle, and one dropdown that lists only the
+    // options for the chosen kind. Both kinds use the oscillator's existing wave and table parameters.
+    struct WavePicker : juce::Component,
+                        private juce::Timer
+    {
+        static constexpr int wavetableIndex = 4;  // the Wavetable entry of the wave parameter
+        static constexpr int basicWaves = 4;      // Saw, Square, Sine, Triangle
+
+        WavePicker (juce::AudioProcessorValueTreeState& state, int oscIndex, juce::Colour accent)
+            : apvts (state),
+              waveId (ancient::oscId (oscIndex, "wave")),
+              tableId (ancient::oscId (oscIndex, "table"))
+        {
+            waveButton.setButtonText ("WAVE");
+            wavetableButton.setButtonText ("WAVETABLE");
+            for (auto* button : { &waveButton, &wavetableButton })
+            {
+                button->setClickingTogglesState (true);
+                button->setRadioGroupId (1);
+                button->setColour (juce::TextButton::buttonColourId, ancient::theme::box.brighter (0.05f));
+                button->setColour (juce::TextButton::buttonOnColourId, accent.darker (0.55f));
+                button->setColour (juce::TextButton::textColourOffId, ancient::theme::text);
+                button->setColour (juce::TextButton::textColourOnId, ancient::theme::text);
+            }
+            waveButton.onClick = [this] { choose (false); };
+            wavetableButton.onClick = [this] { choose (true); };
+
+            combo.setColour (juce::ComboBox::backgroundColourId, ancient::theme::box.brighter (0.05f));
+            combo.setColour (juce::ComboBox::textColourId, ancient::theme::text);
+            combo.setColour (juce::ComboBox::outlineColourId, ancient::theme::boxOutline.brighter (0.2f));
+            combo.setColour (juce::ComboBox::arrowColourId, ancient::theme::phosphor);
+            combo.onChange = [this] { pick (combo.getSelectedItemIndex()); };
+
+            addAndMakeVisible (waveButton);
+            addAndMakeVisible (wavetableButton);
+            addAndMakeVisible (combo);
+
+            refresh();
+            startTimerHz (10);
+        }
+
+        ~WavePicker() override { stopTimer(); }
+
+        void resized() override
+        {
+            auto b = getLocalBounds();
+            auto buttons = b.removeFromTop (18);
+            waveButton.setBounds (buttons.removeFromLeft (buttons.getWidth() / 2).reduced (1, 0));
+            wavetableButton.setBounds (buttons.reduced (1, 0));
+            b.removeFromTop (4);
+            combo.setBounds (b.reduced (2, 0));
+        }
+
+    private:
+        int paramValue (const juce::String& id) const
+        {
+            return juce::roundToInt (apvts.getRawParameterValue (id)->load());
+        }
+
+        bool isWavetable() const
+        {
+            return paramValue (waveId) == wavetableIndex;
+        }
+
+        void setParam (const juce::String& id, int index)
+        {
+            if (auto* param = apvts.getParameter (id))
+                param->setValueNotifyingHost (param->convertTo0to1 ((float) index));
+        }
+
+        // WAVETABLE selects the Wavetable wave. WAVE goes back to the basic wave used last.
+        void choose (bool wavetable)
+        {
+            setParam (waveId, wavetable ? wavetableIndex : lastWave);
+            refresh();
+        }
+
+        // In wavetable mode the dropdown picks a table; otherwise it picks a basic wave.
+        void pick (int index)
+        {
+            if (index >= 0)
+                setParam (isWavetable() ? tableId : waveId, index);
+        }
+
+        // Brings the toggle and the dropdown in line with the parameters. Runs on the timer, so
+        // presets and automation show up too.
+        void refresh()
+        {
+            const bool wavetable = isWavetable();
+            if (! wavetable)
+                lastWave = juce::jlimit (0, basicWaves - 1, paramValue (waveId));
+
+            waveButton.setToggleState (! wavetable, juce::dontSendNotification);
+            wavetableButton.setToggleState (wavetable, juce::dontSendNotification);
+
+            // The list is rebuilt only when its kind changes: the basic waves, or the tables.
+            const int kind = wavetable ? 1 : 0;
+            if (kind != shownKind)
+            {
+                shownKind = kind;
+                combo.clear (juce::dontSendNotification);
+                if (auto* param = dynamic_cast<juce::AudioParameterChoice*> (apvts.getParameter (wavetable ? tableId : waveId)))
+                {
+                    const int count = wavetable ? param->choices.size() : basicWaves;
+                    for (int i = 0; i < count; ++i)
+                        combo.addItem (param->choices[i], i + 1);
+                }
+            }
+
+            const int current = wavetable ? paramValue (tableId) : lastWave;
+            if (combo.getSelectedItemIndex() != current)
+                combo.setSelectedItemIndex (current, juce::dontSendNotification);
+        }
+
+        void timerCallback() override
+        {
+            refresh();
+        }
+
+        juce::AudioProcessorValueTreeState& apvts;
+        juce::String waveId, tableId;
+        juce::TextButton waveButton, wavetableButton;
+        juce::ComboBox combo;
+        int lastWave = 0;
+        int shownKind = -1;
+    };
+
+    // One wave: its graph, the WAVE / WAVETABLE picker and Route, the wave's knobs, and Position.
     struct OscPanel : juce::Component
     {
         OscPanel (AncientSynthProcessor& processor, int index, juce::Colour accent)
@@ -418,24 +544,22 @@ private:
               sectionColour (accent),
               waveGraph (processor.apvts, index, accent, processor.displayPosition[(size_t) index]),
               graphPosition (processor, ancient::oscId (index, "position"), "Position", accent),
-              wave  (processor.apvts, ancient::oscId (index, "wave"), "Wave"),
+              source (processor.apvts, index, accent),
               route (processor.apvts, ancient::oscRouteId (index), "Route"),
               voices (processor, ancient::oscId (index, "voices"), "Voices", accent),
               detune (processor, ancient::oscId (index, "detune"), "Detune", accent),
               pitch  (processor, ancient::oscId (index, "pitch"), "Pitch", accent),
-              level  (processor, ancient::oscId (index, "level"), "Level", accent),
-              table  (processor.apvts, ancient::oscId (index, "table"), "Table")
+              level  (processor, ancient::oscId (index, "level"), "Level", accent)
         {
             addAndMakeVisible (titleBox);
             addAndMakeVisible (waveGraph);
             addAndMakeVisible (graphPosition);
-            addAndMakeVisible (wave);
+            addAndMakeVisible (source);
             addAndMakeVisible (route);
             addAndMakeVisible (voices);
             addAndMakeVisible (detune);
             addAndMakeVisible (pitch);
             addAndMakeVisible (level);
-            addAndMakeVisible (table);
         }
 
         void paint (juce::Graphics& g) override
@@ -459,20 +583,17 @@ private:
             waveGraph.setBounds (graphRow);
 
             auto choices = b.removeFromTop (44);
-            wave.setBounds (choices.removeFromLeft (choices.getWidth() / 2).reduced (4, 0));
+            source.setBounds (choices.removeFromLeft (choices.getWidth() / 2).reduced (4, 0));
             route.setBounds (choices.reduced (4, 0));
             b.removeFromTop (6);
 
-            // Three rows: Voices and Detune, Pitch and Level, then Table beside Position.
-            auto top = b.removeFromTop (b.getHeight() / 3);
+            // Two rows: Voices and Detune, then Pitch and Level.
+            auto top = b.removeFromTop (b.getHeight() / 2);
             voices.setBounds (top.removeFromLeft (top.getWidth() / 2));
             detune.setBounds (top);
 
-            auto middle = b.removeFromTop (b.getHeight() / 2);
-            pitch.setBounds (middle.removeFromLeft (middle.getWidth() / 2));
-            level.setBounds (middle);
-
-            table.setBounds (b.removeFromTop (44).reduced (4, 0));
+            pitch.setBounds (b.removeFromLeft (b.getWidth() / 2));
+            level.setBounds (b);
         }
 
         // Adds this panel's modulatable knobs to the list the editor uses for LFO drops.
@@ -485,13 +606,12 @@ private:
         juce::Colour sectionColour;
         ancient::ui::WaveGraph waveGraph;
         Knob graphPosition;  // the same parameter as position, placed beside the graph
-        Choice wave;
+        WavePicker source;
         Choice route;
         Knob voices;
         Knob detune;
         Knob pitch;
         Knob level;
-        Choice table;
     };
 
     // One shared filter: its graph, type, and cutoff and resonance. Waves are routed to it.
