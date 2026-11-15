@@ -172,7 +172,6 @@ public:
         rampPos = rampLength = 1.0;
         samplesSinceBendChange = 0.0;
         positionReady = false;
-        glideSemitones = 0.0;
         held = true;
         baseFrequency = juce::MidiMessage::getMidiNoteInHertz (newNote);
 
@@ -185,20 +184,6 @@ public:
             f.reset();
 
         env.noteOn();
-    }
-
-    // A new note takes over this voice without retriggering the envelope. The pitch
-    // starts at the old note and slides to the new one over about 30 ms.
-    void glideTo (int newNote, uint64_t stamp, int channel)
-    {
-        glideSemitones += (double) note - (double) newNote;
-        glideDecay = std::exp (-1.0 / (0.03 * sampleRate));
-
-        note = newNote;
-        startStamp = stamp;
-        midiChannel = channel;
-        held = true;
-        baseFrequency = juce::MidiMessage::getMidiNoteInHertz (newNote);
     }
 
     void noteOff()
@@ -289,22 +274,9 @@ private:
         positionReady = true;
     }
 
-    // The glide offset, per sample, decaying toward zero.
-    void updateGlide (int n) noexcept
-    {
-        double g = glideSemitones;
-        for (int i = 0; i < n; ++i)
-        {
-            glideRamp[(size_t) i] = g;
-            g *= glideDecay;
-        }
-        glideSemitones = std::abs (g) < 1.0e-4 ? 0.0 : g;
-    }
-
     void renderChunk (juce::AudioBuffer<float>& out, int start, int n)
     {
         smoothBend (n);
-        updateGlide (n);
         updatePositions (n);
         mixBuffer.clear (0, n);
 
@@ -381,11 +353,11 @@ private:
         const int numUnison = juce::jlimit (1, maxUnison, os.voices);
         const float norm = 1.0f / std::sqrt ((float) numUnison);
 
-        // Per-sample frequency multiplier: the wave's own pitch, the smoothed bend and any glide.
+        // Per-sample frequency multiplier: the wave's own pitch and the smoothed bend.
         float maxMul = 1.0f;
         for (int i = 0; i < n; ++i)
         {
-            freqMul[(size_t) i] = std::pow (2.0, (os.pitchSemitones + bendRamp[(size_t) i] + glideRamp[(size_t) i]) / 12.0);
+            freqMul[(size_t) i] = std::pow (2.0, (os.pitchSemitones + bendRamp[(size_t) i]) / 12.0);
             maxMul = std::max (maxMul, (float) freqMul[(size_t) i]);
         }
 
@@ -444,9 +416,6 @@ private:
     double samplesSinceBendChange = 0.0;
     std::array<double, numOscs> positionSmoothed {};          // wavetable Position in use, 0..1
     bool positionReady = false;
-    double glideSemitones = 0.0;                              // pitch still to slide from the previous note
-    double glideDecay = 1.0;                                  // per-sample factor for that slide
-    std::array<double, maxChunkSize> glideRamp {};            // glide offset per sample
     std::array<double, maxChunkSize> bendRamp {};             // smoothed bend per sample
     std::array<double, maxChunkSize> freqMul {};              // frequency multiplier per sample
 

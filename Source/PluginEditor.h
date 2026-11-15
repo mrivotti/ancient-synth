@@ -754,16 +754,6 @@ private:
         {
             addAndMakeVisible (titleBox);
 
-            // GLIDE on/off, saved with the project like any other parameter.
-            glideButton.setButtonText ("GLIDE");
-            glideButton.setClickingTogglesState (true);
-            glideButton.setColour (juce::TextButton::buttonColourId, ancient::theme::box.brighter (0.05f));
-            glideButton.setColour (juce::TextButton::buttonOnColourId, ancient::theme::cyan.darker (0.55f));
-            glideButton.setColour (juce::TextButton::textColourOffId, ancient::theme::text);
-            glideButton.setColour (juce::TextButton::textColourOnId, ancient::theme::background);
-            glideAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (processor.apvts, "glide", glideButton);
-            addAndMakeVisible (glideButton);
-
             const std::pair<const char*, const char*> depths[] {
                 { "mpe_bend",     "MPE Bend" },
                 { "mpe_pressure", "MPE Press" },
@@ -793,18 +783,13 @@ private:
             titleBox.setBounds (b.removeFromTop (30));
             b.removeFromTop (4);
 
-            // Four knobs, then the GLIDE switch in the last cell, all the same width.
-            const int cellWidth = b.getWidth() / (int) (knobs.size() + 1);
+            // The knobs share the width equally.
+            const int cellWidth = b.getWidth() / (int) knobs.size();
             for (auto& knob : knobs)
                 knob->setBounds (b.removeFromLeft (cellWidth));
-
-            // What is left is the last cell. The switch fills it, leaving a margin.
-            glideButton.setBounds (b.reduced (8, 20));
         }
 
         ancient::theme::Box titleBox;
-        juce::TextButton glideButton;  // turns the glide handoff on and off
-        std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> glideAttachment;
         std::vector<std::unique_ptr<Knob>> knobs;
     };
     // The MPE display along the bottom. The horizontal axis is pitch: one column per

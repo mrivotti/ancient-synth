@@ -201,9 +201,6 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
     layout.add (std::make_unique<AudioParameterChoice> (pid ("mpe_mode"), "MPE Mode",
                                                         StringArray { "Auto", "On" }, 1));
 
-    // Glide: a note that replaces a held one slides the held voice instead of retriggering.
-    layout.add (std::make_unique<AudioParameterBool> (pid ("glide"), "Glide", true));
-
     return layout;
 }
 }

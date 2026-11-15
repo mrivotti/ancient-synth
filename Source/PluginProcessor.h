@@ -77,29 +77,11 @@ private:
     ancient::SynthSettings readSettings() const;
     float modded (const juce::String& paramId) const;
     void updateLfo (int numSamples);
-    void handleMidi (const juce::MidiMessage& message, int64_t when);
+    void handleMidi (const juce::MidiMessage& message);
     void handleController (int channel, int controller, int value);
     void noteOn (int note, float velocity, int channel);
     void noteOff (int note, int channel);
 
-    // A Note On waits a short time before it starts. If the Note Off of the note it
-    // replaces arrives in that time, the old voice glides to the new note instead of
-    // retriggering. Seaboard controllers hand notes over this way when a finger slides.
-    struct PendingNote
-    {
-        int note;
-        float velocity;
-        int channel;
-        int64_t due;  // the sample when the note starts
-    };
-    void queueNote (int note, float velocity, int channel, int64_t when);
-    bool glideEnabled() const { return apvts.getRawParameterValue ("glide")->load() >= 0.5f; }
-    void startDuePending (int64_t now);
-
-    std::vector<PendingNote> pendingNotes;
-    std::vector<juce::MidiMessageMetadata> eventScratch;  // this block's MIDI, copied for splitting
-    int64_t sampleClock = 0;     // the sample at the start of the current block
-    int pendingSamples = 0;      // how long a Note On waits, in samples
     void renderVoices (juce::AudioBuffer<float>& buffer, int start, int numSamples);
 
     bool mpeActive() const noexcept { return lowerMembers() > 0 || upperMembers() > 0; }
