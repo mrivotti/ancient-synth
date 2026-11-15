@@ -233,15 +233,26 @@ private:
             }
         }
 
-        // A click on a chip opens that automator's panel.
+        // A click on a chip opens that automator's panel. A right click or a double click removes it.
         void mouseDown (const juce::MouseEvent& e) override
         {
             if (! assignedShown || ! chipArea().contains (e.getPosition()))
                 return;
 
             const int k = (e.y - chipArea().getY()) / (chipHeight + chipGap);
-            if (k >= 0 && k < chipCount() && onChipClicked)
-                onChipClicked (shownSources[(size_t) k], paramId);
+            if (k < 0 || k >= chipCount())
+                return;
+
+            const int source = shownSources[(size_t) k];
+            if (e.mods.isPopupMenu() || e.getNumberOfClicks() >= 2)
+            {
+                if (auto* amount = apvts.getParameter (ancient::modId (paramId, source)))
+                    amount->setValueNotifyingHost (amount->convertTo0to1 (0.0f));
+                return;
+            }
+
+            if (onChipClicked)
+                onChipClicked (source, paramId);
         }
 
         // Called by the editor while an LFO is dragged over this knob.
