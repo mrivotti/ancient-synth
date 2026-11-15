@@ -118,10 +118,11 @@ private:
         // down one centre line. The automator chips stack down the right half.
         static constexpr int nameRowHeight = 16, valueRowHeight = 16;
 
+        // The right half only exists while the knob has automators; without them the left half fills the cell.
         juce::Rectangle<int> nameAndValueArea() const
         {
             const auto area = getLocalBounds().reduced (10, 8);
-            return area.withWidth ((int) (area.getWidth() * 0.6f));
+            return area.withWidth (assignedShown ? (int) (area.getWidth() * 0.6f) : area.getWidth());
         }
 
         juce::Rectangle<int> nameArea() const
@@ -213,7 +214,7 @@ private:
                     g.fillRoundedRectangle (chip, 3.0f);
 
                     g.setColour (ancient::theme::background);
-                    g.setFont (ancient::theme::mono (9.0f));
+                    g.setFont (ancient::theme::mono (10.5f));
                     const juce::String text = overflow ? "+" + juce::String ((int) shownSources.size() - k)
                                                        : shortSourceName (shownSources[(size_t) k]);
                     g.drawText (text, chip, juce::Justification::centred, false);
