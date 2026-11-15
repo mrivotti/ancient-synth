@@ -97,6 +97,7 @@ AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
                                                              { sourceDragged (pos, dropped, l); }));
         canvas.addAndMakeVisible (*lfoPanels.back());
         sourcePanels.push_back (lfoPanels.back().get());
+        highlightPanel[l] = [p = lfoPanels.back().get()] (const juce::String& id) { p->highlightTarget (id); };
     }
 
     for (int i = 0; i < ancient::numRandoms; ++i)
@@ -140,6 +141,7 @@ AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
                                                                std::move (controls), nullptr));
         canvas.addAndMakeVisible (*randomPanels.back());
         sourcePanels.push_back (randomPanels.back().get());
+        highlightPanel[s] = [p = randomPanels.back().get()] (const juce::String& id) { p->highlightTarget (id); };
     }
 
     for (int i = 0; i < ancient::numAdsrs; ++i)
@@ -201,6 +203,7 @@ AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
                                                              std::move (controls), std::move (hold)));
         canvas.addAndMakeVisible (*adsrPanels.back());
         sourcePanels.push_back (adsrPanels.back().get());
+        highlightPanel[s] = [p = adsrPanels.back().get()] (const juce::String& id) { p->highlightTarget (id); };
     }
 
     // Tabs: LFO 1-3, then RND 1-3, then ADSR 1-3, each in its colour.
@@ -242,6 +245,14 @@ AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
         modKnobs.push_back (knob.get());
     mpeZone.gatherKnobs (modKnobs);
 
+    // A click on a knob's automator chip opens that automator's panel.
+    for (auto* knob : modKnobs)
+        knob->onChipClicked = [this] (int source, const juce::String& id)
+        {
+            showSource (source);
+            highlightPanel[source] (id);
+        };
+
     // The scanline overlay goes on top of everything.
     addAndMakeVisible (overlay);
 
@@ -261,6 +272,11 @@ AncientSynthEditor::~AncientSynthEditor()
 // Selects a source within its type. Each type keeps its own selection, so every group shows one panel.
 void AncientSynthEditor::showSource (int sourceIndex)
 {
+    // Switching panels clears every highlighted row. A chip click highlights its row after this.
+    for (auto& highlight : highlightPanel)
+        if (highlight)
+            highlight ({});
+
     const int type = typeOf (sourceIndex);
     typeSelection[type] = sourceIndex - firstOfType (type);
 

@@ -233,6 +233,17 @@ private:
             }
         }
 
+        // A click on a chip opens that automator's panel.
+        void mouseDown (const juce::MouseEvent& e) override
+        {
+            if (! assignedShown || ! chipArea().contains (e.getPosition()))
+                return;
+
+            const int k = (e.y - chipArea().getY()) / (chipHeight + chipGap);
+            if (k >= 0 && k < chipCount() && onChipClicked)
+                onChipClicked (shownSources[(size_t) k], paramId);
+        }
+
         // Called by the editor while an LFO is dragged over this knob.
         void setDropHighlight (bool on)
         {
@@ -369,6 +380,9 @@ private:
         bool assignedShown = false;
         std::vector<int> shownSources;  // the automators on this knob, as last drawn
         juce::String tooltipText;
+    public:
+        std::function<void (int source, const juce::String& paramId)> onChipClicked;  // set by the editor
+    private:
         static constexpr int chipHeight = 14, chipGap = 3;
         float lastValue = -1.0f;
 
@@ -786,6 +800,32 @@ private:
             attachment = std::make_unique<SliderAttachment> (apvts, ancient::modId (paramId, source), slider);
         }
 
+        bool isFor (const juce::String& id) const
+        {
+            return paramId == id;
+        }
+
+        void setHighlighted (bool on)
+        {
+            if (highlighted != on)
+            {
+                highlighted = on;
+                repaint();
+            }
+        }
+
+        void paint (juce::Graphics& g) override
+        {
+            if (! highlighted)
+                return;
+
+            const auto b = getLocalBounds().toFloat().reduced (1.0f);
+            g.setColour (sourceColour (source).withAlpha (0.22f));
+            g.fillRect (b);
+            g.setColour (sourceColour (source));
+            g.drawRect (b, 2.0f);
+        }
+
         bool isAssigned() const
         {
             return apvts.getRawParameterValue (ancient::modId (paramId, source))->load() != 0.0f;
@@ -803,6 +843,7 @@ private:
         juce::AudioProcessorValueTreeState& apvts;
         int source;
         juce::String paramId;
+        bool highlighted = false;
 
         juce::Label nameLabel;
         juce::Slider slider;
@@ -961,6 +1002,20 @@ private:
             divBox.setVisible (tempo);
         }
 
+    public:
+        // Highlights the list row for one knob, and scrolls it into view.
+        void highlightTarget (const juce::String& paramId)
+        {
+            for (auto& row : rows)
+            {
+                const bool on = row->isFor (paramId);
+                row->setHighlighted (on);
+                if (on && row->isVisible())
+                    viewport.setViewPosition (0, juce::jmax (0, row->getY()));
+            }
+        }
+
+    private:
         void timerCallback() override
         {
             refreshRateControls();
@@ -1213,6 +1268,20 @@ private:
             holder.setSize (width, juce::jmax (y, viewport.getHeight()));
         }
 
+    public:
+        // Highlights the list row for one knob, and scrolls it into view.
+        void highlightTarget (const juce::String& paramId)
+        {
+            for (auto& row : rows)
+            {
+                const bool on = row->isFor (paramId);
+                row->setHighlighted (on);
+                if (on && row->isVisible())
+                    viewport.setViewPosition (0, juce::jmax (0, row->getY()));
+            }
+        }
+
+    private:
         void timerCallback() override
         {
             std::vector<bool> state;
@@ -1448,6 +1517,7 @@ private:
     std::vector<std::unique_ptr<SourcePanel>> adsrPanels;
     std::vector<juce::Component*> sourcePanels;  // every source's panel, by source index
     juce::TextButton sourceTabs[ancient::numSources];
+    std::function<void (const juce::String& paramId)> highlightPanel[ancient::numSources];  // highlights a knob's row
     int typeSelection[3] { 0, 0, 0 };  // which source of each type is shown, counted within the type
     MpeKeyboard mpeKeyboard;
     MpeZone mpeZone;
