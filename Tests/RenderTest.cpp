@@ -1,6 +1,7 @@
 // Offline tests. They run the real processor, no host needed.
 //
 //   AncientSynthTests              run every check
+//   AncientSynthTests --snapshot=file.png   draw the editor, with the wheels moved, to a PNG
 //   AncientSynthTests --loudness   print each preset's loudness, and the master that would hit the target
 //                                  (add --target=-18 to set the target, in LUFS)
 //
@@ -345,9 +346,39 @@ void testStandardMidi()
 }
 }
 
+int runSnapshot (const juce::File& file)
+{
+    AncientSynthProcessor proc;
+    proc.loadPreset (0);
+    proc.prepareToPlay (sampleRate, 512);
+
+    // Move the wheels and press the pedal, so the display has something to show.
+    juce::MidiBuffer midi;
+    midi.addEvent (juce::MidiMessage::pitchWheel (1, 12500), 0);
+    midi.addEvent (juce::MidiMessage::controllerEvent (1, 1, 90), 0);
+    midi.addEvent (juce::MidiMessage::channelPressureChange (1, 40), 0);
+    midi.addEvent (juce::MidiMessage::controllerEvent (1, 64, 127), 0);
+    midi.addEvent (juce::MidiMessage::noteOn (1, 60, 0.8f), 0);
+    juce::AudioBuffer<float> buffer (2, 512);
+    proc.processBlock (buffer, midi);
+
+    std::unique_ptr<juce::AudioProcessorEditor> editor (proc.createEditor());
+    editor->setVisible (true);
+    const auto image = editor->createComponentSnapshot (editor->getLocalBounds(), true, 1.0f);
+
+    file.deleteFile();
+    juce::FileOutputStream stream (file);
+    juce::PNGImageFormat png;
+    return stream.openedOk() && png.writeImageToStream (image, stream) ? 0 : 1;
+}
+
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI juceInit;
+
+    for (int i = 1; i < argc; ++i)
+        if (juce::String (argv[i]).startsWith ("--snapshot="))
+            return runSnapshot (juce::File (juce::String (argv[i]).fromFirstOccurrenceOf ("=", false, false)));
 
     double target = -18.0;
     bool loudness = false;

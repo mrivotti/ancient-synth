@@ -69,6 +69,8 @@ A keyboard without MPE works too, on any channel that isn't an MPE member channe
 - **Channel aftertouch:** drives the same input as MPE Pressure, so it opens the cutoff and, with Morph on, moves the wavetable Position, scaled by the Press and Morph depth knobs.
 - **Reset all controllers (CC121)** centres the wheel and lifts the pedal.
 
+The strip above the keys at the bottom shows them live: PITCH (centred), MOD, AFTER and a SUS light for the pedal. They follow a keyboard on an ordinary channel; MPE notes show as fingers on the display below.
+
 ## Envelope and graphs
 
 - **Wave graph:** one period of each wave as it will sound, with the unison stack, detune and level applied. A wavetable shows the frame at its Position.

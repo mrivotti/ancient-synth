@@ -54,6 +54,11 @@ public:
         std::atomic<float> slide { 0.0f };     // -1..1
     };
     std::array<FingerView, ancient::numVoices> fingers;
+    // The wheels, aftertouch and pedal of a keyboard on an ordinary (non-MPE) channel, for the display.
+    std::atomic<float> wheelPitch { 0.0f };     // -1..1, 0 is centred
+    std::atomic<float> wheelMod { 0.0f };       // 0..1
+    std::atomic<float> wheelPressure { 0.0f };  // 0..1
+    std::atomic<bool> pedalDown { false };
     std::atomic<int> zoneLower { 0 }, zoneUpper { 0 };  // member channels in effect, for the display
     std::array<std::atomic<float>, ancient::numSources> sourceOut {};  // current value of each source, for the tiles and knobs
 
@@ -149,6 +154,7 @@ private:
 
     bool mpeActive() const noexcept { return lowerMembers() > 0 || upperMembers() > 0; }
     bool isMpeMember (int channel) const noexcept;
+    bool isStandardChannel (int channel) const noexcept;
     ancient::MpeExpression expressionFor (int channel) const;
     bool sameKey (const ancient::SynthVoice& v, int note, int channel) const noexcept;
 

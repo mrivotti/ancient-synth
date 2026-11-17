@@ -1615,9 +1615,14 @@ private:
             if (status.isEmpty())
                 status = "MPE OFF: no MPE config message yet. Set MPE to On to force it.";
 
+            // The controls of an ordinary keyboard sit in the strip's right-hand side, left of the mode box.
+            auto controls = strip.withTrimmedRight (130.0f);
+            const auto controlsArea = controls.removeFromRight (440.0f);
+            paintControls (g, controlsArea);
+
             g.setColour (lower > 0 || upper > 0 ? ancient::theme::phosphor : ancient::theme::glitch);
             g.setFont (ancient::theme::mono (11.0f));
-            g.drawText (status, strip.withTrimmedRight (130.0f), juce::Justification::centredLeft, false);
+            g.drawText (status, controls, juce::Justification::centredLeft, false);
 
             const auto keys = full.removeFromBottom (keyHeight);
             const auto plane = full.reduced (0.0f, 4.0f);
@@ -1689,6 +1694,54 @@ private:
         }
 
     private:
+        // Pitch wheel (centred), mod wheel, aftertouch and the sustain pedal of a keyboard that isn't MPE.
+        void paintControls (juce::Graphics& g, juce::Rectangle<float> area) const
+        {
+            g.setFont (ancient::theme::mono (10.0f));
+            const float cellWidth = area.getWidth() / 4.0f;
+
+            auto bar = [&] (juce::Rectangle<float> cell, const char* label, float value, bool centred)
+            {
+                g.setColour (ancient::theme::text.withAlpha (0.6f));
+                g.drawText (label, cell.removeFromLeft (34.0f), juce::Justification::centredLeft, false);
+
+                const auto track = cell.reduced (2.0f, 7.0f).withTrimmedRight (6.0f);
+                g.setColour (ancient::theme::boxOutline);
+                g.drawRect (track, 1.0f);
+
+                g.setColour (ancient::theme::phosphor);
+                if (centred)
+                {
+                    const float mid = track.getCentreX();
+                    const float x = mid + juce::jlimit (-1.0f, 1.0f, value) * track.getWidth() * 0.5f;
+                    g.fillRect (juce::Rectangle<float> (std::min (mid, x), track.getY() + 1.0f,
+                                                        std::max (1.5f, std::abs (x - mid)), track.getHeight() - 2.0f));
+                    g.setColour (ancient::theme::text.withAlpha (0.5f));
+                    g.drawVerticalLine ((int) mid, track.getY(), track.getBottom());
+                }
+                else
+                {
+                    g.fillRect (track.reduced (1.0f).withWidth (juce::jlimit (0.0f, 1.0f, value) * (track.getWidth() - 2.0f)));
+                }
+            };
+
+            auto cell = area;
+            bar (cell.removeFromLeft (cellWidth), "PITCH", proc.wheelPitch.load(), true);
+            bar (cell.removeFromLeft (cellWidth), "MOD", proc.wheelMod.load(), false);
+            bar (cell.removeFromLeft (cellWidth), "AFTER", proc.wheelPressure.load(), false);
+
+            const bool down = proc.pedalDown.load();
+            auto pedal = cell.removeFromLeft (cellWidth);
+            g.setColour (ancient::theme::text.withAlpha (0.6f));
+            g.drawText ("SUS", pedal.removeFromLeft (34.0f), juce::Justification::centredLeft, false);
+            const auto dot = juce::Rectangle<float> (10.0f, 10.0f).withCentre ({ pedal.getX() + 8.0f, pedal.getCentreY() });
+            g.setColour (down ? ancient::theme::amber : ancient::theme::boxOutline);
+            if (down)
+                g.fillEllipse (dot);
+            else
+                g.drawEllipse (dot, 1.0f);
+        }
+
         void timerCallback() override { repaint(); }
 
         AncientSynthProcessor& proc;

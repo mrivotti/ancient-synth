@@ -660,6 +660,12 @@ ancient::MpeExpression AncientSynthProcessor::expressionFor (int channel) const
     return e;
 }
 
+// A channel that plays ordinary notes, not an MPE member channel.
+bool AncientSynthProcessor::isStandardChannel (int channel) const noexcept
+{
+    return ! (mpeActive() && isMpeMember (channel));
+}
+
 bool AncientSynthProcessor::sameKey (const SynthVoice& v, int note, int channel) const noexcept
 {
     // With MPE every note has its own channel, so the channel must match too.
@@ -686,9 +692,17 @@ void AncientSynthProcessor::handleMidi (const juce::MidiMessage& m)
             }
     }
     else if (m.isPitchWheel())
+    {
         mpeChannels[(size_t) channel].pitchWheel = m.getPitchWheelValue();
+        if (isStandardChannel (channel))
+            wheelPitch.store (juce::jlimit (-1.0f, 1.0f, (float) (m.getPitchWheelValue() - 8192) / 8192.0f));
+    }
     else if (m.isChannelPressure())
+    {
         mpeChannels[(size_t) channel].pressure = m.getChannelPressureValue() / 127.0f;
+        if (isStandardChannel (channel))
+            wheelPressure.store (m.getChannelPressureValue() / 127.0f);
+    }
     else if (m.isController())
         handleController (channel, m.getControllerNumber(), m.getControllerValue());
 }
@@ -704,6 +718,8 @@ void AncientSynthProcessor::handleController (int channel, int controller, int v
 
         case 1:
             c.modWheel = (float) value / 127.0f;
+            if (isStandardChannel (channel))
+                wheelMod.store (c.modWheel);
             break;
 
         case 64:
@@ -712,6 +728,8 @@ void AncientSynthProcessor::handleController (int channel, int controller, int v
             if (c.sustain != down)
             {
                 c.sustain = down;
+                if (isStandardChannel (channel))
+                    pedalDown.store (down);
                 if (! down)
                     releaseSustained();
             }
@@ -723,6 +741,13 @@ void AncientSynthProcessor::handleController (int channel, int controller, int v
             c.pressure = 0.0f;
             c.slide = 0.0f;
             c.modWheel = 0.0f;
+            if (isStandardChannel (channel))
+            {
+                wheelPitch.store (0.0f);
+                wheelMod.store (0.0f);
+                wheelPressure.store (0.0f);
+                pedalDown.store (false);
+            }
             if (c.sustain)
             {
                 c.sustain = false;
