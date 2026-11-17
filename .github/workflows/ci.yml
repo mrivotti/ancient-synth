@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build the plugin (VST3 and Standalone)
+        run: cmake --build build --config Release --target AncientSynth_VST3 AncientSynth_Standalone -j4
+
+      - name: Build the tests
+        run: cmake --build build --config Release --target AncientSynthTests -j4
+
+      - name: Run the tests
+        run: |
+          TESTS=$(find build -name AncientSynthTests -type f | head -1)
+          "$TESTS"
