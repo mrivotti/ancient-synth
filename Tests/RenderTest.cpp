@@ -1965,6 +1965,38 @@ void testPresetBrowserComponent()
     folder.deleteRecursively();
 }
 
+void testWindowResize()
+{
+    std::printf ("Window resize\n");
+
+    AncientSynthProcessor proc;
+    std::unique_ptr<juce::AudioProcessorEditor> editor (proc.createEditor());
+    editor->setVisible (true);
+    check (editor->isResizable(), "the editor can be resized");
+
+    // The first child is the scaled canvas: it must always fill the window exactly, however big the window is.
+    for (int width : { 700, 1100, 2400 })
+    {
+        const int height = juce::roundToInt (width * 1240.0 / 1790.0);
+        editor->setSize (width, height);
+        const auto canvas = editor->getChildComponent (0)->getBoundsInParent();
+        check (std::abs (canvas.getWidth() - width) <= 1 && std::abs (canvas.getHeight() - height) <= 1,
+               "at width " + std::to_string (width) + " the controls fill the window ("
+                   + std::to_string (canvas.getWidth()) + " x " + std::to_string (canvas.getHeight()) + ")");
+    }
+
+    // Dragging a corner past the limits is held to them, with the proportions kept.
+    auto* constrainer = editor->getConstrainer();
+    check (constrainer != nullptr, "the editor has a constrainer");
+    if (constrainer != nullptr)
+    {
+        auto b = juce::Rectangle<int> (0, 0, 100, 100);
+        constrainer->checkBounds (b, juce::Rectangle<int> (0, 0, 1790, 1240), juce::Rectangle<int> (0, 0, 5000, 5000), false, false, false, false);
+        check (b.getWidth() >= 700 && std::abs ((double) b.getWidth() / b.getHeight() - 1790.0 / 1240.0) < 0.02,
+               "a window dragged too small is held at the minimum size, in proportion");
+    }
+}
+
 void testStandardMidi()
 {
     std::printf ("Standard MIDI\n");
@@ -2226,6 +2258,7 @@ int main (int argc, char** argv)
     testFm();
     testRingMod();
     testRemoveAssignment();
+    testWindowResize();
     testVoiceModes();
     testVelocity();
     testPresetTable();
