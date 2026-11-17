@@ -225,6 +225,7 @@ void AncientSynthProcessor::prepareToPlay (double sr, int /*samplesPerBlock*/)
     // The Random sources start from the same seed each time, so a bounce repeats exactly.
     random.setSeed (0x5eed);
 
+    driveFx.reset();
     chorusFx.prepare (sr);
     delayFx.prepare (sr);
     reverbFx.setSampleRate (sr);
@@ -534,10 +535,6 @@ void AncientSynthProcessor::applyEffects (juce::AudioBuffer<float>& buffer)
     float* right = buffer.getWritePointer (1);
     const int n = buffer.getNumSamples();
 
-    const float driveMix = fx.driveMix->load();
-    if (driveMix > 0.0f)
-        applyDrive (left, right, n, driveMix, fx.driveAmount->load());
-
     const float chorusMix = fx.chorusMix->load();
     if (chorusMix > 0.0f)
         chorusFx.process (left, right, n, chorusMix, fx.chorusRate->load(), fx.chorusDepth->load());
@@ -632,6 +629,12 @@ void AncientSynthProcessor::renderVoices (juce::AudioBuffer<float>& buffer, int 
         const auto base = readSettings (sourceValue);
         for (int o = 0; o < numOscs; ++o)
             blockPosition[(size_t) o] = base.osc[(size_t) o].position;
+
+        // Drive comes before the master gain, so the Master knob doesn't change how hard it clips.
+        const float driveMix = fxParams.driveMix->load();
+        if (driveMix > 0.0f)
+            driveFx.process (buffer.getWritePointer (0) + start + done, buffer.getWritePointer (1) + start + done,
+                             n, driveMix, fxParams.driveAmount->load());
 
         buffer.applyGainRamp (start + done, n, masterPrevious, base.masterGain);
         masterPrevious = base.masterGain;

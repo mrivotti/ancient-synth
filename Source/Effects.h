@@ -155,21 +155,52 @@ private:
 };
 
 // Drive: pushes the signal into a soft clipper, which adds warmth, then harder grit. Mix blends it
-// with the dry signal, and the output is trimmed so louder drive doesn't just get louder.
-inline void applyDrive (float* left, float* right, int numSamples, float mix, float amount)
+// with the dry signal. It sits before the master gain, so the Master knob sets the level and not the
+// character, and the output is trimmed so louder drive doesn't just get louder.
+//
+// The clipper is anti-aliased: instead of tanh(x) it uses the average of tanh over the step from the
+// last sample to this one (first-order antiderivative anti-aliasing), which keeps the harmonics it
+// creates from folding back down as inharmonic noise. It adds no latency.
+class Drive
 {
-    const float gain = 1.0f + 9.0f * juce::jlimit (0.0f, 1.0f, amount);
-    const float trim = 0.8f;
-    float* data[2] { left, right };
+public:
+    void reset() noexcept { previous[0] = previous[1] = 0.0; }
 
-    for (int c = 0; c < 2; ++c)
-        for (int i = 0; i < numSamples; ++i)
-        {
-            const float in = data[c][i];
-            const float shaped = std::tanh (in * gain) * trim;
-            data[c][i] = in * (1.0f - mix) + shaped * mix;
-        }
-}
+    void process (float* left, float* right, int numSamples, float mix, float amount) noexcept
+    {
+        const double gain = 0.5 * (1.0 + 9.0 * (double) juce::jlimit (0.0f, 1.0f, amount));  // 0.5 is the reference level of the voices
+        const double trim = 2.0 * 0.8;
+        float* data[2] { left, right };
+
+        for (int c = 0; c < 2; ++c)
+            for (int i = 0; i < numSamples; ++i)
+            {
+                const float in = data[c][i];
+                const double x = (double) in * gain;
+                const double shaped = clip (x, previous[c]) * trim;
+                previous[c] = x;
+                data[c][i] = in * (1.0f - mix) + (float) shaped * mix;
+            }
+    }
+
+    // tanh averaged between the last input and this one. With F = ln(cosh), that is (F(x) - F(x1)) / (x - x1).
+    static double clip (double x, double x1) noexcept
+    {
+        const double dx = x - x1;
+        if (std::abs (dx) < 1.0e-5)
+            return std::tanh (0.5 * (x + x1));
+        return (logCosh (x) - logCosh (x1)) / dx;
+    }
+
+    static double logCosh (double x) noexcept
+    {
+        const double a = std::abs (x);
+        return a + std::log1p (std::exp (-2.0 * a)) - 0.6931471805599453;
+    }
+
+private:
+    double previous[2] {};
+};
 
 // The last stage: a safety clipper. Below the threshold the signal passes untouched; above it the
 // curve bends smoothly toward 1, so the output never goes past full scale, however many voices stack
