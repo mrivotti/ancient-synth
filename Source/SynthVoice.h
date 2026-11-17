@@ -31,6 +31,8 @@ struct OscSettings
     bool steep = false;           // 24 dB per octave: two filters in a row, instead of one at 12 dB
     float keyTrack = 0.0f;        // 0..1: how far the cutoff follows the note, 1 being an octave per octave
     float drive = 0.0f;           // 0..1: saturation on the way into the filter
+    int fmSource = -1;            // the wave that bends this wave's phase (FM), or -1 for none
+    float fm = 0.0f;              // 0..1: how far it bends
 };
 
 struct SynthSettings
@@ -584,8 +586,13 @@ public:
         lfoPhases.fill (0.0);
 
         for (size_t o = 0; o < (size_t) numOscs; ++o)
+        {
             for (size_t c = 0; c < 2; ++c)
                 noise[o][c].seed ((uint32_t) (startStamp + 1) * 8u + (uint32_t) (o * 2 + c));
+            fmPhase[o] = 0.0;
+            fmNoise[o].seed ((uint32_t) (startStamp + 1) * 8u + 7u);
+            fmPrevious[o] = settings.osc[o].fm;
+        }
 
         // Each note has its own generator, seeded from its number, so notes struck together pick different
         // values and a render still repeats exactly.
@@ -890,6 +897,38 @@ private:
             }
     }
 
+    // The signal that bends wave `o`: its FM source wave, one voice, at that wave's pitch, at full size. It has
+    // its own phase, so it doesn't matter whether the source wave itself is heard.
+    void renderModulator (int o, int n)
+    {
+        const int m = settings.osc[(size_t) o].fmSource;
+        const auto& ms = settings.osc[(size_t) m];
+        const auto& cs = settings.osc[(size_t) o];
+
+        // The modulator's pitch relative to this wave's: the same bend, its own transposition.
+        const double relative = std::pow (2.0, (double) (ms.pitchSemitones - cs.pitchSemitones) / 12.0);
+        double& ph = fmPhase[(size_t) o];
+
+        const bool table = ms.wave == Wave::Wavetable;
+        const auto& wavetable = wt::tables()[(size_t) juce::jlimit (0, wt::numTables - 1, ms.table)];
+        const int level = table ? wt::Table::levelFor (baseFrequency * relative * 2.0, sampleRate) : 0;
+
+        for (int i = 0; i < n; ++i)
+        {
+            const double inc = baseFrequency * relative * freqMul[(size_t) i] / sampleRate;
+
+            if (ms.wave == Wave::Noise)
+                fmSignal[(size_t) i] = juce::jlimit (-1.0f, 1.0f, fmNoise[(size_t) o].next ((float) positionRamp[(size_t) m][(size_t) i]));
+            else if (table)
+                fmSignal[(size_t) i] = wavetable.read (level, wt::Table::framesAt ((float) positionRamp[(size_t) m][(size_t) i]), ph);
+            else
+                fmSignal[(size_t) i] = oscSample (ms.wave, ph, inc);
+
+            ph += inc;
+            ph -= std::floor (ph);
+        }
+    }
+
     void renderOscillator (int o, int n)
     {
         auto& buf = oscBuffers[(size_t) o];
@@ -929,6 +968,15 @@ private:
         const bool useTable = os.wave == Wave::Wavetable;
         const auto& table = wt::tables()[(size_t) juce::jlimit (0, wt::numTables - 1, os.table)];
 
+        // FM: another wave bends this wave's phase. Its first voice runs at the modulator's own pitch, whatever its level.
+        const bool fmOn = os.fmSource >= 0 && os.fmSource != o && (os.fm > 0.0f || fmPrevious[(size_t) o] > 0.0f);
+        if (fmOn)
+            renderModulator (o, n);
+        const float fmFrom = fmPrevious[(size_t) o], fmTo = os.fm;
+        fmPrevious[(size_t) o] = fmTo;
+        // The amount is in cycles of phase: 1 bends the phase by up to about 1.6 cycles (a modulation index of 10).
+        constexpr float fmCycles = 1.6f;
+
         for (int u = 0; u < numUnison; ++u)
         {
             // Unison voices are spread evenly from -detune to +detune and
@@ -951,10 +999,20 @@ private:
             for (int i = 0; i < n; ++i)
             {
                 const double inc = baseInc * freqMul[(size_t) i];
+
+                // With FM the wave is read at a phase moved by the modulator.
+                double readPhase = ph;
+                if (fmOn)
+                {
+                    const float amount = fmFrom + (fmTo - fmFrom) * (float) (i + 1) / (float) n;
+                    readPhase += (double) (fmSignal[(size_t) i] * amount * fmCycles);
+                    readPhase -= std::floor (readPhase);
+                }
+
                 // The frames follow the Position sample by sample, so the wavetable glides.
                 const float s = useTable
-                                  ? table.read (level, wt::Table::framesAt ((float) positionRamp[(size_t) o][(size_t) i]), ph)
-                                  : oscSample (os.wave, ph, inc);
+                                  ? table.read (level, wt::Table::framesAt ((float) positionRamp[(size_t) o][(size_t) i]), readPhase)
+                                  : oscSample (os.wave, readPhase, inc);
                 left[i]  += s * gainL;
                 right[i] += s * gainR;
 
@@ -1007,6 +1065,10 @@ private:
     juce::AudioBuffer<float> filterBuffer;   // the waves routed to one filter, before it
 
     std::array<std::array<NoiseChannel, 2>, numOscs> noise {};
+    std::array<double, numOscs> fmPhase {};          // each wave's modulator: where it is in its cycle
+    std::array<NoiseChannel, numOscs> fmNoise {};    // for a Noise wave used as a modulator
+    std::array<float, numOscs> fmPrevious {};        // each wave's FM amount at the end of the last chunk
+    std::array<float, maxChunkSize> fmSignal {};     // the modulator's output for each sample of the chunk
     std::array<std::array<double, maxUnison>, numOscs> phase {};
     std::array<StateVariableFilter, numOscs> filters {};
     std::array<StateVariableFilter, numOscs> filters2 {};   // the second stage, for 24 dB

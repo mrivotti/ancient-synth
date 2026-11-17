@@ -589,6 +589,8 @@ private:
               graphPosition (processor, ancient::oscId (index, "position"), "Position", accent),
               source (processor.apvts, index, accent),
               route (processor.apvts, ancient::oscRouteId (index), "Route"),
+              fmSource (processor.apvts, ancient::oscId (index, "fm_source"), "FM from"),
+              fm (processor, ancient::oscId (index, "fm"), "FM", accent),
               voices (processor, ancient::oscId (index, "voices"), "Voices", accent),
               detune (processor, ancient::oscId (index, "detune"), "Detune", accent),
               pitch  (processor, ancient::oscId (index, "pitch"), "Pitch", accent),
@@ -599,6 +601,8 @@ private:
             addAndMakeVisible (graphPosition);
             addAndMakeVisible (source);
             addAndMakeVisible (route);
+            addAndMakeVisible (fmSource);
+            addAndMakeVisible (fm);
             addAndMakeVisible (voices);
             addAndMakeVisible (detune);
             addAndMakeVisible (pitch);
@@ -628,14 +632,20 @@ private:
             titleBox.setBounds (b.removeFromTop (30));
             b.removeFromTop (6);
 
-            auto graphRow = b.removeFromTop (96).reduced (0, 3);
+            auto graphRow = b.removeFromTop (72).reduced (0, 3);
             graphPosition.setBounds (graphRow.removeFromRight (72));
             waveGraph.setBounds (graphRow);
 
             auto choices = b.removeFromTop (44);
             source.setBounds (choices.removeFromLeft (choices.getWidth() / 2).reduced (4, 0));
             route.setBounds (choices.reduced (4, 0));
-            b.removeFromTop (6);
+            b.removeFromTop (4);
+
+            // FM: which wave bends this one, and how far.
+            auto fmRow = b.removeFromTop (84);
+            fmSource.setBounds (fmRow.removeFromLeft (fmRow.getWidth() / 2).reduced (4, 0).withTrimmedTop (22));
+            fm.setBounds (fmRow);
+            b.removeFromTop (4);
 
             // Two rows: Voices and Detune, then Pitch and Level.
             auto top = b.removeFromTop (b.getHeight() / 2);
@@ -649,7 +659,7 @@ private:
         // Adds this panel's modulatable knobs to the list the editor uses for LFO drops.
         void gatherKnobs (std::vector<Knob*>& out)
         {
-            out.insert (out.end(), { &voices, &detune, &pitch, &level, &graphPosition });
+            out.insert (out.end(), { &voices, &detune, &pitch, &level, &graphPosition, &fm });
         }
 
         // Noise has no pitch, unison or detune: those knobs are dimmed, and Position is its colour.
@@ -676,6 +686,8 @@ private:
         Knob graphPosition;  // the same parameter as position, placed beside the graph
         WavePicker source;
         Choice route;
+        Choice fmSource;
+        Knob fm;
         Knob voices;
         Knob detune;
         Knob pitch;

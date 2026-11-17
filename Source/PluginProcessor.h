@@ -144,7 +144,8 @@ private:
         std::atomic<float>* slope = nullptr;
         std::atomic<float>* keyTrack = nullptr;
         std::atomic<float>* drive = nullptr;
-        ModulatedParam voices, detune, pitch, level, cutoff, resonance, position;
+        std::atomic<float>* fmSource = nullptr;
+        ModulatedParam voices, detune, pitch, level, cutoff, resonance, position, fm;
     };
 
     struct LfoParams { std::atomic<float>* shape; std::atomic<float>* rate; std::atomic<float>* mode; std::atomic<float>* division; std::atomic<float>* key; };

@@ -23,6 +23,8 @@ struct OscPreset
     int   slope = 0;         // the filter's slope: 0 is 12 dB, 1 is 24 dB
     float keyTrack = 0.0f;   // 0..1: how far the filter's cutoff follows the note
     float drive = 0.0f;      // 0..1: saturation into the filter
+    int   fmSource = 0;      // FM: 0 Off, or 1..3 for the wave that bends this one
+    float fm = 0.0f;         // 0..1: how far it bends
 };
 
 // How far each MPE input reaches for a preset (0..1, same as the mpe_* parameters).
@@ -235,6 +237,17 @@ inline const Preset presetList[] {
       { { true, 1, 2, 1.0f, 5, { { "osc1_cutoff", 0.45f } }, true } },
       { 0, 0, 2 },
       {}, {}, { 1, 0.02f } },
+
+    // A hard FM bass: a sine bent by a sine at the same pitch, with the bend dying away on every note by an envelope, so
+    // each hit starts with a metallic bite and settles to a round tone. A sine an octave down adds weight. Mono.
+    { "Bass", "FM Bass", { 0, 0, 0, 0 },
+      { { 2, 1, 0.0f,   0.0f, 0.55f, 0, 8000.0f, 0.1f, 0, 0.0f, 0, 0.0f, 0.0f, 2, 0.12f },
+        { 2, 1, 0.0f,   0.0f, 0.00f, 0, 8000.0f, 0.1f },
+        { 2, 1, 0.0f, -12.0f, 0.30f, 0, 8000.0f, 0.1f } },
+      0.002f, 0.4f, 0.75f, 0.12f, 0.68f,
+      { 0.15f, 0.50f, 0.90f, 0.0f, 0.5f }, {}, { 0, 1, 2 },
+      {},
+      { { true, 0.0f, 0.001f, 0.35f, 0.0f, 0.1f, { { "osc1_fm", 0.55f } } } }, { 1, 0.04f, 1.0f, 0.0f } },
 
     // ---- Pad ----------------------------------------------------------------
 
@@ -719,6 +732,17 @@ inline const Preset presetList[] {
         { 2, 1,  0.0f, 19.0f, 0.10f, 0, 4000.0f, 0.1f } },
       0.001f, 1.2f, 0.0f, 0.8f, 0.89f, { 1.0f, 1.0f, 1.0f, 0.0f, 0.7f } },
 
+    // A struck bell: a sine bent by a sine at 8/3 of its pitch, a slightly inharmonic ratio, so the sidebands are
+    // metallic and not quite in tune. The bend starts strong and dies away as the note rings out. A hall adds the room.
+    { "Pluck", "FM Bell", { 3, 0, 0, 0 },
+      { { 2, 1, 0.0f,  0.0f, 0.50f, 0, 8000.0f, 0.1f, 0, 0.0f, 0, 0.0f, 0.0f, 2, 0.10f },
+        { 2, 1, 0.0f, 17.0f, 0.00f, 0, 8000.0f, 0.1f },
+        { 2, 1, 0.0f, 12.0f, 0.06f, 0, 8000.0f, 0.1f } },
+      0.001f, 2.2f, 0.0f, 1.0f, 0.41f,
+      { 1.0f, 1.0f, 1.0f, 0.0f, 0.5f }, {}, { 0, 1, 2 },
+      {},
+      { { true, 0.0f, 0.001f, 1.4f, 0.0f, 0.5f, { { "osc1_fm", 0.50f } } } } },
+
     // ---- Keys ---------------------------------------------------------------
 
     // A drawbar organ: the Organ wavetable (flute to reed) with a sine an octave above and below.
@@ -789,6 +813,17 @@ inline const Preset presetList[] {
       0.003f, 1.4f, 0.25f, 0.3f, 0.37f,
       { 1.0f, 1.0f, 1.0f, 0.0f, 0.7f }, {}, { 0, 0, 2 },
       {}, {}, { 0, 0.0f, 1.0f, 0.4f } },
+
+    // A tine electric piano by FM: a sine bent by a sine at the same pitch, with the bend brightest at the strike and
+    // fading as the note decays, like a tine and its bark. A light chorus and a small room.
+    { "Keys", "Tine Keys", { 1, 0, 1, 0 },
+      { { 2, 1, 0.0f,  0.0f, 0.50f, 0, 8000.0f, 0.1f, 0, 0.0f, 0, 0.0f, 0.0f, 2, 0.08f },
+        { 2, 1, 0.0f,  0.0f, 0.00f, 0, 8000.0f, 0.1f },
+        { 2, 1, 0.0f, 12.0f, 0.10f, 0, 8000.0f, 0.1f } },
+      0.002f, 1.6f, 0.05f, 0.4f, 0.50f,
+      { 1.0f, 1.0f, 1.0f, 0.0f, 0.5f }, {}, { 0, 1, 2 },
+      {},
+      { { true, 0.0f, 0.001f, 0.7f, 0.0f, 0.3f, { { "osc1_fm", 0.32f } } } }, { 0, 0.0f, 1.0f, 0.0f } },
 
     // ---- Brass --------------------------------------------------------------
 

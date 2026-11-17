@@ -141,6 +141,7 @@ inline std::vector<ModTarget> modTargets()
         targets.push_back ({ oscId (o, "cutoff"),    prefix + "Cutoff" });
         targets.push_back ({ oscId (o, "resonance"), prefix + "Resonance" });
         targets.push_back ({ oscId (o, "position"),  prefix + "Position" });
+        targets.push_back ({ oscId (o, "fm"),        prefix + "FM" });
     }
 
     targets.push_back ({ "amp_attack",  "Amp Attack" });
@@ -194,6 +195,12 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
         layout.add (std::make_unique<AudioParameterFloat> (pid (oscId (o, "level")), name + "Level",
                                                            NormalisableRange<float> (0.0f, 1.0f),
                                                            defaultLevel[o]));
+
+        // FM: another wave bends this wave's phase, at audio rate. Source Off (or this wave itself) turns it off.
+        layout.add (std::make_unique<AudioParameterChoice> (pid (oscId (o, "fm_source")), name + "FM Source",
+                                                            StringArray { "Off", "Wave 1", "Wave 2", "Wave 3" }, 0));
+        layout.add (std::make_unique<AudioParameterFloat> (pid (oscId (o, "fm")), name + "FM",
+                                                           NormalisableRange<float> (0.0f, 1.0f), 0.0f));
 
         layout.add (std::make_unique<AudioParameterChoice> (pid (oscRouteId (o)), name + "Route",
                                                             StringArray { "Filter 1", "Filter 2", "Filter 3" }, o));
