@@ -853,7 +853,7 @@ void testPresetLoading()
         int hidden = 0, automatable = 0;
         for (auto* parameter : proc.getParameters())
             (parameter->isAutomatable() ? automatable : hidden)++;
-        check (hidden == 9 * 31, "the " + std::to_string (hidden) + " modulation amounts are not automatable (" + std::to_string (automatable) + " controls are)");
+        check (hidden == ancient::numSources * (int) ancient::modTargets().size(), "the " + std::to_string (hidden) + " modulation amounts are not automatable (" + std::to_string (automatable) + " controls are)");
     }
 
     // Loading a preset that is already loaded changes nothing, so the host isn't sent a thing.
@@ -1038,6 +1038,106 @@ void testRemoveAssignment()
 
     check (clicksToClear (2, "osc1_pitch"), "a right click clears an assignment on a knob of a Sine wave");
     check (clicksToClear (5, "osc1_pitch"), "and on a knob a Noise wave dims");
+}
+
+// FM: another wave bends a wave's phase, at audio rate, and adds sidebands to it.
+void testFm()
+{
+    std::printf ("FM\n");
+    const int second = 48000;
+
+    // Wave 1 is a sine at 440 Hz, bent by wave 2: a sine an octave up (880 Hz) that is not heard (level 0).
+    auto fmNote = [&] (int source, float amount, int blockSize, float modLevel = 0.0f)
+    {
+        AncientSynthProcessor proc;
+        makeSine (proc);
+        setParam (proc, "osc1_level", 0.5f);
+        setParam (proc, "osc2_wave", 2);
+        setParam (proc, "osc2_voices", 1);
+        setParam (proc, "osc2_pitch", 12);
+        setParam (proc, "osc2_level", modLevel);
+        setParam (proc, "osc2_filter_type", 0);
+        setParam (proc, "osc1_fm_source", (float) source);
+        setParam (proc, "osc1_fm", amount);
+        return render (proc, blockSize, second, { { 0, true, 69 } });
+    };
+    auto sideband = [&] (const Audio& a, double hz)
+    {
+        return levelAt (std::vector<float> (a.left.begin() + 12000, a.left.begin() + 36000), hz);
+    };
+
+    const auto plain = fmNote (0, 0.0f, 512), off = fmNote (2, 0.0f, 512), bent = fmNote (2, 0.5f, 512);
+    check (plain.left == off.left, "FM at zero changes nothing");
+    check (sideband (plain, 1320.0) < 0.001 && sideband (bent, 1320.0) > 0.02,
+           "FM adds sidebands at the carrier plus the modulator: 1320 Hz appears (" + std::to_string (sideband (bent, 1320.0)).substr (0, 6) + ")");
+    check (sideband (bent, 440.0) < 0.9 * sideband (plain, 440.0), "and the carrier itself gives some of its energy away");
+
+    // A modulator at level 0 still bends the wave: its own level only sets what is heard.
+    check (fmNote (2, 0.5f, 512, 0.0f).left != fmNote (2, 0.0f, 512, 0.0f).left, "a modulator at level 0 still modulates");
+    check (sideband (fmNote (2, 0.5f, 512, 0.0f), 880.0) < 0.5 * sideband (fmNote (2, 0.5f, 512, 0.3f), 880.0),
+           "and it is only heard when its level is up (880 Hz)");
+
+    // A wave can't bend itself.
+    check (fmNote (1, 0.5f, 512).left == plain.left, "a wave set to take FM from itself stays plain");
+
+
+    // Aliasing: a high note (C7) at full FM. Energy that isn't on a harmonic of the note is aliasing.
+    {
+        auto aliasShare = [&] (float amount, int note)
+        {
+            AncientSynthProcessor proc;
+            makeSine (proc);
+            setParam (proc, "osc1_level", 0.5f);
+            setParam (proc, "osc2_wave", 2);
+            setParam (proc, "osc2_voices", 1);
+            setParam (proc, "osc2_pitch", 0);
+            setParam (proc, "osc2_level", 0.0f);
+            setParam (proc, "osc2_filter_type", 0);
+            setParam (proc, "osc1_fm_source", 2);
+            setParam (proc, "osc1_fm", amount);
+            const auto a = render (proc, 512, second, { { 0, true, note } });
+            std::vector<float> w (a.left.begin() + 12000, a.left.begin() + 36000);
+            const double f0 = 440.0 * std::pow (2.0, (note - 69) / 12.0);
+            double total = 0.0, harmonic = 0.0;
+            for (float v : w) total += (double) v * v;
+            total /= (double) w.size();
+            for (int h = 1; h * f0 < 23900.0; ++h)
+                harmonic += 0.5 * std::pow (levelAt (w, h * f0), 2.0);
+            return std::max (0.0, total - harmonic) / total;
+        };
+        check (aliasShare (1.0f, 84) < 0.01 && aliasShare (1.0f, 60) < 0.01,
+               "full FM doesn't alias up to C6 (" + std::to_string (100.0 * aliasShare (1.0f, 84)).substr (0, 4) + "% off the harmonics; at C7 " + std::to_string (100.0 * aliasShare (1.0f, 96)).substr (0, 4) + "%)");
+    }
+
+    // The presets that use FM really do: with the source turned off, the sound changes.
+    for (const char* name : { "FM Bass", "FM Bell", "Tine Keys" })
+    {
+        auto play = [&] (bool fmOn)
+        {
+            AncientSynthProcessor proc;
+            for (int p = 0; p < ancient::numPresets; ++p)
+                if (juce::String (ancient::presetList[p].name) == name)
+                    proc.loadPreset (p);
+            if (! fmOn)
+                setParam (proc, "osc1_fm_source", 0);
+            return render (proc, 512, second, { { 0, true, 57 } });
+        };
+        const auto with = play (true), without = play (false);
+        double diff = 0.0, energy = 0.0;
+        for (size_t i = 0; i < with.left.size(); ++i)
+        {
+            diff += std::pow ((double) with.left[i] - without.left[i], 2.0);
+            energy += std::pow ((double) with.left[i], 2.0);
+        }
+        check (diff > 0.1 * energy, juce::String (name).toStdString() + " depends on its FM");
+    }
+
+    // The same at any host buffer size.
+    const auto small = fmNote (2, 0.5f, 64);
+    double worst = 0.0;
+    for (size_t i = 0; i < small.left.size(); ++i)
+        worst = std::max (worst, (double) std::abs (small.left[i] - bent.left[i]));
+    check (worst < 1.0e-4, "the sound is the same at 64 and 512 samples (largest difference " + std::to_string (worst).substr (0, 8) + ")");
 }
 
 // Filter gain compensation: a high resonance is scaled back, a low one isn't touched.
@@ -2057,6 +2157,7 @@ int main (int argc, char** argv)
     testFilter();
     testResonanceMakeup();
     testNoiseWave();
+    testFm();
     testRemoveAssignment();
     testVoiceModes();
     testVelocity();

@@ -15,6 +15,8 @@ Each voice has three waves. Every wave has:
 
 **Noise.** Press NOISE on a wave to make it a noise source. Its Position knob becomes the colour: white at 0, pink in the middle, brown (dark and rumbly) at 1, all at the same loudness. Noise has no pitch, so Voices, Detune and Pitch are dimmed, but the filters still work, and Key tracking makes a filtered noise follow the notes. The left and right channels are different noise, so it is naturally wide. Every note has its own noise, and a render repeats exactly. Breath Flute, Ocean Wash, Wind Howl and Closed Hat use it.
 
+**FM.** Each wave has an **FM from** dropdown and an **FM** knob. Pick another wave as the source and turn FM up: that wave's phase is bent at audio rate, which adds sidebands (new harmonics) to the sound. The source runs one voice at its own Pitch and shape, so its Pitch sets the ratio (+12 is a ratio of 2, +19 of 3, +17 an inharmonic 2.7), and it bends the other wave even with its Level at 0, so it can be left silent. FM can be modulated, so an envelope that fades the bend on every note gives bells, tines and bass bites. A wave can't take FM from itself, and a wave's own FM doesn't feed on: the source is not itself bent. It doesn't oversample: at full depth it stays clean to about C6, and above that the highest sidebands start to alias. FM Bass, FM Bell and Tine Keys use it.
+
 **Wavetables.** Set a wave's Waveform to Wavetable, then pick a **Table** and turn its **Position** knob. There are six tables, each 32 frames of one cycle (2048 samples, read with cubic interpolation). Every frame is scaled to the same loudness, so turning Position doesn't swing the volume:
 
 - **Morph:** sine, then triangle, saw and square.
@@ -105,14 +107,14 @@ The strip above the keys at the bottom shows them live: PITCH (centred), MOD, AF
 
 ## Presets
 
-The preset browser down the left of the window lists every preset, grouped by type in a tree (see below). Every preset can be played with an MPE controller; without one, it plays normally. There are 78 factory presets:
+The preset browser down the left of the window lists every preset, grouped by type in a tree (see below). Every preset can be played with an MPE controller; without one, it plays normally. There are 81 factory presets:
 
 - **Default:** the starting patch.
-- **Bass** (low end: subs, saw and square basses, acid and dub lines, mono and legato basses): Deep Bass (Long), Sub Bass, Reese Bass, Acid Bass, Rubber Bass, Growl Bass, Hollow Sub, Pluck Bass, Slide Bass, 808 Sub, Mono Saw Bass, Dub Wobble.
+- **Bass** (low end: subs, saw and square basses, acid and dub lines, mono and legato basses): Deep Bass (Long), Sub Bass, Reese Bass, Acid Bass, Rubber Bass, Growl Bass, Hollow Sub, Pluck Bass, Slide Bass, 808 Sub, Mono Saw Bass, Dub Wobble, FM Bass.
 - **Pad** (long, slow sounds: strings, glass, air, drones that evolve): Warm Pad, Air Pad, Dark Pad, Glass Pad, String Ensemble, Breathing Pad, Glass Drone, Ribbon Strings, Tempo Wobble Pad, Tremolo Strings, Slow Air, Velvet Morph, Moon Vowel, Glass Tide, Ghost Choir.
 - **Lead** (solo voices: saws, supersaws, wobbles, vocal and flute tones): Saw Lead, Supersaw Lead, Screamer, Legato Swell, Laser Lead, Wobble Lead, Air Lead, Flute Lead, Sync Lead, Expressive Lead, Vox Lead, Vibrato Lead, Pressure Wah, Sweep Lead, Fold Shriek, Breath Flute.
-- **Pluck** (short, decaying notes: plucks, mallets, arpeggio sounds): Pluck, Bright Pluck, Kalimba, Marimba, Acid Pluck, Sitar Buzz, Hollow Stab, Harp Pluck, Pizzicato, Bend Pluck, Soft Keys, Trance Pluck, Arp Bell.
-- **Keys** (keyboards: electric pianos, clav, vibes, organs): Organ, Candle Organ, Electric Piano, Clav, Vibes, Wurli Keys.
+- **Pluck** (short, decaying notes: plucks, mallets, arpeggio sounds): Pluck, Bright Pluck, Kalimba, Marimba, Acid Pluck, Sitar Buzz, Hollow Stab, Harp Pluck, Pizzicato, Bend Pluck, Soft Keys, Trance Pluck, Arp Bell, FM Bell.
+- **Keys** (keyboards: electric pianos, clav, vibes, organs): Organ, Candle Organ, Electric Piano, Clav, Vibes, Wurli Keys, Tine Keys.
 - **Brass** (brass stabs, sections and a solo lead): Brass Stab, Brass Section, Brass Lead.
 - **FX** (risers, sweeps, zaps and drones for transitions and scenes): Riser FX, Sci-fi Drone, Deep Space, Laser Zap, Falling Sweep, Ocean Wash, Wind Howl.
 - **Other** (the rest): Glass Bell, Chiptune, Vowel Storm, Pulse Meltdown, Closed Hat.
