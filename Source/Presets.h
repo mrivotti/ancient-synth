@@ -6,7 +6,7 @@ namespace ancient
 {
 // Values for one wave. Wave: 0 Saw, 1 Square, 2 Sine, 3 Triangle, 4 Wavetable.
 // Filter: 0 Off, 1 Low Pass, 2 High Pass, 3 Band Pass.
-// Table and position only matter for the Wavetable wave: table 0 Morph, 1 Vowel,
+// The last three set the filter in this slot: slope, key tracking and drive. Table and position only matter for the Wavetable wave: table 0 Morph, 1 Vowel,
 // 2 Pulse, 3 Organ, 4 Fold, 5 Ghost; position 0..1 picks the frame.
 struct OscPreset
 {
@@ -20,6 +20,9 @@ struct OscPreset
     float resonance;
     int   table = 0;
     float position = 0.0f;
+    int   slope = 0;         // the filter's slope: 0 is 12 dB, 1 is 24 dB
+    float keyTrack = 0.0f;   // 0..1: how far the filter's cutoff follows the note
+    float drive = 0.0f;      // 0..1: saturation into the filter
 };
 
 // How far each MPE input reaches for a preset (0..1, same as the mpe_* parameters).
@@ -111,10 +114,10 @@ inline const Preset presetList[] {
     // Two stacked detuned saws, a dark low pass with resonance for the growl.
     // A slow random detune drift makes the stacks beat and move like a real Reese.
     { "Bass", "Reese Bass",
-      { { 0, 5, 30.0f, -12.0f, 0.45f, 1, 600.0f, 0.4f },
-        { 0, 5, 30.0f, -12.0f, 0.45f, 1, 600.0f, 0.4f },
+      { { 0, 5, 30.0f, -12.0f, 0.45f, 1, 600.0f, 0.4f, 0, 0.0f, 0, 0.0f, 0.3f },
+        { 0, 5, 30.0f, -12.0f, 0.45f, 1, 600.0f, 0.4f, 0, 0.0f, 0, 0.0f, 0.3f },
         { 2, 1,  0.0f, -12.0f, 0.3f,  0, 900.0f, 0.3f } },
-      0.01f, 0.4f, 0.9f, 0.4f, 0.33f,
+      0.01f, 0.4f, 0.9f, 0.4f, 0.27f,
       {}, {}, { 0, 1, 2 },
       { { true, 0.4f, 0.7f, { { "osc1_detune", 0.25f }, { "osc2_detune", 0.25f } } } },
       {} },
@@ -122,10 +125,10 @@ inline const Preset presetList[] {
     // Short, squelchy resonant low-pass saw: the classic acid bassline. Each note
     // snaps the resonance up and lets it fall away, for the squelch.
     { "Bass", "Acid Bass",
-      { { 0, 1,  0.0f, -12.0f, 0.6f, 1,  500.0f, 0.75f },
+      { { 0, 1,  0.0f, -12.0f, 0.6f, 1,  500.0f, 0.75f, 0, 0.0f, 1 },
         { 1, 1,  0.0f, -12.0f, 0.3f, 1,  900.0f, 0.5f },
         { 2, 1,  0.0f, -24.0f, 0.0f, 0,  900.0f, 0.3f } },
-      0.001f, 0.25f, 0.2f, 0.12f, 0.60f,
+      0.001f, 0.25f, 0.2f, 0.12f, 0.66f,
       {}, {}, { 0, 1, 2 },
       {},
       { { true, 0.0f, 0.001f, 0.25f, 0.2f, 0.12f, { { "osc1_resonance", 0.3f } } } } },
@@ -354,7 +357,7 @@ inline const Preset presetList[] {
     // ---- Lead --------------------------------------------------------------------
 
     { "Lead", "Saw Lead",
-      { { 0, 3, 15.0f,  0.0f, 0.5f,  1, 4000.0f, 0.3f },
+      { { 0, 3, 15.0f,  0.0f, 0.5f,  1, 4000.0f, 0.3f, 0, 0.0f, 0, 0.5f },
         { 0, 1,  0.0f, 12.0f, 0.25f, 0, 4000.0f, 0.3f },
         { 1, 1,  0.0f,  0.0f, 0.0f,  0, 4000.0f, 0.3f } },
       0.01f, 0.2f, 0.7f, 0.3f, 0.35f,
@@ -526,7 +529,7 @@ inline const Preset presetList[] {
     // ---- Pluck -------------------------------------------------------------------
 
     { "Pluck", "Pluck",
-      { { 0, 1,  0.0f,  0.0f, 0.6f,  1, 2200.0f, 0.4f },
+      { { 0, 1,  0.0f,  0.0f, 0.6f,  1, 2200.0f, 0.4f, 0, 0.0f, 0, 0.5f },
         { 1, 1,  0.0f, 12.0f, 0.3f,  0, 2200.0f, 0.4f },
         { 2, 1,  0.0f,  0.0f, 0.0f,  0, 2200.0f, 0.4f } },
       0.002f, 0.25f, 0.0f, 0.15f, 0.51f,
@@ -654,7 +657,7 @@ inline const Preset presetList[] {
 
     // Two detuned saws with a fast swell and a low-pass that opens: a brass hit.
     { "Other", "Brass Stab",
-      { { 0, 3,  8.0f,  0.0f, 0.5f,  1, 1500.0f, 0.25f },
+      { { 0, 3,  8.0f,  0.0f, 0.5f,  1, 1500.0f, 0.25f, 0, 0.0f, 0, 0.5f },
         { 0, 3,  8.0f, -12.0f, 0.4f, 1,  900.0f, 0.2f },
         { 2, 1,  0.0f,  0.0f, 0.0f,  0,  900.0f, 0.2f } },
       0.04f, 0.35f, 0.6f, 0.2f, 0.19f,

@@ -103,6 +103,9 @@ private:
         std::atomic<float>* route = nullptr;
         std::atomic<float>* filterType = nullptr;
         std::atomic<float>* table = nullptr;
+        std::atomic<float>* slope = nullptr;
+        std::atomic<float>* keyTrack = nullptr;
+        std::atomic<float>* drive = nullptr;
         ModulatedParam voices, detune, pitch, level, cutoff, resonance, position;
     };
 

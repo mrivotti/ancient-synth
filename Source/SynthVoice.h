@@ -7,6 +7,7 @@
 #include <cstdint>
 #include "Parameters.h"
 #include "Wavetables.h"
+#include "Effects.h"
 
 namespace ancient
 {
@@ -26,6 +27,9 @@ struct OscSettings
     FilterType filterType = FilterType::Off;
     float cutoffHz = 2500.0f;
     float resonance = 0.2f;       // 0..1, mapped to Q
+    bool steep = false;           // 24 dB per octave: two filters in a row, instead of one at 12 dB
+    float keyTrack = 0.0f;        // 0..1: how far the cutoff follows the note, 1 being an octave per octave
+    float drive = 0.0f;           // 0..1: saturation on the way into the filter
 };
 
 struct SynthSettings
@@ -457,6 +461,9 @@ public:
 
         for (auto& f : filters)
             f.reset();
+        for (auto& f : filters2)
+            f.reset();
+        driveState = {};
 
         for (auto& m : modEnvs)
             m.trigger();
@@ -685,19 +692,53 @@ private:
             return;
 
         // MPE: pressure opens the cutoff by up to two octaves, slide moves it up or down
-        // by up to an octave and moves the resonance by up to half its range.
+        // by up to an octave and moves the resonance by up to half its range. Key tracking moves it
+        // with the note, from middle C.
         auto& filter = filters[(size_t) f];
-        const float cutoff = os.cutoffHz * std::pow (2.0f, 2.0f * expression.pressure + expression.slide);
+        const float octaves = 2.0f * expression.pressure + expression.slide
+                              + os.keyTrack * ((float) note - 60.0f) / 12.0f;
+        const float cutoff = os.cutoffHz * std::pow (2.0f, octaves);
         const float resonance = juce::jlimit (0.0f, 1.0f, os.resonance + 0.5f * expression.slide);
-        filter.setCoefficients (cutoff, qFromResonance (resonance), (float) sampleRate);
+        const float q = qFromResonance (resonance);
 
-        float* left  = filterBuffer.getWritePointer (0);
-        float* right = filterBuffer.getWritePointer (1);
-        for (int i = 0; i < n; ++i)
+        // 24 dB is two filters in a row at the same cutoff. The first stays gentle and the second takes the
+        // resonance, so the peak is the same as at 12 dB and the slope is twice as steep.
+        auto& second = filters2[(size_t) f];
+        if (os.steep)
         {
-            left[i]  = filter.process (0, left[i],  os.filterType);
-            right[i] = filter.process (1, right[i], os.filterType);
+            filter.setCoefficients (cutoff, 0.7071f, (float) sampleRate);
+            second.setCoefficients (cutoff, q, (float) sampleRate);
         }
+        else
+        {
+            filter.setCoefficients (cutoff, q, (float) sampleRate);
+        }
+
+        // Drive: the signal is pushed into a soft clipper before the filter. The clipper is anti-aliased,
+        // and its output is scaled so the level doesn't change much as the drive goes up.
+        const bool driven = os.drive > 0.0f;
+        const double gain = 1.0 + 5.0 * (double) os.drive;
+        const double makeup = 1.0 / std::sqrt (gain);
+        auto& previous = driveState[(size_t) f];
+
+        float* data[2] { filterBuffer.getWritePointer (0), filterBuffer.getWritePointer (1) };
+        for (int c = 0; c < 2; ++c)
+            for (int i = 0; i < n; ++i)
+            {
+                float x = data[c][i];
+
+                if (driven)
+                {
+                    const double u = (double) x * gain;
+                    x = (float) (Drive::clip (u, previous[(size_t) c]) * makeup);
+                    previous[(size_t) c] = u;
+                }
+
+                x = filter.process (c, x, os.filterType);
+                if (os.steep)
+                    x = second.process (c, x, os.filterType);
+                data[c][i] = x;
+            }
     }
 
     void renderOscillator (int o, int n)
@@ -796,6 +837,8 @@ private:
 
     std::array<std::array<double, maxUnison>, numOscs> phase {};
     std::array<StateVariableFilter, numOscs> filters {};
+    std::array<StateVariableFilter, numOscs> filters2 {};   // the second stage, for 24 dB
+    std::array<std::array<double, 2>, numOscs> driveState {};  // the last driven input of each filter, for the anti-aliasing
 
     double sampleRate = 44100.0;
     double baseFrequency = 440.0;

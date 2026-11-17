@@ -652,14 +652,20 @@ private:
               sectionColour (accent),
               filterGraph (processor.apvts, index, accent),
               type (processor.apvts, ancient::oscId (index, "filter_type"), "Type"),
+              slope (processor.apvts, ancient::oscId (index, "slope"), "Slope"),
               cutoff (processor, ancient::oscId (index, "cutoff"), "Cutoff", accent),
-              resonance (processor, ancient::oscId (index, "resonance"), "Resonance", accent)
+              resonance (processor, ancient::oscId (index, "resonance"), "Resonance", accent),
+              keyTrack (processor, ancient::oscId (index, "keytrack"), "Key", accent, false),
+              drive (processor, ancient::oscId (index, "drive"), "Drive", accent, false)
         {
             addAndMakeVisible (titleBox);
             addAndMakeVisible (filterGraph);
             addAndMakeVisible (type);
+            addAndMakeVisible (slope);
             addAndMakeVisible (cutoff);
             addAndMakeVisible (resonance);
+            addAndMakeVisible (keyTrack);
+            addAndMakeVisible (drive);
         }
 
         void paint (juce::Graphics& g) override
@@ -677,12 +683,20 @@ private:
             titleBox.setBounds (b.removeFromTop (30));
             b.removeFromTop (6);
 
-            filterGraph.setBounds (b.removeFromTop (110).reduced (0, 3));
-            type.setBounds (b.removeFromTop (44).reduced (4, 0));
-            b.removeFromTop (6);
+            filterGraph.setBounds (b.removeFromTop (64).reduced (0, 3));
 
-            cutoff.setBounds (b.removeFromLeft (b.getWidth() / 2));
-            resonance.setBounds (b);
+            // The type and the slope side by side, then Cutoff and Resonance, then Key Track and Drive.
+            auto typeRow = b.removeFromTop (44);
+            type.setBounds (typeRow.removeFromLeft (typeRow.getWidth() * 55 / 100).reduced (4, 0));
+            slope.setBounds (typeRow.reduced (4, 0));
+            b.removeFromTop (4);
+
+            auto knobRows = b;
+            auto main = knobRows.removeFromTop (knobRows.getHeight() / 2);
+            cutoff.setBounds (main.removeFromLeft (main.getWidth() / 2));
+            resonance.setBounds (main);
+            keyTrack.setBounds (knobRows.removeFromLeft (knobRows.getWidth() / 2));
+            drive.setBounds (knobRows);
         }
 
         // Adds this filter's knobs to the list the editor uses for LFO drops.
@@ -695,8 +709,11 @@ private:
         juce::Colour sectionColour;
         ancient::ui::FilterGraph filterGraph;
         Choice type;
+        Choice slope;
         Knob cutoff;
         Knob resonance;
+        Knob keyTrack;
+        Knob drive;
     };
 
     // The draggable LFO: a preview of its shape. Drag it onto any knob.
