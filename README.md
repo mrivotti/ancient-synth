@@ -24,7 +24,7 @@ Each voice has three waves. Every wave has:
 
 Position moves through the frames, so the timbre morphs as you turn the knob. Each frame is stored at several band limits, and a note plays the one below Nyquist for its pitch, so high notes don't alias. The tables are generated when the plugin loads, so the plugin ships no sample files.
 
-The **filters** form their own row under the waves. There are three, each with a type (Off, Low Pass, High Pass or Band Pass; a topology-preserving state variable filter), a cutoff (20 Hz to 20 kHz) and a resonance. Waves routed to the same filter are summed and filtered together, so all three waves can share one filter, or each can have its own. A filter set to Off passes its waves straight through. The filtered output is shaped by a shared amplitude ADSR. Eight-voice polyphony with voice stealing.
+The **filters** form their own row under the waves. There are three, each with a type (Off, Low Pass, High Pass or Band Pass; a topology-preserving state variable filter), a cutoff (20 Hz to 20 kHz) and a resonance. Waves routed to the same filter are summed and filtered together, so all three waves can share one filter, or each can have its own. A filter set to Off passes its waves straight through. The filtered output is shaped by a shared amplitude ADSR. Sixteen-voice polyphony with voice stealing.
 
 ## Modulation
 

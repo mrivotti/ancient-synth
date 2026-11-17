@@ -8,7 +8,7 @@ namespace ancient
 {
 constexpr int numOscs    = 3;   // three "waves"
 constexpr int maxUnison  = 7;   // max unison voices per wave
-constexpr int numVoices  = 8;   // polyphony
+constexpr int numVoices  = 16;  // polyphony
 
 // Wavetable plays the table chosen by the Table dropdown, at the wave's Position.
 enum class Wave { Saw = 0, Square, Sine, Triangle, Wavetable };
