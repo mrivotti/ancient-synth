@@ -544,7 +544,15 @@ void AncientSynthProcessor::applyEffects (juce::AudioBuffer<float>& buffer)
 
     const float delayMix = fx.delayMix->load();
     if (delayMix > 0.0f)
+    {
         delayFx.process (left, right, n, delayMix, fx.delayTime->load(), fx.delayFeedback->load(), fx.delayTone->load());
+        delayRunning = true;
+    }
+    else if (delayRunning)
+    {
+        delayFx.clear();   // switched off: don't let old repeats come back when it is turned on again
+        delayRunning = false;
+    }
 
     const float reverbMix = fx.reverbMix->load();
     if (reverbMix > 0.0f)
@@ -557,6 +565,12 @@ void AncientSynthProcessor::applyEffects (juce::AudioBuffer<float>& buffer)
         params.width = 1.0f;
         reverbFx.setParameters (params);
         reverbFx.processStereo (left, right, n);
+        reverbRunning = true;
+    }
+    else if (reverbRunning)
+    {
+        reverbFx.reset();
+        reverbRunning = false;
     }
 }
 

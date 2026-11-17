@@ -14,12 +14,19 @@ public:
     {
         sampleRate = sr;
         size = (int) (2.1 * sr);  // room for the longest delay time, 2 seconds
+        clear();
+    }
+
+    // Empties the delay line, so nothing old comes back when the effect is turned on again.
+    void clear()
+    {
         for (auto& ch : channels)
         {
             ch.buffer.assign ((size_t) size, 0.0f);
             ch.write = 0;
             ch.lowpass = 0.0f;
         }
+        smoothedDelay = -1.0;  // the next block starts at its time instead of gliding from the old one
     }
 
     void process (float* left, float* right, int numSamples, float mix, float timeMs, float feedback, float tone)
@@ -27,12 +34,21 @@ public:
         if (size == 0)
             return;
 
-        const double delaySamples = juce::jlimit (1.0, (double) size - 2.0, timeMs * 0.001 * sampleRate);
+        const double targetDelay = juce::jlimit (1.0, (double) size - 2.0, timeMs * 0.001 * sampleRate);
+        if (smoothedDelay < 0.0)
+            smoothedDelay = targetDelay;
+
+        // The time glides over about 60 ms, so turning the knob bends the repeats' pitch smoothly
+        // instead of jumping the read position and clicking.
+        const double glide = 1.0 - std::exp (-1.0 / (0.06 * sampleRate));
         const float damping = 0.15f + 0.85f * juce::jlimit (0.0f, 1.0f, tone);  // lower tone darkens the repeats
         float* data[2] { left, right };
 
         for (int i = 0; i < numSamples; ++i)
         {
+            smoothedDelay += (targetDelay - smoothedDelay) * glide;
+            const double delaySamples = smoothedDelay;
+
             for (int c = 0; c < 2; ++c)
             {
                 auto& ch = channels[c];
@@ -66,6 +82,7 @@ private:
 
     double sampleRate = 44100.0;
     int size = 0;
+    double smoothedDelay = -1.0;   // the delay in use, in samples; negative until the first block
     Channel channels[2];
 };
 
