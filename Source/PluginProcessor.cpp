@@ -131,6 +131,7 @@ void applyPreset (juce::AudioProcessorValueTreeState& apvts, const ancient::Pres
             const auto& delay = delayPresets[fx->delay];
             setParam (apvts, "delay_mix",      delay.mix);
             setParam (apvts, "delay_time",     delay.timeMs);
+            setParam (apvts, "delay_sync",     (float) delay.sync);
             setParam (apvts, "delay_feedback", delay.feedback);
             setParam (apvts, "delay_tone",     delay.tone);
         }
@@ -210,7 +211,7 @@ void AncientSynthProcessor::cacheParameters()
 
     fxParams = { raw ("drive_mix"), raw ("drive_amount"),
                  raw ("chorus_mix"), raw ("chorus_rate"), raw ("chorus_depth"),
-                 raw ("delay_mix"), raw ("delay_time"), raw ("delay_feedback"), raw ("delay_tone"),
+                 raw ("delay_mix"), raw ("delay_time"), raw ("delay_sync"), raw ("delay_feedback"), raw ("delay_tone"),
                  raw ("reverb_mix"), raw ("reverb_size"), raw ("reverb_damping") };
 
     mpeParams = { raw ("mpe_bend"), raw ("mpe_pressure"), raw ("mpe_slide"), raw ("mpe_morph"), raw ("pitch_lock"), raw ("mpe_mode") };
@@ -232,6 +233,12 @@ void AncientSynthProcessor::prepareToPlay (double sr, int /*samplesPerBlock*/)
 
 }
 
+// The delay time now: the Time knob, or a note length at the host's tempo.
+float AncientSynthProcessor::delayTimeNow() const
+{
+    return delayTimeMs (juce::roundToInt (fxParams.delaySync->load()), fxParams.delayTime->load(), hostBpm);
+}
+
 // How long the sound rings after the last note: the amp release, plus whichever effect tail is longer.
 // The host uses this to keep rendering after the notes end, so delay repeats and the reverb aren't cut.
 double AncientSynthProcessor::getTailLengthSeconds() const
@@ -245,7 +252,7 @@ double AncientSynthProcessor::getTailLengthSeconds() const
         // The repeats fade by the feedback each time; the tail ends when they are 60 dB down.
         const double feedback = juce::jlimit (0.0, 0.95, (double) fxParams.delayFeedback->load());
         const double repeats = feedback > 0.01 ? std::log (0.001) / std::log (feedback) : 1.0;
-        effectTail = std::max (effectTail, (double) fxParams.delayTime->load() * 0.001 * (1.0 + repeats));
+        effectTail = std::max (effectTail, (double) delayTimeNow() * 0.001 * (1.0 + repeats));
     }
 
     if (fxParams.reverbMix->load() > 0.0f)
@@ -542,7 +549,7 @@ void AncientSynthProcessor::applyEffects (juce::AudioBuffer<float>& buffer)
     const float delayMix = fx.delayMix->load();
     if (delayMix > 0.0f)
     {
-        delayFx.process (left, right, n, delayMix, fx.delayTime->load(), fx.delayFeedback->load(), fx.delayTone->load());
+        delayFx.process (left, right, n, delayMix, delayTimeNow(), fx.delayFeedback->load(), fx.delayTone->load());
         delayRunning = true;
     }
     else if (delayRunning)

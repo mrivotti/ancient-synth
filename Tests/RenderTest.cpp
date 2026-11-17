@@ -1,7 +1,7 @@
 // Offline tests. They run the real processor, no host needed.
 //
 //   AncientSynthTests              run every check
-//   AncientSynthTests --snapshot=file.png   draw the editor, with the wheels moved, to a PNG
+//   AncientSynthTests --snapshot=file.png [--tab=EFFECTS]   draw the editor, with the wheels moved, to a PNG
 //   AncientSynthTests --loudness   print each preset's loudness, and the master that would hit the target
 //                                  (add --target=-18 to set the target, in LUFS)
 //
@@ -632,6 +632,31 @@ void testReverb()
     }
 }
 
+void testDelaySync()
+{
+    std::printf ("Delay sync\n");
+
+    check (ancient::delayTimeMs (0, 333.0f, 120.0) == 333.0f, "Free: the Time knob decides");
+    check (std::abs (ancient::delayTimeMs (1, 333.0f, 120.0) - 500.0f) < 0.01f, "1/4 at 120 BPM is 500 ms");
+    check (std::abs (ancient::delayTimeMs (4, 333.0f, 90.0) - 500.0f) < 0.01f, "dotted 1/8 at 90 BPM is 500 ms");
+    check (std::abs (ancient::delayTimeMs (5, 333.0f, 120.0) - 500.0f / 3.0f) < 0.01f, "1/8 triplet at 120 BPM is 167 ms");
+    check (ancient::delayTimeMs (2, 333.0f, 40.0) <= 2000.0f, "never longer than the delay line");
+
+    // End to end: a short note into a delay set to 1/8 (250 ms at the default 120 BPM) echoes 250 ms later.
+    AncientSynthProcessor proc;
+    makeSine (proc);
+    setParam (proc, "amp_release", 0.001f);
+    setParam (proc, "delay_mix", 0.5f);
+    setParam (proc, "delay_sync", 3);
+    setParam (proc, "delay_feedback", 0.0f);
+    const auto a = render (proc, 512, 48000, { { 0, true, 69 }, { 4800, false, 69 } });
+
+    const auto window = [&] (double from, double to) { return rmsOf (a.left, (size_t) (from * 48000), (size_t) (to * 48000)); };
+    const double note = window (0.02, 0.09), gap = window (0.15, 0.22), echo = window (0.27, 0.34);
+    check (note > 0.01 && gap < 0.001 && echo > 0.3 * note,
+           "the echo arrives 250 ms after the note (note " + std::to_string (note).substr (0, 6) + ", gap " + std::to_string (gap).substr (0, 6) + ", echo " + std::to_string (echo).substr (0, 6) + ")");
+}
+
 void testStandardMidi()
 {
     std::printf ("Standard MIDI\n");
@@ -679,7 +704,21 @@ void testStandardMidi()
 }
 }
 
-int runSnapshot (const juce::File& file)
+// Finds a button by its text anywhere in a component tree.
+juce::Button* findButton (juce::Component& parent, const juce::String& text)
+{
+    for (auto* child : parent.getChildren())
+    {
+        if (auto* button = dynamic_cast<juce::Button*> (child))
+            if (button->getButtonText() == text)
+                return button;
+        if (auto* found = findButton (*child, text))
+            return found;
+    }
+    return nullptr;
+}
+
+int runSnapshot (const juce::File& file, const juce::String& tab)
 {
     AncientSynthProcessor proc;
     proc.loadPreset (0);
@@ -697,6 +736,10 @@ int runSnapshot (const juce::File& file)
 
     std::unique_ptr<juce::AudioProcessorEditor> editor (proc.createEditor());
     editor->setVisible (true);
+    if (tab.isNotEmpty())
+        if (auto* button = findButton (*editor, tab))
+            if (button->onClick)
+                button->onClick();
     const auto image = editor->createComponentSnapshot (editor->getLocalBounds(), true, 1.0f);
 
     file.deleteFile();
@@ -709,9 +752,14 @@ int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI juceInit;
 
+    // --snapshot=file.png draws the editor; add --tab=EFFECTS to show that tab.
+    juce::String tab;
+    for (int i = 1; i < argc; ++i)
+        if (juce::String (argv[i]).startsWith ("--tab="))
+            tab = juce::String (argv[i]).fromFirstOccurrenceOf ("=", false, false);
     for (int i = 1; i < argc; ++i)
         if (juce::String (argv[i]).startsWith ("--snapshot="))
-            return runSnapshot (juce::File (juce::String (argv[i]).fromFirstOccurrenceOf ("=", false, false)));
+            return runSnapshot (juce::File (juce::String (argv[i]).fromFirstOccurrenceOf ("=", false, false)), tab);
 
     double target = -18.0;
     bool loudness = false;
@@ -735,6 +783,7 @@ int main (int argc, char** argv)
     testTriangle();
     testWavetables();
     testReverb();
+    testDelaySync();
     testStandardMidi();
 
     std::printf ("\n%d check%s failed\n", failures, failures == 1 ? "" : "s");

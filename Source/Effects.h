@@ -419,10 +419,25 @@ struct ReverbPreset
     float mix, size, damping;
 };
 
+// How the delay time is set: Free uses the Time knob, the others are note lengths at the host's tempo.
+inline constexpr int numDelaySyncs = 8;
+inline const char* const delaySyncNames[numDelaySyncs] {
+    "Free", "1/4", "1/4 dotted", "1/8", "1/8 dotted", "1/8 triplet", "1/16", "1/16 dotted" };
+inline constexpr double delaySyncBeats[numDelaySyncs] { 0.0, 1.0, 1.5, 0.5, 0.75, 1.0 / 3.0, 0.25, 0.375 };
+
+// The delay time in ms: the knob's value when Free, otherwise the note length at `bpm` (the most the delay line holds is 2 s).
+inline float delayTimeMs (int sync, float knobMs, double bpm) noexcept
+{
+    if (sync <= 0 || sync >= numDelaySyncs || bpm <= 0.0)
+        return knobMs;
+    return (float) std::min (2000.0, 60000.0 / bpm * delaySyncBeats[sync]);
+}
+
 struct DelayPreset
 {
     const char* name;
     float mix, timeMs, feedback, tone;
+    int sync;   // 0 Free, otherwise an index into delaySyncNames, and timeMs is not used
 };
 
 inline const ReverbPreset reverbPresets[] {
@@ -463,11 +478,11 @@ inline const DrivePreset drivePresets[] {
 };
 
 inline const DelayPreset delayPresets[] {
-    { "Off",             0.00f,   350.0f, 0.00f, 0.50f },
-    { "Slapback",        0.25f,   110.0f, 0.10f, 0.70f },
-    { "Dotted Eighth",   0.30f,   375.0f, 0.40f, 0.60f },
-    { "Tape Echo",       0.35f,   300.0f, 0.55f, 0.35f },
-    { "Long Dub",        0.40f,   620.0f, 0.70f, 0.25f },
+    { "Off",             0.00f,   350.0f, 0.00f, 0.50f, 0 },
+    { "Slapback",        0.25f,   110.0f, 0.10f, 0.70f, 0 },
+    { "Dotted Eighth",   0.30f,   375.0f, 0.40f, 0.60f, 4 },   // 1/8 dotted, in time with the song
+    { "Tape Echo",       0.35f,   300.0f, 0.55f, 0.35f, 0 },
+    { "Long Dub",        0.40f,   620.0f, 0.70f, 0.25f, 0 },
 };
 
 // The effects each synth preset uses, as indexes into the effect presets. 0 is Off. Every preset

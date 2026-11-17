@@ -1329,7 +1329,9 @@ private:
     {
         EffectPanel (AncientSynthProcessor& processor, const juce::String& title, juce::Colour colour,
                      const juce::StringArray& presetNames, std::function<void (int)> applyPreset,
-                     const std::vector<std::pair<juce::String, juce::String>>& knobSpecs)
+                     const std::vector<std::pair<juce::String, juce::String>>& knobSpecs,
+                     const juce::String& choiceId = {}, const juce::String& choiceLabel = {},
+                     const juce::StringArray& choiceItems = {})
             : accent (colour), titleBox (title, colour, 14.0f), apply (std::move (applyPreset))
         {
             presetLabel.setText ("PRESET", juce::dontSendNotification);
@@ -1353,6 +1355,22 @@ private:
                 knobs.push_back (std::make_unique<Knob> (processor, spec.first, spec.second, colour, false));
                 addAndMakeVisible (*knobs.back());
             }
+
+            // An optional dropdown for a setting that isn't a knob, such as the delay's tempo sync.
+            if (choiceId.isNotEmpty())
+            {
+                choiceLabelText.setText (choiceLabel, juce::dontSendNotification);
+                choiceLabelText.setFont (ancient::theme::mono (11.0f));
+                choiceLabelText.setColour (juce::Label::textColourId, ancient::theme::text);
+                choiceBox.addItemList (choiceItems, 1);
+                choiceBox.setColour (juce::ComboBox::backgroundColourId, ancient::theme::box.brighter (0.05f));
+                choiceBox.setColour (juce::ComboBox::textColourId, ancient::theme::text);
+                choiceBox.setColour (juce::ComboBox::outlineColourId, ancient::theme::boxOutline.brighter (0.2f));
+                choiceBox.setColour (juce::ComboBox::arrowColourId, colour);
+                choiceAttachment = std::make_unique<ComboAttachment> (processor.apvts, choiceId, choiceBox);
+                addAndMakeVisible (choiceLabelText);
+                addAndMakeVisible (choiceBox);
+            }
         }
 
         void paint (juce::Graphics& g) override
@@ -1375,6 +1393,14 @@ private:
             presetBox.setBounds (presetRow.reduced (4, 0));
             b.removeFromTop (12);
 
+            if (choiceBox.getNumItems() > 0)
+            {
+                auto choiceRow = b.removeFromTop (26);
+                choiceLabelText.setBounds (choiceRow.removeFromLeft (70));
+                choiceBox.setBounds (choiceRow.reduced (4, 0));
+                b.removeFromTop (8);
+            }
+
             const int width = knobs.empty() ? 0 : b.getWidth() / (int) knobs.size();
             for (auto& knob : knobs)
                 knob->setBounds (b.removeFromLeft (width));
@@ -1392,6 +1418,9 @@ private:
         std::function<void (int)> apply;
         juce::Label presetLabel;
         juce::ComboBox presetBox;
+        juce::Label choiceLabelText;
+        juce::ComboBox choiceBox;
+        std::unique_ptr<ComboAttachment> choiceAttachment;
         std::vector<std::unique_ptr<Knob>> knobs;
     };
 
@@ -1428,10 +1457,11 @@ private:
                     const auto& preset = ancient::delayPresets[index];
                     setValue (*proc, "delay_mix", preset.mix);
                     setValue (*proc, "delay_time", preset.timeMs);
+                    setValue (*proc, "delay_sync", (float) preset.sync);
                     setValue (*proc, "delay_feedback", preset.feedback);
                     setValue (*proc, "delay_tone", preset.tone);
                 },
-                delayKnobs);
+                delayKnobs, "delay_sync", "SYNC", juce::StringArray (ancient::delaySyncNames, ancient::numDelaySyncs));
 
             juce::StringArray chorusNames;
             for (const auto& preset : ancient::chorusPresets)
@@ -1475,7 +1505,7 @@ private:
             // Four columns in signal order: drive, chorus, delay, reverb.
             // The panels sit at the top at a fixed height, rather than stretching down the whole tab.
             auto b = getLocalBounds().reduced (6);
-            b = b.removeFromTop (juce::jmin (b.getHeight(), 260));
+            b = b.removeFromTop (juce::jmin (b.getHeight(), 300));
             const int quarter = b.getWidth() / 4;
             drivePanel->setBounds (b.removeFromLeft (quarter).reduced (6, 0));
             chorusPanel->setBounds (b.removeFromLeft (quarter).reduced (6, 0));

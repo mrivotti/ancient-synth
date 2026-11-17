@@ -290,6 +290,8 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
                                                        NormalisableRange<float> (0.0f, 1.0f), 0.0f));
     layout.add (std::make_unique<AudioParameterFloat> (pid ("delay_time"), "Delay Time",
                                                        NormalisableRange<float> (1.0f, 2000.0f, 0.0f, 0.4f), 350.0f));
+    layout.add (std::make_unique<AudioParameterChoice> (pid ("delay_sync"), "Delay Sync",
+                                                        StringArray { "Free", "1/4", "1/4 dotted", "1/8", "1/8 dotted", "1/8 triplet", "1/16", "1/16 dotted" }, 0));
     layout.add (std::make_unique<AudioParameterFloat> (pid ("delay_feedback"), "Delay Feedback",
                                                        NormalisableRange<float> (0.0f, 0.95f), 0.4f));
     layout.add (std::make_unique<AudioParameterFloat> (pid ("delay_tone"), "Delay Tone",
