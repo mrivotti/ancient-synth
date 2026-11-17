@@ -29,6 +29,7 @@ The **filters** form their own row under the waves. There are three, each with a
 Each filter also has:
 
 - **Slope:** 12 dB or 24 dB per octave. 24 dB is two filters in a row at the same cutoff, the first gentle and the second taking the resonance, so the peak is the same and the slope is twice as steep.
+- **Resonance level:** above a resonance of about 0.48 (Q 6) the filter's output is scaled back, by 3 dB at the top, so a high resonance still rings but doesn't jump out or push the output limiter.
 - **Key:** key tracking. At 1 the cutoff moves an octave for every octave you play, from middle C, so a note's brightness stays the same across the keyboard; at 0 the cutoff stays where it is.
 - **Drive:** saturates the signal on its way into the filter, with an anti-aliased clipper, and keeps the level close to constant. It adds warmth at low settings and grit at high ones.
 
