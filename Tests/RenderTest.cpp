@@ -1140,6 +1140,72 @@ void testFm()
     check (worst < 1.0e-4, "the sound is the same at 64 and 512 samples (largest difference " + std::to_string (worst).substr (0, 8) + ")");
 }
 
+// Ring mod: a wave multiplied by another wave has the sum and the difference of their frequencies, and not the originals.
+void testRingMod()
+{
+    std::printf ("Ring mod\n");
+    const int second = 48000;
+
+    // Wave 1 is a sine at 440 Hz. Wave 2 (not heard) is a sine at 660 Hz (+7 semitones is 1.498, near a fifth up).
+    auto ringNote = [&] (int source, float amount, int blockSize, int pitch = 7)
+    {
+        AncientSynthProcessor proc;
+        makeSine (proc);
+        setParam (proc, "osc1_level", 0.5f);
+        setParam (proc, "osc2_wave", 2);
+        setParam (proc, "osc2_voices", 1);
+        setParam (proc, "osc2_pitch", (float) pitch);
+        setParam (proc, "osc2_level", 0.0f);
+        setParam (proc, "osc2_filter_type", 0);
+        setParam (proc, "osc1_fm_source", (float) source);
+        setParam (proc, "osc1_ring", amount);
+        return render (proc, blockSize, second, { { 0, true, 69 } });
+    };
+    auto level = [&] (const Audio& a, double hz)
+    {
+        return levelAt (std::vector<float> (a.left.begin() + 12000, a.left.begin() + 36000), hz);
+    };
+
+    const double mod = 440.0 * std::pow (2.0, 7.0 / 12.0);
+    const auto plain = ringNote (0, 0.0f, 512), off = ringNote (2, 0.0f, 512), full = ringNote (2, 1.0f, 512);
+    check (plain.left == off.left, "Ring at zero changes nothing");
+    check (level (full, 440.0 + mod) > 0.05 && level (full, mod - 440.0) > 0.05,
+           "at full Ring the sum and the difference appear (" + std::to_string (level (full, 440.0 + mod)).substr (0, 5) + ", " + std::to_string (level (full, mod - 440.0)).substr (0, 5) + ")");
+    check (level (full, 440.0) < 0.05 * level (plain, 440.0), "and the original 440 Hz is gone");
+    const auto half = ringNote (2, 0.5f, 512);
+    check (level (half, 440.0) > 0.3 * level (plain, 440.0) && level (half, 440.0 + mod) > 0.02, "half Ring keeps the wave and adds the sidebands");
+    check (ringNote (1, 1.0f, 512).left == plain.left, "a wave set to be ringed by itself stays plain");
+
+    double worst = 0.0;
+    const auto small = ringNote (2, 1.0f, 64);
+    for (size_t i = 0; i < small.left.size(); ++i)
+        worst = std::max (worst, (double) std::abs (small.left[i] - full.left[i]));
+    check (worst < 1.0e-4, "the sound is the same at 64 and 512 samples");
+
+    // The presets that use Ring depend on it.
+    for (const char* name : { "Clang Bell", "Metal Lead" })
+    {
+        auto play = [&] (bool on)
+        {
+            AncientSynthProcessor proc;
+            for (int p = 0; p < ancient::numPresets; ++p)
+                if (juce::String (ancient::presetList[p].name) == name)
+                    proc.loadPreset (p);
+            if (! on)
+                setParam (proc, "osc1_ring", 0.0f);
+            return render (proc, 512, second, { { 0, true, 57 } });
+        };
+        const auto with = play (true), without = play (false);
+        double diff = 0.0, energy = 0.0;
+        for (size_t i = 0; i < with.left.size(); ++i)
+        {
+            diff += std::pow ((double) with.left[i] - without.left[i], 2.0);
+            energy += std::pow ((double) with.left[i], 2.0);
+        }
+        check (diff > 0.1 * energy, juce::String (name).toStdString() + " depends on its Ring");
+    }
+}
+
 // Filter gain compensation: a high resonance is scaled back, a low one isn't touched.
 void testResonanceMakeup()
 {
@@ -2158,6 +2224,7 @@ int main (int argc, char** argv)
     testResonanceMakeup();
     testNoiseWave();
     testFm();
+    testRingMod();
     testRemoveAssignment();
     testVoiceModes();
     testVelocity();

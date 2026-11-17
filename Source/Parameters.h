@@ -142,6 +142,7 @@ inline std::vector<ModTarget> modTargets()
         targets.push_back ({ oscId (o, "resonance"), prefix + "Resonance" });
         targets.push_back ({ oscId (o, "position"),  prefix + "Position" });
         targets.push_back ({ oscId (o, "fm"),        prefix + "FM" });
+        targets.push_back ({ oscId (o, "ring"),      prefix + "Ring" });
     }
 
     targets.push_back ({ "amp_attack",  "Amp Attack" });
@@ -196,10 +197,13 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
                                                            NormalisableRange<float> (0.0f, 1.0f),
                                                            defaultLevel[o]));
 
-        // FM: another wave bends this wave's phase, at audio rate. Source Off (or this wave itself) turns it off.
-        layout.add (std::make_unique<AudioParameterChoice> (pid (oscId (o, "fm_source")), name + "FM Source",
+        // FM and ring mod: another wave bends this wave's phase (FM), or multiplies it (Ring), at audio rate. Both use
+        // the same source wave. Source Off (or this wave itself) turns them off. (The ID is "fm_source" from before Ring.)
+        layout.add (std::make_unique<AudioParameterChoice> (pid (oscId (o, "fm_source")), name + "Mod Source",
                                                             StringArray { "Off", "Wave 1", "Wave 2", "Wave 3" }, 0));
         layout.add (std::make_unique<AudioParameterFloat> (pid (oscId (o, "fm")), name + "FM",
+                                                           NormalisableRange<float> (0.0f, 1.0f), 0.0f));
+        layout.add (std::make_unique<AudioParameterFloat> (pid (oscId (o, "ring")), name + "Ring",
                                                            NormalisableRange<float> (0.0f, 1.0f), 0.0f));
 
         layout.add (std::make_unique<AudioParameterChoice> (pid (oscRouteId (o)), name + "Route",

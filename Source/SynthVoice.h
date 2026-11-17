@@ -31,8 +31,9 @@ struct OscSettings
     bool steep = false;           // 24 dB per octave: two filters in a row, instead of one at 12 dB
     float keyTrack = 0.0f;        // 0..1: how far the cutoff follows the note, 1 being an octave per octave
     float drive = 0.0f;           // 0..1: saturation on the way into the filter
-    int fmSource = -1;            // the wave that bends this wave's phase (FM), or -1 for none
-    float fm = 0.0f;              // 0..1: how far it bends
+    int fmSource = -1;            // the wave that modulates this one (FM and Ring), or -1 for none
+    float fm = 0.0f;              // 0..1: how far it bends the phase
+    float ring = 0.0f;            // 0..1: how far it is multiplied by the source (ring modulation)
 };
 
 struct SynthSettings
@@ -592,6 +593,7 @@ public:
             fmPhase[o] = 0.0;
             fmNoise[o].seed ((uint32_t) (startStamp + 1) * 8u + 7u);
             fmPrevious[o] = settings.osc[o].fm;
+            ringPrevious[o] = settings.osc[o].ring;
         }
 
         // Each note has its own generator, seeded from its number, so notes struck together pick different
@@ -953,6 +955,19 @@ private:
         // spread fades in above roughly 110 Hz.
         const float stereoWidth = juce::jlimit (0.0f, 1.0f, (float) ((baseFrequency * freqMul[0] - 110.0) / 150.0));
 
+        // FM and Ring: another wave modulates this one. Its first voice runs at the modulator's own pitch, whatever its level.
+        const bool valid = os.fmSource >= 0 && os.fmSource != o;
+        const bool fmOn = valid && (os.fm > 0.0f || fmPrevious[(size_t) o] > 0.0f);
+        const bool ringOn = valid && (os.ring > 0.0f || ringPrevious[(size_t) o] > 0.0f);
+        if (fmOn || ringOn)
+            renderModulator (o, n);
+        const float fmFrom = fmPrevious[(size_t) o], fmTo = os.fm;
+        const float ringFrom = ringPrevious[(size_t) o], ringTo = os.ring;
+        fmPrevious[(size_t) o] = fmTo;
+        ringPrevious[(size_t) o] = ringTo;
+        // The FM amount is in cycles of phase: 1 bends the phase by up to about 1.6 cycles (a modulation index of 10).
+        constexpr float fmCycles = 1.6f;
+
         // Noise has no pitch, unison or detune: each channel has its own noise, and Position is its colour.
         if (os.wave == Wave::Noise)
         {
@@ -961,6 +976,15 @@ private:
                 const float colour = (float) positionRamp[(size_t) o][(size_t) i];
                 left[i]  = noise[(size_t) o][0].next (colour);
                 right[i] = noise[(size_t) o][1].next (colour);
+
+                // Ring modulated noise is a metallic, pitched hiss.
+                if (ringOn)
+                {
+                    const float amount = ringFrom + (ringTo - ringFrom) * (float) (i + 1) / (float) n;
+                    const float gain = 1.0f - amount + amount * fmSignal[(size_t) i];
+                    left[i] *= gain;
+                    right[i] *= gain;
+                }
             }
             return;
         }
@@ -968,14 +992,6 @@ private:
         const bool useTable = os.wave == Wave::Wavetable;
         const auto& table = wt::tables()[(size_t) juce::jlimit (0, wt::numTables - 1, os.table)];
 
-        // FM: another wave bends this wave's phase. Its first voice runs at the modulator's own pitch, whatever its level.
-        const bool fmOn = os.fmSource >= 0 && os.fmSource != o && (os.fm > 0.0f || fmPrevious[(size_t) o] > 0.0f);
-        if (fmOn)
-            renderModulator (o, n);
-        const float fmFrom = fmPrevious[(size_t) o], fmTo = os.fm;
-        fmPrevious[(size_t) o] = fmTo;
-        // The amount is in cycles of phase: 1 bends the phase by up to about 1.6 cycles (a modulation index of 10).
-        constexpr float fmCycles = 1.6f;
 
         for (int u = 0; u < numUnison; ++u)
         {
@@ -1013,8 +1029,15 @@ private:
                 const float s = useTable
                                   ? table.read (level, wt::Table::framesAt ((float) positionRamp[(size_t) o][(size_t) i]), readPhase)
                                   : oscSample (os.wave, readPhase, inc);
-                left[i]  += s * gainL;
-                right[i] += s * gainR;
+                // Ring: the wave is multiplied by the source, mixed with the plain wave.
+                float out = s;
+                if (ringOn)
+                {
+                    const float amount = ringFrom + (ringTo - ringFrom) * (float) (i + 1) / (float) n;
+                    out = s * (1.0f - amount + amount * fmSignal[(size_t) i]);
+                }
+                left[i]  += out * gainL;
+                right[i] += out * gainR;
 
                 ph += inc;
                 if (ph >= 1.0)
@@ -1068,6 +1091,7 @@ private:
     std::array<double, numOscs> fmPhase {};          // each wave's modulator: where it is in its cycle
     std::array<NoiseChannel, numOscs> fmNoise {};    // for a Noise wave used as a modulator
     std::array<float, numOscs> fmPrevious {};        // each wave's FM amount at the end of the last chunk
+    std::array<float, numOscs> ringPrevious {};      // and its Ring amount
     std::array<float, maxChunkSize> fmSignal {};     // the modulator's output for each sample of the chunk
     std::array<std::array<double, maxUnison>, numOscs> phase {};
     std::array<StateVariableFilter, numOscs> filters {};

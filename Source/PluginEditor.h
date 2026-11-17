@@ -589,8 +589,9 @@ private:
               graphPosition (processor, ancient::oscId (index, "position"), "Position", accent),
               source (processor.apvts, index, accent),
               route (processor.apvts, ancient::oscRouteId (index), "Route"),
-              fmSource (processor.apvts, ancient::oscId (index, "fm_source"), "FM from"),
+              fmSource (processor.apvts, ancient::oscId (index, "fm_source"), "Mod from"),
               fm (processor, ancient::oscId (index, "fm"), "FM", accent),
+              ring (processor, ancient::oscId (index, "ring"), "Ring", accent),
               voices (processor, ancient::oscId (index, "voices"), "Voices", accent),
               detune (processor, ancient::oscId (index, "detune"), "Detune", accent),
               pitch  (processor, ancient::oscId (index, "pitch"), "Pitch", accent),
@@ -603,6 +604,7 @@ private:
             addAndMakeVisible (route);
             addAndMakeVisible (fmSource);
             addAndMakeVisible (fm);
+            addAndMakeVisible (ring);
             addAndMakeVisible (voices);
             addAndMakeVisible (detune);
             addAndMakeVisible (pitch);
@@ -641,10 +643,11 @@ private:
             route.setBounds (choices.reduced (4, 0));
             b.removeFromTop (4);
 
-            // FM: which wave bends this one, and how far.
+            // Which wave modulates this one, and how far: FM bends its phase, Ring multiplies it.
             auto fmRow = b.removeFromTop (84);
-            fmSource.setBounds (fmRow.removeFromLeft (fmRow.getWidth() / 2).reduced (4, 0).withTrimmedTop (22));
-            fm.setBounds (fmRow);
+            fmSource.setBounds (fmRow.removeFromLeft (fmRow.getWidth() * 30 / 100).reduced (2, 0).withTrimmedTop (22));
+            fm.setBounds (fmRow.removeFromLeft (fmRow.getWidth() / 2));
+            ring.setBounds (fmRow);
             b.removeFromTop (4);
 
             // Two rows: Voices and Detune, then Pitch and Level.
@@ -659,7 +662,7 @@ private:
         // Adds this panel's modulatable knobs to the list the editor uses for LFO drops.
         void gatherKnobs (std::vector<Knob*>& out)
         {
-            out.insert (out.end(), { &voices, &detune, &pitch, &level, &graphPosition, &fm });
+            out.insert (out.end(), { &voices, &detune, &pitch, &level, &graphPosition, &fm, &ring });
         }
 
         // Noise has no pitch, unison or detune: those knobs are dimmed, and Position is its colour.
@@ -688,6 +691,7 @@ private:
         Choice route;
         Choice fmSource;
         Knob fm;
+        Knob ring;
         Knob voices;
         Knob detune;
         Knob pitch;

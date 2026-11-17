@@ -23,8 +23,9 @@ struct OscPreset
     int   slope = 0;         // the filter's slope: 0 is 12 dB, 1 is 24 dB
     float keyTrack = 0.0f;   // 0..1: how far the filter's cutoff follows the note
     float drive = 0.0f;      // 0..1: saturation into the filter
-    int   fmSource = 0;      // FM: 0 Off, or 1..3 for the wave that bends this one
-    float fm = 0.0f;         // 0..1: how far it bends
+    int   fmSource = 0;      // FM and Ring: 0 Off, or 1..3 for the wave that modulates this one
+    float fm = 0.0f;         // 0..1: how far it bends the phase
+    float ring = 0.0f;       // 0..1: how far it is multiplied by the source
 };
 
 // How far each MPE input reaches for a preset (0..1, same as the mpe_* parameters).
@@ -607,6 +608,17 @@ inline const Preset presetList[] {
       {},
       { { true, 0.0f, 0.005f, 0.3f, 0.4f, 0.25f, { { "osc2_cutoff", 0.3f } } } } },
 
+    // A metallic lead: two detuned saws multiplied half-way by a sine a fourth above, which adds sidebands that are
+    // close to harmonic but not on them, so the tone is hard and a little hollow. A low pass tames the top; a dotted echo.
+    { "Lead", "Metal Lead", { 0, 2, 0, 0 },
+      { { 0, 2, 10.0f, 0.0f, 0.90f, 1, 4500.0f, 0.30f, 0, 0.0f, 0, 0.0f, 0.0f, 2, 0.0f, 0.5f },
+        { 2, 1,  0.0f, 5.0f, 0.00f, 0,  900.0f, 0.2f },
+        { 2, 1,  0.0f, 0.0f, 0.00f, 0,  900.0f, 0.2f } },
+      0.01f, 0.4f, 0.8f, 0.25f, 0.73f,
+      { 1.0f, 1.0f, 1.0f, 0.0f, 0.5f }, {}, { 0, 1, 2 },
+      {},
+      {} },
+
     // ---- Pluck --------------------------------------------------------------
 
     { "Pluck", "Pluck", { 1, 0, 0, 1 },
@@ -742,6 +754,17 @@ inline const Preset presetList[] {
       { 1.0f, 1.0f, 1.0f, 0.0f, 0.5f }, {}, { 0, 1, 2 },
       {},
       { { true, 0.0f, 0.001f, 1.4f, 0.0f, 0.5f, { { "osc1_fm", 0.50f } } } } },
+
+    // A clanging bell: a sine multiplied by a sine at about 2.5 times its pitch, so the sound is made of the sum and the
+    // difference of the two, which are far from any harmonic. The ring is strongest at the strike and fades as the note rings.
+    { "Pluck", "Clang Bell", { 2, 0, 0, 0 },
+      { { 2, 1, 0.0f,  0.0f, 0.80f, 0, 8000.0f, 0.1f, 0, 0.0f, 0, 0.0f, 0.0f, 2, 0.0f, 0.15f },
+        { 2, 1, 0.0f, 16.0f, 0.00f, 0, 8000.0f, 0.1f },
+        { 2, 1, 0.0f, 24.0f, 0.05f, 0, 8000.0f, 0.1f } },
+      0.001f, 1.8f, 0.0f, 0.8f, 0.57f,
+      { 1.0f, 1.0f, 1.0f, 0.0f, 0.5f }, {}, { 0, 1, 2 },
+      {},
+      { { true, 0.0f, 0.001f, 1.2f, 0.0f, 0.5f, { { "osc1_ring", 0.55f } } } } },
 
     // ---- Keys ---------------------------------------------------------------
 
