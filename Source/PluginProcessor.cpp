@@ -39,6 +39,7 @@ void applyPreset (juce::AudioProcessorValueTreeState& apvts, const ancient::Pres
         setParam (apvts, oscId (o, "drive"),       s.drive);
         setParam (apvts, oscId (o, "fm_source"),   (float) s.fmSource);
         setParam (apvts, oscId (o, "fm"),          s.fm);
+        setParam (apvts, oscId (o, "ring"),        s.ring);
     }
 
     setParam (apvts, "amp_attack",  preset.attack);
@@ -195,6 +196,7 @@ void AncientSynthProcessor::cacheParameters()
         p.resonance  = makeModulated (oscId (o, "resonance"));
         p.position   = makeModulated (oscId (o, "position"));
         p.fm         = makeModulated (oscId (o, "fm"));
+        p.ring       = makeModulated (oscId (o, "ring"));
     }
 
     ampAttack   = makeModulated ("amp_attack");
@@ -1136,6 +1138,7 @@ SynthSettings AncientSynthProcessor::readSettings (const std::array<float, numSo
         os.position       = modded (p.position, values);
         os.fmSource       = juce::roundToInt (p.fmSource->load()) - 1;
         os.fm             = modded (p.fm, values);
+        os.ring           = modded (p.ring, values);
     }
 
     s.amp.attack  = modded (ampAttack, values);
