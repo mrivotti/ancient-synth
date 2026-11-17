@@ -108,6 +108,7 @@ AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
                                                         [] (double v) { return juce::String (v, 2) + " Hz"; }));
         controls.push_back (std::make_unique<ParamRow> (p.apvts, ancient::randomSmoothId (i), "SMOOTH", c,
                                                         [] (double v) { return juce::String (juce::roundToInt (v * 100.0)) + "%"; }));
+        controls.push_back (std::make_unique<ChoiceRow> (p.apvts, ancient::randomKeyId (i), "PHASE"));
 
         randomPanels.push_back (std::make_unique<SourcePanel> (p, s, ancient::sourceName (s), std::move (tile),
                                                                std::move (controls), nullptr));

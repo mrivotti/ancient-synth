@@ -1201,6 +1201,40 @@ private:
         std::unique_ptr<SliderAttachment> attachment;
     };
 
+    // A caption and a dropdown on one row, to sit under the ParamRow sliders.
+    struct ChoiceRow : juce::Component
+    {
+        ChoiceRow (juce::AudioProcessorValueTreeState& state, const juce::String& paramId, const juce::String& caption)
+        {
+            nameLabel.setText (caption, juce::dontSendNotification);
+            nameLabel.setFont (ancient::theme::mono (11.0f));
+            nameLabel.setColour (juce::Label::textColourId, ancient::theme::text);
+
+            combo.setColour (juce::ComboBox::backgroundColourId, ancient::theme::box.brighter (0.05f));
+            combo.setColour (juce::ComboBox::textColourId, ancient::theme::text);
+            combo.setColour (juce::ComboBox::outlineColourId, ancient::theme::boxOutline.brighter (0.2f));
+            combo.setColour (juce::ComboBox::arrowColourId, ancient::theme::phosphor);
+            if (auto* param = dynamic_cast<juce::AudioParameterChoice*> (state.getParameter (paramId)))
+                combo.addItemList (param->choices, 1);
+            attachment = std::make_unique<ComboAttachment> (state, paramId, combo);
+
+            addAndMakeVisible (nameLabel);
+            addAndMakeVisible (combo);
+        }
+
+        void resized() override
+        {
+            auto b = getLocalBounds();
+            nameLabel.setBounds (b.removeFromLeft (56));
+            combo.setBounds (b.removeFromLeft (110));
+        }
+
+    private:
+        juce::Label nameLabel;
+        juce::ComboBox combo;
+        std::unique_ptr<ComboAttachment> attachment;
+    };
+
     // A Random or ADSR source's panel, laid out like the LFO panel: its title, the draggable
     // preview with its controls beside it, and the list of knobs it is assigned to.
     struct SourcePanel : juce::Component,
