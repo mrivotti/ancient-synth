@@ -120,7 +120,7 @@ inline const Preset presetList[] {
         { 2, 1,  0.0f, -12.0f, 0.45f, 0, 900.0f, 0.3f },
         { 1, 1,  0.0f, -24.0f, 0.0f,  0, 900.0f, 0.3f } },
       0.02f, 1.5f, 0.6f, 1.8f, 0.45f,
-      {}, {}, { 0, 1, 2 },
+      { 1.0f, 1.0f, 1.0f, 0.0f, 0.5f }, {}, { 0, 1, 2 },
       {},
       { { true, 0.0f, 0.02f, 1.5f, 0.3f, 1.8f, { { "osc1_cutoff", 0.35f } } } } },
 
@@ -128,7 +128,7 @@ inline const Preset presetList[] {
       { { 2, 1,  0.0f, 0.0f, 0.9f, 0, 900.0f, 0.3f },
         { 0, 1,  0.0f, 0.0f, 0.0f, 0, 900.0f, 0.3f },
         { 0, 1,  0.0f, 0.0f, 0.0f, 0, 900.0f, 0.3f } },
-      0.005f, 0.1f, 0.9f, 0.15f, 0.50f },
+      0.005f, 0.1f, 0.9f, 0.15f, 0.50f, { 1.0f, 1.0f, 1.0f, 0.0f, 0.7f } },
 
     // Two stacked detuned saws, a dark low pass with resonance for the growl.
     // A slow random detune drift makes the stacks beat and move like a real Reese.
@@ -137,7 +137,7 @@ inline const Preset presetList[] {
         { 0, 5, 30.0f, -12.0f, 0.45f, 1, 600.0f, 0.4f, 0, 0.0f, 0, 0.0f, 0.3f },
         { 2, 1,  0.0f, -12.0f, 0.3f,  0, 900.0f, 0.3f } },
       0.01f, 0.4f, 0.9f, 0.4f, 0.27f,
-      {}, {}, { 0, 1, 2 },
+      { 1.0f, 1.0f, 1.0f, 0.0f, 0.4f }, {}, { 0, 1, 2 },
       { { true, 0.4f, 0.7f, { { "osc1_detune", 0.25f }, { "osc2_detune", 0.25f } } } },
       {} },
 
@@ -148,7 +148,7 @@ inline const Preset presetList[] {
         { 1, 1,  0.0f, -12.0f, 0.3f, 1,  900.0f, 0.5f },
         { 2, 1,  0.0f, -24.0f, 0.0f, 0,  900.0f, 0.3f } },
       0.001f, 0.25f, 0.2f, 0.12f, 0.66f,
-      {}, {}, { 0, 1, 2 },
+      { 1.0f, 1.0f, 1.0f, 0.0f, 0.4f }, {}, { 0, 1, 2 },
       {},
       { { true, 0.0f, 0.001f, 0.25f, 0.2f, 0.12f, { { "osc1_resonance", 0.3f } } } }, { 2, 0.07f } },
 
@@ -157,7 +157,7 @@ inline const Preset presetList[] {
       { { 1, 1,  0.0f, -12.0f, 0.5f, 1, 700.0f, 0.35f },
         { 0, 2,  6.0f, -12.0f, 0.3f, 1, 700.0f, 0.35f },
         { 2, 1,  0.0f, -12.0f, 0.3f, 0, 900.0f, 0.3f } },
-      0.005f, 0.6f, 0.5f, 0.25f, 0.49f },
+      0.005f, 0.6f, 0.5f, 0.25f, 0.49f, { 1.0f, 1.0f, 1.0f, 0.0f, 0.5f } },
 
     // Two wide saw stacks behind a resonant band-pass: a vocal, growling bass.
     // A fast random nudge on the fold position makes the growl wobble.
@@ -166,7 +166,7 @@ inline const Preset presetList[] {
         { 0, 3, 18.0f, -12.0f, 0.4f,  1, 500.0f, 0.5f },
         { 2, 1,  0.0f, -24.0f, 0.3f,  0, 900.0f, 0.3f } },
       0.01f, 0.9f, 0.7f, 0.5f, 0.38f,
-      {}, {}, { 0, 1, 2 },
+      { 1.0f, 1.0f, 1.0f, 0.0f, 0.4f }, {}, { 0, 1, 2 },
       { { true, 6.0f, 0.5f, { { "osc1_position", 0.3f } } } },
       {} },
 
@@ -175,7 +175,7 @@ inline const Preset presetList[] {
       { { 1, 1,  0.0f, -12.0f, 0.4f, 1, 300.0f, 0.2f },
         { 2, 1,  0.0f, -12.0f, 0.6f, 0, 900.0f, 0.3f },
         { 2, 1,  0.0f,   0.0f, 0.0f, 0, 900.0f, 0.3f } },
-      0.003f, 0.4f, 0.8f, 0.3f, 0.65f },
+      0.003f, 0.4f, 0.8f, 0.3f, 0.65f, { 1.0f, 1.0f, 1.0f, 0.0f, 0.7f } },
 
     // Punchy bass with no sustain: each note is a short, tight hit. The envelope
     // opens the filter for the click.
@@ -184,7 +184,7 @@ inline const Preset presetList[] {
         { 2, 1,  0.0f, -12.0f, 1.0f, 0, 900.0f, 0.3f },
         { 2, 1,  0.0f,   0.0f, 0.0f, 0, 900.0f, 0.3f } },
       0.001f, 0.4f, 0.0f, 0.1f, 0.98f,
-      {}, {}, { 0, 1, 2 },
+      { 1.0f, 1.0f, 1.0f, 0.0f, 0.6f }, {}, { 0, 1, 2 },
       {},
       { { true, 0.0f, 0.001f, 0.4f, 0.0f, 0.1f, { { "osc1_cutoff", 0.4f } } } } },
 
@@ -206,7 +206,7 @@ inline const Preset presetList[] {
         { 3, 1,  0.0f,   0.0f, 0.25f, 0, 900.0f, 0.2f },
         { 2, 1,  0.0f,   0.0f, 0.00f, 0, 900.0f, 0.2f } },
       0.001f, 1.4f, 0.35f, 0.25f, 0.46f,
-      {}, {}, { 0, 1, 2 },
+      { 1.0f, 1.0f, 1.0f, 0.0f, 0.5f }, {}, { 0, 1, 2 },
       {},
       { { true, 0.0f, 0.001f, 0.09f, 0.0f, 0.1f, { { "osc1_pitch", 0.2f }, { "osc2_pitch", 0.2f } } } },
       { 1, 0.05f } },
@@ -218,7 +218,7 @@ inline const Preset presetList[] {
         { 1, 1,  0.0f, -12.0f, 0.30f, 0,  900.0f, 0.3f },
         { 2, 1,  0.0f, -24.0f, 0.30f, 0,  900.0f, 0.3f } },
       0.002f, 0.3f, 0.8f, 0.15f, 0.40f,
-      {}, {}, { 0, 0, 2 },
+      { 1.0f, 1.0f, 1.0f, 0.0f, 0.5f }, {}, { 0, 0, 2 },
       {},
       { { true, 0.0f, 0.002f, 0.2f, 0.1f, 0.15f, { { "osc1_cutoff", 0.3f } } } },
       { 1, 0.03f } },
@@ -230,7 +230,7 @@ inline const Preset presetList[] {
         { 1, 1,  0.0f, -12.0f, 0.30f, 0,  900.0f, 0.3f },
         { 2, 1,  0.0f, -24.0f, 0.35f, 0,  900.0f, 0.3f } },
       0.005f, 0.4f, 0.85f, 0.2f, 0.82f,
-      {},
+      { 1.0f, 1.0f, 1.0f, 0.0f, 0.4f },
       { { true, 1, 2, 1.0f, 5, { { "osc1_cutoff", 0.45f } }, true } },
       { 0, 0, 2 },
       {}, {}, { 1, 0.02f } },
@@ -243,7 +243,7 @@ inline const Preset presetList[] {
         { 2, 1,  0.0f,  12.0f, 0.25f, 0, 1800.0f, 0.15f },
         { 0, 3, 20.0f, -12.0f, 0.2f,  1,  900.0f, 0.1f } },
       0.8f, 1.0f, 0.8f, 1.5f, 0.48f,
-      {}, {}, { 0, 1, 2 },
+      { 1.0f, 1.0f, 1.0f, 0.0f, 0.5f }, {}, { 0, 1, 2 },
       {},
       { { true, 0.4f, 0.8f, 1.0f, 0.8f, 1.5f, { { "osc1_cutoff", 0.2f } } } } },
 
@@ -254,7 +254,7 @@ inline const Preset presetList[] {
         { 2, 1,  0.0f, 12.0f, 0.2f, 0, 8000.0f, 0.1f },
         { 2, 1,  0.0f,  0.0f, 0.0f, 0, 8000.0f, 0.1f } },
       1.2f, 1.5f, 0.85f, 2.5f, 0.52f,
-      {}, {}, { 0, 1, 2 },
+      { 1.0f, 1.0f, 1.0f, 0.0f, 0.5f }, {}, { 0, 1, 2 },
       { { true, 0.15f, 0.9f, { { "osc1_cutoff", 0.15f } } } },
       { { true, 0.8f, 1.2f, 1.5f, 0.85f, 2.5f, { { "osc1_position", 0.3f } } } } },
 
@@ -264,7 +264,7 @@ inline const Preset presetList[] {
         { 1, 3, 12.0f, -12.0f, 0.25f, 1, 700.0f, 0.2f },
         { 2, 1,  0.0f, -12.0f, 0.3f,  0, 900.0f, 0.2f } },
       1.5f, 1.5f, 0.8f, 2.0f, 0.24f,
-      {}, {}, { 0, 1, 2 },
+      { 1.0f, 1.0f, 1.0f, 0.0f, 0.5f }, {}, { 0, 1, 2 },
       { { true, 0.2f, 0.8f, { { "osc1_cutoff", 0.15f } } } },
       {} },
 
@@ -275,7 +275,7 @@ inline const Preset presetList[] {
         { 3, 3, 15.0f, 12.0f, 0.3f,  2, 1500.0f, 0.2f },
         { 2, 1,  0.0f,  0.0f, 0.0f,  0, 8000.0f, 0.2f } },
       0.6f, 1.2f, 0.8f, 1.8f, 0.84f,
-      {}, {}, { 0, 1, 2 },
+      { 1.0f, 1.0f, 1.0f, 0.0f, 0.5f }, {}, { 0, 1, 2 },
       { { true, 0.5f, 0.6f, { { "osc1_detune", 0.15f } } } },
       {} },
 
@@ -286,7 +286,7 @@ inline const Preset presetList[] {
         { 0, 5, 15.0f, 0.0f, 0.25f, 1, 2500.0f, 0.1f },
         { 2, 1,  0.0f, 0.0f, 0.0f,  0, 2500.0f, 0.1f } },
       0.4f, 0.8f, 0.85f, 0.9f, 0.60f,
-      {}, {}, { 0, 1, 2 },
+      { 1.0f, 1.0f, 1.0f, 0.0f, 0.5f }, {}, { 0, 1, 2 },
       {},
       { { true, 0.2f, 0.4f, 0.8f, 0.85f, 0.9f, { { "osc1_cutoff", 0.3f } } } } },
 
@@ -416,7 +416,7 @@ inline const Preset presetList[] {
         { 0, 1,  0.0f, 12.0f, 0.25f, 0, 4000.0f, 0.3f },
         { 1, 1,  0.0f,  0.0f, 0.0f,  0, 4000.0f, 0.3f } },
       0.01f, 0.2f, 0.7f, 0.3f, 0.35f,
-      {}, {}, { 0, 1, 2 },
+      { 1.0f, 1.0f, 1.0f, 0.0f, 0.3f }, {}, { 0, 1, 2 },
       {},
       { { true, 0.0f, 0.01f, 0.2f, 0.7f, 0.3f, { { "osc1_cutoff", 0.3f } } } } },
 
@@ -427,7 +427,7 @@ inline const Preset presetList[] {
         { 0, 5, 20.0f,  12.0f, 0.2f,  0, 6000.0f, 0.2f },
         { 1, 1,  0.0f,   0.0f, 0.0f,  0, 6000.0f, 0.2f } },
       0.01f, 0.25f, 0.75f, 0.35f, 0.99f,
-      {}, {}, { 0, 1, 2 },
+      { 1.0f, 1.0f, 1.0f, 0.0f, 0.3f }, {}, { 0, 1, 2 },
       { { true, 0.8f, 0.5f, { { "osc1_detune", 0.2f }, { "osc2_detune", 0.2f } } } },
       {} },
 
@@ -438,7 +438,7 @@ inline const Preset presetList[] {
         { 0, 3, 15.0f, 12.0f, 0.3f,  1, 5000.0f, 0.3f },
         { 2, 1,  0.0f, 24.0f, 0.15f, 0, 5000.0f, 0.3f } },
       0.005f, 0.4f, 0.6f, 0.25f, 0.19f,
-      {}, {}, { 0, 1, 2 },
+      { 1.0f, 1.0f, 1.0f, 0.0f, 0.3f }, {}, { 0, 1, 2 },
       {},
       { { true, 0.0f, 0.005f, 0.4f, 0.6f, 0.25f, { { "osc1_resonance", 0.2f } } } } },
 
@@ -449,7 +449,7 @@ inline const Preset presetList[] {
         { 3, 1,  0.0f, 12.0f, 0.3f,  0, 3000.0f, 0.25f },
         { 2, 1,  0.0f,  0.0f, 0.0f,  0, 3000.0f, 0.25f } },
       0.08f, 0.2f, 0.85f, 0.3f, 0.64f,
-      {}, {}, { 0, 1, 2 },
+      { 1.0f, 1.0f, 1.0f, 0.0f, 0.3f }, {}, { 0, 1, 2 },
       {},
       { { true, 0.15f, 0.08f, 0.2f, 0.85f, 0.3f, { { "osc1_cutoff", 0.3f } } } }, { 2, 0.03f } },
 
@@ -460,7 +460,7 @@ inline const Preset presetList[] {
         { 0, 1,  0.0f, 12.0f, 0.3f, 0, 4000.0f, 0.3f },
         { 2, 1,  0.0f,  0.0f, 0.0f, 0,  800.0f, 0.3f } },
       0.001f, 0.8f, 0.3f, 0.4f, 0.19f,
-      {}, {}, { 0, 1, 2 },
+      { 1.0f, 1.0f, 1.0f, 0.0f, 0.1f }, {}, { 0, 1, 2 },
       { { true, 12.0f, 0.1f, { { "osc1_position", 0.3f } } } },
       {} },
 
@@ -471,7 +471,7 @@ inline const Preset presetList[] {
         { 1, 1,  0.0f, 12.0f, 0.25f, 1, 1200.0f, 0.5f },
         { 2, 1,  0.0f,  0.0f, 0.0f,  0, 1200.0f, 0.5f } },
       0.02f, 0.3f, 0.8f, 0.3f, 0.13f,
-      {},
+      { 1.0f, 1.0f, 1.0f, 0.0f, 0.3f },
       { { true, 1, 2, 3.0f, 4, { { "osc1_cutoff", 0.5f } } } },
       { 0, 1, 2 } },
 
@@ -482,7 +482,7 @@ inline const Preset presetList[] {
         { 2, 1,  0.0f, 12.0f, 0.3f,  0, 6000.0f, 0.1f },
         { 2, 1,  0.0f,  0.0f, 0.0f,  0, 6000.0f, 0.1f } },
       0.15f, 0.4f, 0.85f, 0.8f, 0.77f,
-      {}, {}, { 0, 1, 2 },
+      { 1.0f, 1.0f, 1.0f, 0.0f, 0.3f }, {}, { 0, 1, 2 },
       { { true, 0.3f, 0.9f, { { "osc1_cutoff", 0.1f } } } },
       {} },
 
@@ -493,7 +493,7 @@ inline const Preset presetList[] {
         { 3, 1,  0.0f, 12.0f, 0.2f, 0, 8000.0f, 0.1f },
         { 2, 1,  0.0f,  0.0f, 0.0f, 0, 8000.0f, 0.1f } },
       0.12f, 0.3f, 0.85f, 0.3f, 0.54f,
-      {}, {}, { 0, 1, 2 },
+      { 1.0f, 1.0f, 1.0f, 0.0f, 0.2f }, {}, { 0, 1, 2 },
       {},
       { { true, 0.1f, 0.12f, 0.3f, 0.85f, 0.3f, { { "osc1_position", 0.2f } } } } },
 
@@ -504,7 +504,7 @@ inline const Preset presetList[] {
         { 1, 1,  0.0f, 12.0f, 0.3f,  1, 3500.0f, 0.35f },
         { 2, 1,  0.0f,  0.0f, 0.0f,  0, 3500.0f, 0.35f } },
       0.01f, 0.3f, 0.7f, 0.3f, 0.21f,
-      {}, {}, { 0, 1, 2 },
+      { 1.0f, 1.0f, 1.0f, 0.0f, 0.3f }, {}, { 0, 1, 2 },
       {},
       { { true, 0.0f, 0.01f, 0.3f, 0.7f, 0.3f, { { "osc2_cutoff", 0.3f } } } } },
 
@@ -589,7 +589,7 @@ inline const Preset presetList[] {
         { 1, 1,  0.0f, 12.0f, 0.3f,  0, 2200.0f, 0.4f },
         { 2, 1,  0.0f,  0.0f, 0.0f,  0, 2200.0f, 0.4f } },
       0.002f, 0.25f, 0.0f, 0.15f, 0.51f,
-      {}, {}, { 0, 1, 2 },
+      { 1.0f, 1.0f, 1.0f, 0.0f, 0.6f }, {}, { 0, 1, 2 },
       {},
       { { true, 0.0f, 0.002f, 0.25f, 0.0f, 0.15f, { { "osc1_cutoff", 0.35f } } } } },
 
@@ -597,7 +597,7 @@ inline const Preset presetList[] {
       { { 0, 1,  0.0f,  0.0f, 0.6f,  1, 3500.0f, 0.35f },
         { 1, 1,  0.0f, 12.0f, 0.25f, 1, 4000.0f, 0.3f },
         { 3, 1,  0.0f, 24.0f, 0.1f,  0, 4000.0f, 0.3f } },
-      0.001f, 0.3f, 0.0f, 0.2f, 0.75f },
+      0.001f, 0.3f, 0.0f, 0.2f, 0.75f, { 1.0f, 1.0f, 1.0f, 0.0f, 0.6f } },
 
     // A sine with a triangle octave: the glassy tone of a kalimba. A tiny random
     // level flutter gives the tone its shimmer.
@@ -606,7 +606,7 @@ inline const Preset presetList[] {
         { 3, 1,  0.0f, 24.0f, 0.25f, 0, 4000.0f, 0.2f },
         { 2, 1,  0.0f,  0.0f, 0.0f,  0, 4000.0f, 0.2f } },
       0.001f, 0.6f, 0.0f, 0.5f, 0.92f,
-      {}, {}, { 0, 1, 2 },
+      { 1.0f, 1.0f, 1.0f, 0.0f, 0.7f }, {}, { 0, 1, 2 },
       { { true, 5.0f, 0.9f, { { "osc1_level", 0.05f } } } },
       {} },
 
@@ -615,7 +615,7 @@ inline const Preset presetList[] {
       { { 3, 1,  0.0f,  0.0f, 0.6f,  0, 4000.0f, 0.2f },
         { 2, 1,  0.0f, 12.0f, 0.3f,  0, 4000.0f, 0.2f },
         { 2, 1,  0.0f,  0.0f, 0.0f,  0, 4000.0f, 0.2f } },
-      0.001f, 0.35f, 0.0f, 0.25f, 0.84f },
+      0.001f, 0.35f, 0.0f, 0.25f, 0.84f, { 1.0f, 1.0f, 1.0f, 0.0f, 0.7f } },
 
     // Short, squelchy resonant low-pass saw: the acid stab. The resonance spikes on each note.
     { "Pluck", "Acid Pluck", { 0, 2, 0, 2 },
@@ -623,7 +623,7 @@ inline const Preset presetList[] {
         { 1, 1,  0.0f, -12.0f, 0.3f,  1, 1500.0f, 0.5f },
         { 2, 1,  0.0f,   0.0f, 0.0f,  0,  800.0f, 0.5f } },
       0.001f, 0.18f, 0.05f, 0.12f, 0.23f,
-      {}, {}, { 0, 1, 2 },
+      { 1.0f, 1.0f, 1.0f, 0.0f, 0.4f }, {}, { 0, 1, 2 },
       {},
       { { true, 0.0f, 0.001f, 0.18f, 0.05f, 0.12f, { { "osc1_resonance", 0.2f } } } } },
 
@@ -634,7 +634,7 @@ inline const Preset presetList[] {
         { 1, 1,  0.0f, 12.0f, 0.25f, 1, 2500.0f, 0.4f },
         { 2, 1,  0.0f,  0.0f, 0.0f,  0, 2500.0f, 0.4f } },
       0.001f, 0.5f, 0.3f, 0.4f, 0.47f,
-      {}, {}, { 0, 1, 2 },
+      { 1.0f, 1.0f, 1.0f, 0.0f, 0.2f }, {}, { 0, 1, 2 },
       { { true, 7.0f, 0.2f, { { "osc1_resonance", 0.1f } } } },
       {} },
 
@@ -645,7 +645,7 @@ inline const Preset presetList[] {
         { 1, 1,  0.0f, 12.0f, 0.25f, 0, 2000.0f, 0.3f },
         { 2, 1,  0.0f, -12.0f, 0.3f, 0, 2000.0f, 0.3f } },
       0.001f, 0.25f, 0.2f, 0.3f, 0.48f,
-      {}, {}, { 0, 1, 2 },
+      { 1.0f, 1.0f, 1.0f, 0.0f, 0.5f }, {}, { 0, 1, 2 },
       {},
       { { true, 0.0f, 0.001f, 0.25f, 0.2f, 0.3f, { { "osc1_position", 0.3f } } } } },
 
@@ -654,7 +654,7 @@ inline const Preset presetList[] {
       { { 0, 3,  6.0f,  0.0f, 0.45f, 1, 2500.0f, 0.15f },
         { 3, 1,  0.0f, 12.0f, 0.25f, 0, 2500.0f, 0.15f },
         { 2, 1,  0.0f,  0.0f, 0.0f,  0, 2500.0f, 0.15f } },
-      0.001f, 0.9f, 0.0f, 0.9f, 0.91f },
+      0.001f, 0.9f, 0.0f, 0.9f, 0.91f, { 1.0f, 1.0f, 1.0f, 0.0f, 0.6f } },
 
     // Short, bright and dry: a pizzicato string.
     { "Pluck", "Pizzicato", { 1, 0, 0, 0 },
@@ -662,7 +662,7 @@ inline const Preset presetList[] {
         { 1, 1,  0.0f, 12.0f, 0.35f, 1, 1800.0f, 0.3f },
         { 2, 1,  0.0f,  0.0f, 0.0f, 0, 1800.0f, 0.3f } },
       0.001f, 0.12f, 0.0f, 0.08f, 0.70f,
-      {}, {}, { 0, 1, 2 },
+      { 1.0f, 1.0f, 1.0f, 0.0f, 0.6f }, {}, { 0, 1, 2 },
       {},
       { { true, 0.0f, 0.001f, 0.12f, 0.0f, 0.08f, { { "osc1_cutoff", 0.2f } } } } },
 
@@ -694,7 +694,7 @@ inline const Preset presetList[] {
         { 0, 3, 14.0f, 12.0f, 0.50f, 0,  900.0f, 0.2f },
         { 2, 1,  0.0f,  0.0f, 0.00f, 0,  900.0f, 0.2f } },
       0.001f, 0.4f, 0.0f, 0.15f, 0.75f,
-      {}, {}, { 0, 0, 2 },
+      { 1.0f, 1.0f, 1.0f, 0.0f, 0.5f }, {}, { 0, 0, 2 },
       {},
       { { true, 0.0f, 0.001f, 0.3f, 0.0f, 0.1f, { { "osc1_cutoff", 0.4f } } } },
       { 0, 0.0f, 1.0f, 0.4f } },
@@ -705,7 +705,7 @@ inline const Preset presetList[] {
       { { 2, 1,  0.0f, 12.0f, 0.50f, 0, 4000.0f, 0.1f },
         { 3, 1,  0.0f, 24.0f, 0.20f, 0, 4000.0f, 0.1f },
         { 2, 1,  0.0f, 19.0f, 0.10f, 0, 4000.0f, 0.1f } },
-      0.001f, 1.2f, 0.0f, 0.8f, 0.89f },
+      0.001f, 1.2f, 0.0f, 0.8f, 0.89f, { 1.0f, 1.0f, 1.0f, 0.0f, 0.7f } },
 
     // ---- Keys ---------------------------------------------------------------
 
@@ -716,7 +716,7 @@ inline const Preset presetList[] {
         { 2, 1,  0.0f, 12.0f, 0.35f, 0, 8000.0f, 0.1f },
         { 2, 1,  0.0f, -12.0f, 0.3f, 0, 8000.0f, 0.1f } },
       0.005f, 0.2f, 1.0f, 0.1f, 0.10f,
-      {}, {}, { 0, 1, 2 },
+      { 1.0f, 1.0f, 1.0f, 0.0f, 0.7f }, {}, { 0, 1, 2 },
       { { true, 6.0f, 0.1f, { { "osc1_level", 0.04f } } } },
       {} },
 
@@ -739,7 +739,7 @@ inline const Preset presetList[] {
         { 3, 1,  0.0f, 12.0f, 0.22f, 0, 4000.0f, 0.1f },
         { 2, 1,  0.0f, 19.0f, 0.07f, 0, 4000.0f, 0.1f } },
       0.002f, 2.2f, 0.12f, 0.5f, 0.51f,
-      {}, {}, { 0, 0, 0 },
+      { 1.0f, 1.0f, 1.0f, 0.0f, 0.7f }, {}, { 0, 0, 0 },
       {},
       { { true, 0.0f, 0.001f, 0.35f, 0.2f, 0.3f, { { "osc1_cutoff", 0.15f } } } },
       { 0, 0.0f, 1.0f, 0.5f } },
@@ -751,7 +751,7 @@ inline const Preset presetList[] {
         { 0, 1,  0.0f, 12.0f, 0.15f, 0, 3200.0f, 0.25f },
         { 2, 1,  0.0f,  0.0f, 0.00f, 0, 3200.0f, 0.25f } },
       0.001f, 0.25f, 0.0f, 0.08f, 0.80f,
-      {}, {}, { 0, 0, 2 },
+      { 1.0f, 1.0f, 1.0f, 0.0f, 0.6f }, {}, { 0, 0, 2 },
       {},
       { { true, 0.0f, 0.001f, 0.12f, 0.0f, 0.1f, { { "osc1_cutoff", 0.2f } } } },
       { 0, 0.0f, 1.0f, 0.6f } },
@@ -763,7 +763,7 @@ inline const Preset presetList[] {
         { 2, 1,  0.0f, 24.0f, 0.10f, 0, 4000.0f, 0.1f },
         { 3, 1,  0.0f, 12.0f, 0.12f, 0, 4000.0f, 0.1f } },
       0.001f, 2.5f, 0.0f, 1.0f, 0.44f,
-      {},
+      { 1.0f, 1.0f, 1.0f, 0.0f, 0.7f },
       { { true, 0, 0, 5.0f, 4, { { "osc1_level", 0.15f } }, true } },
       { 0, 1, 2 },
       {}, {}, {} },
@@ -775,7 +775,7 @@ inline const Preset presetList[] {
         { 1, 1,  0.0f,  12.0f, 0.12f, 0, 2200.0f, 0.2f },
         { 2, 1,  0.0f, -12.0f, 0.15f, 0,  900.0f, 0.2f } },
       0.003f, 1.4f, 0.25f, 0.3f, 0.37f,
-      {}, {}, { 0, 0, 2 },
+      { 1.0f, 1.0f, 1.0f, 0.0f, 0.7f }, {}, { 0, 0, 2 },
       {}, {}, { 0, 0.0f, 1.0f, 0.4f } },
 
     // ---- Brass --------------------------------------------------------------
@@ -786,35 +786,38 @@ inline const Preset presetList[] {
         { 0, 3,  8.0f, -12.0f, 0.4f, 1,  900.0f, 0.2f },
         { 2, 1,  0.0f,  0.0f, 0.0f,  0,  900.0f, 0.2f } },
       0.04f, 0.35f, 0.6f, 0.2f, 0.19f,
-      {}, {}, { 0, 1, 2 },
+      { 1.0f, 1.0f, 1.0f, 0.0f, 0.5f }, {}, { 0, 1, 2 },
       {},
       { { true, 0.0f, 0.04f, 0.35f, 0.6f, 0.2f, { { "osc1_cutoff", 0.4f } } } } },
 
-    // A brass section: five detuned saws and three an octave down, with a swell on the filter at each note
-    // and a touch that opens it. A hall reverb.
-    { "Brass", "Brass Section", { 3, 0, 0, 0 },
-      { { 0, 5, 10.0f,   0.0f, 0.45f, 1, 1200.0f, 0.2f, 0, 0.0f, 0, 0.3f },
-        { 0, 3,  8.0f, -12.0f, 0.35f, 0,  900.0f, 0.2f },
-        { 1, 1,  0.0f,   0.0f, 0.10f, 0,  900.0f, 0.2f } },
-      0.12f, 0.5f, 0.85f, 0.35f, 0.36f,
-      {}, {}, { 0, 0, 0 },
+    // A brass section: a wide ensemble of detuned saws (seven and five voices) with a triangle an octave down for
+    // body, through a soft low pass that swells open on each note. A subtle chorus and a hall reverb, and harder
+    // playing is brighter. Poly, for chords: wide and soft, against the lead's tight, nasal line.
+    { "Brass", "Brass Section", { 3, 0, 1, 0 },
+      { { 0, 7, 14.0f,   0.0f, 0.42f, 1, 1000.0f, 0.15f, 0, 0.0f, 0, 0.3f },
+        { 0, 5, 12.0f,   0.0f, 0.28f, 0,  900.0f, 0.2f },
+        { 3, 1,  0.0f, -12.0f, 0.22f, 0,  900.0f, 0.2f } },
+      0.2f, 0.5f, 0.85f, 0.4f, 0.48f,
+      { 1.0f, 1.0f, 1.0f, 0.0f, 0.6f }, {}, { 0, 0, 0 },
       {},
-      { { true, 0.0f, 0.15f, 0.5f, 0.55f, 0.35f, { { "osc1_cutoff", 0.35f } } } },
-      { 0, 0.0f, 1.0f, 0.5f } },
+      { { true, 0.0f, 0.22f, 0.5f, 0.55f, 0.4f, { { "osc1_cutoff", 0.45f } } } },
+      { 0, 0.0f, 1.0f, 0.7f } },
 
-    // A solo brass lead: saws through a 24 dB low pass that opens on each note, with a vibrato that starts with
-    // the note. Legato with a short glide. A plate reverb and a slapback.
-    { "Brass", "Brass Lead", { 2, 1, 0, 0 },
-      { { 0, 3,  7.0f,   0.0f, 0.50f, 1, 1500.0f, 0.25f, 0, 0.0f, 1, 0.4f },
-        { 0, 1,  0.0f, -12.0f, 0.30f, 0,  900.0f, 0.25f },
-        { 2, 1,  0.0f,   0.0f, 0.00f, 0,  900.0f, 0.25f } },
-      0.03f, 0.3f, 0.8f, 0.25f, 0.80f,
-      {},
-      { { true, 0, 0, 5.5f, 4, { { "osc1_pitch", 0.006f } }, true } },
+    // A solo brass lead: a square and a detuned saw through a resonant 24 dB low pass that blats open on each note,
+    // a little scoop up into the pitch, a vibrato that starts with the note, and a grit of drive. Legato with a
+    // short glide, a slapback and a small room. Nasal and tight, against the section's wide, soft swell.
+    { "Brass", "Brass Lead", { 1, 1, 0, 0 },
+      { { 1, 2,  4.0f,  0.0f, 0.50f, 1, 1800.0f, 0.4f, 0, 0.0f, 1, 0.4f, 0.25f },
+        { 0, 1,  0.0f,  0.0f, 0.25f, 0,  900.0f, 0.3f },
+        { 2, 1,  0.0f,  0.0f, 0.00f, 0,  900.0f, 0.3f } },
+      0.01f, 0.2f, 0.75f, 0.2f, 0.34f,
+      { 1.0f, 1.0f, 1.0f, 0.0f, 0.3f },
+      { { true, 0, 0, 5.5f, 4, { { "osc1_pitch", 0.006f }, { "osc2_pitch", 0.006f } }, true } },
       { 0, 0, 2 },
       {},
-      { { true, 0.0f, 0.08f, 0.3f, 0.6f, 0.25f, { { "osc1_cutoff", 0.3f } } } },
-      { 2, 0.05f, 1.0f, 0.4f } },
+      { { true, 0.0f, 0.005f, 0.15f, 0.5f, 0.2f, { { "osc1_cutoff", 0.45f } } },
+        { true, 0.0f, 0.001f, 0.07f, 0.0f, 0.1f, { { "osc1_pitch", -0.02f }, { "osc2_pitch", -0.02f } } } },
+      { 2, 0.08f, 1.0f, 0.5f } },
 
     // ---- FX -----------------------------------------------------------------
 
@@ -837,7 +840,7 @@ inline const Preset presetList[] {
         { 1, 1,  0.0f, -24.0f, 0.35f, 1, 600.0f, 0.45f },
         { 2, 1,  0.0f,  12.0f, 0.2f,  0, 600.0f, 0.45f } },
       2.0f, 2.0f, 1.0f, 3.0f, 0.37f,
-      {}, {}, { 0, 1, 2 },
+      { 1.0f, 1.0f, 1.0f, 0.0f, 0.2f }, {}, { 0, 1, 2 },
       { { true, 0.3f, 0.95f, { { "osc1_position", 0.4f } } } },
       { { true, 1.5f, 2.0f, 2.0f, 1.0f, 3.0f, { { "osc2_cutoff", 0.3f } } } } },
 
@@ -882,7 +885,7 @@ inline const Preset presetList[] {
         { 2, 1,  0.0f, 24.0f, 0.25f, 0, 2000.0f, 0.2f },
         { 3, 1,  0.0f,  0.0f, 0.15f, 2, 2000.0f, 0.2f } },
       0.001f, 1.8f, 0.0f, 2.0f, 0.89f,
-      {}, {}, { 0, 1, 2 },
+      { 1.0f, 1.0f, 1.0f, 0.0f, 0.7f }, {}, { 0, 1, 2 },
       {},
       { { true, 0.4f, 0.2f, 1.8f, 0.0f, 2.0f, { { "osc2_level", 0.25f } } } } },
 
@@ -893,7 +896,7 @@ inline const Preset presetList[] {
         { 1, 1,  0.0f, 12.0f, 0.3f, 0, 8000.0f, 0.1f },
         { 2, 1,  0.0f,  0.0f, 0.0f, 0, 8000.0f, 0.1f } },
       0.001f, 0.1f, 0.7f, 0.05f, 0.31f,
-      {}, {}, { 0, 1, 2 },
+      { 1.0f, 1.0f, 1.0f, 0.0f, 0.7f }, {}, { 0, 1, 2 },
       { { true, 4.0f, 0.0f, { { "osc1_level", 0.2f } } } },
       {} },
 

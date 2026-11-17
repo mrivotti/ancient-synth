@@ -28,6 +28,7 @@ struct Event
     int note;    // or the controller number
     int value = 0;   // a controller's or the wheel's value; for a note on, its velocity from 1 to 127 (0 is 0.8)
     int kind = 0;    // 0 note, 1 controller, 2 pitch wheel
+    int channel = 1; // the MIDI channel, 1 to 16
 };
 
 struct Audio
@@ -62,10 +63,10 @@ Audio render (AncientSynthProcessor& proc, int blockSize, int totalSamples, cons
             if (e.at < start || e.at >= start + n)
                 continue;
 
-            if (e.kind == 1)      midi.addEvent (juce::MidiMessage::controllerEvent (1, e.note, e.value), e.at - start);
-            else if (e.kind == 2) midi.addEvent (juce::MidiMessage::pitchWheel (1, e.value), e.at - start);
-            else if (e.on)        midi.addEvent (juce::MidiMessage::noteOn (1, e.note, e.value > 0 ? (float) e.value / 127.0f : 0.8f), e.at - start);
-            else                  midi.addEvent (juce::MidiMessage::noteOff (1, e.note), e.at - start);
+            if (e.kind == 1)      midi.addEvent (juce::MidiMessage::controllerEvent (e.channel, e.note, e.value), e.at - start);
+            else if (e.kind == 2) midi.addEvent (juce::MidiMessage::pitchWheel (e.channel, e.value), e.at - start);
+            else if (e.on)        midi.addEvent (juce::MidiMessage::noteOn (e.channel, e.note, e.value > 0 ? (float) e.value / 127.0f : 0.8f), e.at - start);
+            else                  midi.addEvent (juce::MidiMessage::noteOff (e.channel, e.note), e.at - start);
         }
 
         proc.processBlock (buffer, midi);
@@ -1185,6 +1186,56 @@ void testPresetTable()
     }
 }
 
+// Pitch Lock: on an MPE note, a bend inside a small zone is ignored, so a note played slightly off stays in tune.
+void testPitchLock()
+{
+    std::printf ("Pitch Lock\n");
+    const int second = 48000;
+
+    // A note on MPE member channel 2, bent by `semitones` (the member channels' default range is 48).
+    auto pitchWith = [&] (float lock, double semitones)
+    {
+        AncientSynthProcessor proc;
+        makeSine (proc);
+        setParam (proc, "pitch_lock", lock);
+        setParam (proc, "amp_sustain", 1.0f);
+        const int wheel = 8192 + (int) std::lround (semitones / 48.0 * 8192.0);
+        const auto a = render (proc, 512, 2 * second,
+                               { { 0, true, 69, 0, 0, 2 }, { 100, true, 0, wheel, 2, 2 } });
+        return frequencyOf (a.left, second / 2, 2 * second - 2000);
+    };
+
+    const double a4 = 440.0;
+    check (std::abs (pitchWith (0.0f, 0.3) - a4 * std::pow (2.0, 0.3 / 12.0)) < 1.5,
+           "no lock: a bend of 0.3 semitones is heard (" + std::to_string (pitchWith (0.0f, 0.3)).substr (0, 5) + " Hz)");
+    check (std::abs (pitchWith (1.0f, 0.3) - a4) < 1.5,
+           "full lock: the same bend is inside the zone and ignored (" + std::to_string (pitchWith (1.0f, 0.3)).substr (0, 5) + " Hz)");
+    check (std::abs (pitchWith (0.5f, 0.2) - a4) < 1.5,
+           "half lock: its zone is a quarter of a semitone, so 0.2 is ignored");
+    check (std::abs (pitchWith (1.0f, 1.5) - a4 * std::pow (2.0, 1.0 / 12.0)) < 2.0,
+           "past the zone the pitch follows the bend, less the zone: 1.5 semitones plays 1.0 (" + std::to_string (pitchWith (1.0f, 1.5)).substr (0, 5) + " Hz)");
+    check (std::abs (pitchWith (1.0f, -1.5) - a4 * std::pow (2.0, -1.0 / 12.0)) < 2.0, "and the same downwards");
+
+    // Presets: the tuned instruments lock, the effects that need free pitch don't, and loading sets the value.
+    auto lockOf = [&] (const char* name)
+    {
+        AncientSynthProcessor proc;
+        for (int p = 0; p < ancient::numPresets; ++p)
+            if (juce::String (ancient::presetList[p].name) == name)
+                proc.loadPreset (p);
+        return proc.apvts.getRawParameterValue ("pitch_lock")->load();
+    };
+    check (lockOf ("Electric Piano") > 0.5f && lockOf ("Marimba") > 0.5f && lockOf ("Sub Bass") > 0.5f,
+           "tuned instruments (Electric Piano, Marimba, Sub Bass) load with a firm lock");
+    check (lockOf ("Brass Lead") < lockOf ("Brass Section") && lockOf ("Laser Zap") == 0.0f,
+           "a solo lead locks less than a section, and Laser Zap stays free");
+
+    int unlocked = 0;
+    for (const auto& preset : ancient::presetList)
+        unlocked += preset.depth.lock <= 0.0f;
+    check (unlocked <= 4, "only the Default patch and effects that need free pitch have no lock (" + std::to_string (unlocked) + " presets)");
+}
+
 void testStandardMidi()
 {
     std::printf ("Standard MIDI\n");
@@ -1346,6 +1397,7 @@ int main (int argc, char** argv)
     testVoiceModes();
     testVelocity();
     testPresetTable();
+    testPitchLock();
     testStandardMidi();
 
     std::printf ("\n%d check%s failed\n", failures, failures == 1 ? "" : "s");
