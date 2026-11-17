@@ -299,6 +299,56 @@ void makeSine (AncientSynthProcessor& proc)
         setParam (proc, id, 0.0f);
 }
 
+// Switching an effect off empties it: turning it back on with no notes playing is silent.
+void testEffectsFlush()
+{
+    std::printf ("Effects\n");
+    const int second = 48000;
+
+    for (const char* effect : { "delay", "reverb" })
+    {
+        AncientSynthProcessor proc;
+        makeSine (proc);
+        const juce::String name (effect);
+        setParam (proc, name + "_mix", 0.5f);
+        if (name == "delay")
+            setParam (proc, "delay_feedback", 0.85f);
+        else
+        {
+            setParam (proc, "reverb_size", 1.0f);      // the longest tail
+            setParam (proc, "reverb_damping", 0.0f);
+        }
+
+        // A note rings into the effect, the effect is switched off, then on again with nothing playing.
+        proc.prepareToPlay (sampleRate, 512);
+        juce::AudioBuffer<float> buffer (2, 512);
+        auto run = [&] (int blocks, bool note)
+        {
+            double rms = 0.0;
+            for (int b = 0; b < blocks; ++b)
+            {
+                juce::MidiBuffer midi;
+                if (b == 0 && note)
+                    midi.addEvent (juce::MidiMessage::noteOn (1, 69, 0.8f), 0);
+                if (b == blocks / 4 && note)
+                    midi.addEvent (juce::MidiMessage::noteOff (1, 69), 0);
+                buffer.clear();
+                proc.processBlock (buffer, midi);
+                if (b >= blocks - 8)
+                    rms = std::max (rms, (double) buffer.getRMSLevel (0, 0, 512));
+            }
+            return rms;
+        };
+
+        run (second / 512, true);
+        setParam (proc, name + "_mix", 0.0f);
+        run (10, false);
+        setParam (proc, name + "_mix", 0.5f);
+        const double after = run (second / 512, false);
+        check (after < 1.0e-4, name.toStdString() + ": nothing old comes back when it is switched on again");
+    }
+}
+
 void testStandardMidi()
 {
     std::printf ("Standard MIDI\n");
@@ -396,6 +446,7 @@ int main (int argc, char** argv)
 
     testPresets();
     testPresetsAreDeterministic();
+    testEffectsFlush();
     testStandardMidi();
 
     std::printf ("\n%d check%s failed\n", failures, failures == 1 ? "" : "s");
