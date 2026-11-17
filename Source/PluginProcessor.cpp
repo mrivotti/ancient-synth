@@ -1010,7 +1010,18 @@ void AncientSynthProcessor::noteOff (int note, int channel)
     if (sustainDown (channel))
         sustained[(size_t) (released - voices.data())] = true;
     else
+    {
         released->noteOff();
+
+        // The member channel is free for the next note: its pressure and slide go back to rest, so
+        // they don't carry over. A controller sends them before its next note-on, so they still arrive in time.
+        if (mpeActive() && isMpeMember (channel))
+        {
+            auto& c = mpeChannels[(size_t) channel];
+            c.pressure = 0.0f;
+            c.slide = 0.0f;
+        }
+    }
 }
 
 // Whether the sustain pedal holds notes on this channel. In an MPE zone the pedal on the zone's
