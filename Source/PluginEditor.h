@@ -874,7 +874,8 @@ private:
               titleBox ("LFO " + juce::String (lfoIndex + 1), ancient::theme::lfoColour (lfo), 14.0f),
               tile (processor.apvts, lfoIndex, std::move (onDrag)),
               mode (processor.apvts, ancient::lfoModeId (lfoIndex), "Mode"),
-              shape (processor.apvts, ancient::lfoShapeId (lfoIndex), "Shape")
+              shape (processor.apvts, ancient::lfoShapeId (lfoIndex), "Shape"),
+              phase (processor.apvts, ancient::lfoKeyId (lfoIndex), "Phase")
         {
             rateLabel.setText ("RATE", juce::dontSendNotification);
             rateLabel.setFont (ancient::theme::mono (11.0f));
@@ -930,6 +931,7 @@ private:
             addAndMakeVisible (divBox);
             addAndMakeVisible (mode);
             addAndMakeVisible (shape);
+            addAndMakeVisible (phase);
             addAndMakeVisible (assignedTitle);
             addAndMakeVisible (viewport);
 
@@ -960,8 +962,10 @@ private:
             row.removeFromLeft (8);
 
             auto top = row.removeFromTop (48);
-            mode.setBounds (top.removeFromLeft (top.getWidth() / 2).reduced (2, 0));
-            shape.setBounds (top.reduced (2, 0));
+            const int third = top.getWidth() / 3;
+            mode.setBounds (top.removeFromLeft (third).reduced (2, 0));
+            shape.setBounds (top.removeFromLeft (third).reduced (2, 0));
+            phase.setBounds (top.reduced (2, 0));
             row.removeFromTop (6);
 
             auto syncRow = row.removeFromTop (26);
@@ -1056,6 +1060,7 @@ private:
         std::unique_ptr<ComboAttachment> divAttachment;
         Choice mode;
         Choice shape;
+        Choice phase;   // Free, or Per note: every note has its own LFO that starts with it
         juce::Label assignedTitle;
         std::unique_ptr<SliderAttachment> rateAttachment;
 

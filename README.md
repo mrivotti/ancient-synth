@@ -36,6 +36,8 @@ The **modulation** column on the right has nine sources, switched with the tabs 
 
 The three start at different rates and shapes.
 
+- **Phase:** Free (the default) runs one LFO for every note, wherever it happens to be. Per note gives every note its own LFO, which starts at the beginning of its cycle when the note starts, so each note gets the same vibrato, tremolo or wobble from the start. Per note counts the cycle from the note, even in Tempo mode. The tile shows the newest note's LFO. Vibrato Lead, Tremolo Strings, Fold Shriek and Riser FX use it.
+
 - **Assign:** drag an LFO's tile onto any knob. The knob outlines while you hover, and gets a 50% amount on drop.
 - **Amount:** each LFO's ASSIGNED list shows the knobs it's on, with a bipolar slider from -100% to +100%. Negative values invert the sweep. The `x` button removes an assignment.
 - **Stacking:** a knob can have more than one LFO. Their contributions add up, and the total is clamped to the knob's range.

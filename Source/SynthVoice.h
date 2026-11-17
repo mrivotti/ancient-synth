@@ -460,6 +460,7 @@ public:
 
         for (auto& m : modEnvs)
             m.trigger();
+        lfoPhases.fill (0.0);
 
         env.noteOn();
     }
@@ -501,6 +502,19 @@ public:
     }
 
     float getModValue (int i) const noexcept { return modEnvs[(size_t) i].value(); }
+
+    // This voice's own LFOs, for the ones set to Per note. Each starts at the beginning of its cycle with the
+    // note and moves on by `steps` (a fraction of a cycle) for each step of the audio.
+    void advanceLfos (const std::array<double, numLfos>& steps) noexcept
+    {
+        for (size_t l = 0; l < (size_t) numLfos; ++l)
+        {
+            lfoPhases[l] += steps[l];
+            lfoPhases[l] -= std::floor (lfoPhases[l]);
+        }
+    }
+
+    float getLfoValue (int l, Wave shape) const noexcept { return oscSample (shape, lfoPhases[(size_t) l], 0.0); }
 
     // The wavetable Position this voice is playing now, 0..1 before the morph is added.
     double getPosition (int o) const noexcept { return positionSmoothed[(size_t) o]; }
@@ -759,6 +773,7 @@ private:
     bool pendingOff = false;   // and was released before it could start
 
     std::array<ModEnvelope, numAdsrs> modEnvs;
+    std::array<double, numLfos> lfoPhases {};   // where each of this voice's LFOs is in its cycle, 0..1
 
     SynthSettings settings;
     MpeExpression expression;

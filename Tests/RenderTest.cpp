@@ -719,6 +719,47 @@ void testAmpEnvelope()
     check (largestStep < 0.001, "no jump anywhere in the release (largest step " + std::to_string (largestStep).substr (0, 8) + ")");
 }
 
+// A Per note LFO starts its cycle with each note; a free one is wherever it happens to be.
+void testPerNoteLfo()
+{
+    std::printf ("LFO\n");
+
+    // A saw LFO at 1 Hz on the level: at the start of its cycle the level is at its lowest, so the
+    // note starts silent. A note struck half a second in finds a free LFO at the middle of its cycle.
+    auto startLevel = [&] (int perNote, int noteAt)
+    {
+        AncientSynthProcessor proc;
+        makeSine (proc);
+        setParam (proc, "osc1_level", 0.5f);
+        setParam (proc, "master", 0.5f);
+        setParam (proc, "lfo_shape", 2);        // saw
+        setParam (proc, "lfo_rate", 1.0f);
+        setParam (proc, "lfo_key", (float) perNote);
+        setParam (proc, "mod_osc1_level", 0.5f);
+        const auto a = render (proc, 512, 48000, { { noteAt, true, 69 } });
+        return rmsOf (a.left, (size_t) noteAt + 200, (size_t) noteAt + 1500);
+    };
+
+    const double free = startLevel (0, 24000), perNote = startLevel (1, 24000);
+    check (perNote < 0.25 * free,
+           "Per note: a note struck mid-cycle still starts at the beginning of the LFO (" + std::to_string (perNote).substr (0, 6) + " against " + std::to_string (free).substr (0, 6) + " free)");
+
+    // Two notes at different times each have their own LFO, so each starts quiet.
+    AncientSynthProcessor proc;
+    makeSine (proc);
+    setParam (proc, "osc1_level", 0.5f);
+    setParam (proc, "master", 0.5f);
+    setParam (proc, "lfo_shape", 2);
+    setParam (proc, "lfo_rate", 1.0f);
+    setParam (proc, "lfo_key", 1);
+    setParam (proc, "mod_osc1_level", 0.5f);
+    const auto b = render (proc, 512, 48000, { { 0, true, 57 }, { 24000, true, 69 } });
+    // The second note is at 440 Hz: measure it by its frequency's level, apart from the first (at 220 Hz).
+    const double second = levelAt (std::vector<float> (b.left.begin() + 24200, b.left.begin() + 25700), 440.0);
+    const double later = levelAt (std::vector<float> (b.left.begin() + 36000, b.left.begin() + 37500), 440.0);
+    check (second < 0.4 * later, "the second note's own LFO starts from the beginning, quiet then louder");
+}
+
 void testStandardMidi()
 {
     std::printf ("Standard MIDI\n");
@@ -847,6 +888,7 @@ int main (int argc, char** argv)
     testReverb();
     testDelaySync();
     testAmpEnvelope();
+    testPerNoteLfo();
     testStandardMidi();
 
     std::printf ("\n%d check%s failed\n", failures, failures == 1 ? "" : "s");

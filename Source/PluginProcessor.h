@@ -89,7 +89,7 @@ private:
         ModulatedParam voices, detune, pitch, level, cutoff, resonance, position;
     };
 
-    struct LfoParams { std::atomic<float>* shape; std::atomic<float>* rate; std::atomic<float>* mode; std::atomic<float>* division; };
+    struct LfoParams { std::atomic<float>* shape; std::atomic<float>* rate; std::atomic<float>* mode; std::atomic<float>* division; std::atomic<float>* key; };
     struct RandomParams { std::atomic<float>* rate; std::atomic<float>* smooth; };
     struct AdsrParams { std::atomic<float>* delay; std::atomic<float>* attack; std::atomic<float>* decay;
                         std::atomic<float>* sustain; std::atomic<float>* release; };
@@ -182,6 +182,9 @@ private:
     void readHost();
 
     std::array<double, ancient::numLfos> lfoPhase {};
+    std::array<double, ancient::numLfos> lfoStep {};   // how far each LFO moves in one step, as a fraction of its cycle
+    std::array<ancient::Wave, ancient::numLfos> lfoShape {};
+    std::array<bool, ancient::numLfos> lfoPerNote {};  // set to Per note: every voice has its own
 
     // Random sources: the phase of each pick, the value it is heading to, and the value now.
     std::array<double, ancient::numRandoms> randomPhase {};

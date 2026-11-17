@@ -87,6 +87,12 @@ inline juce::String lfoModeId (int lfo)
     return lfo == 0 ? juce::String ("lfo_mode") : "lfo" + juce::String (lfo + 1) + "_mode";
 }
 
+// Whether an LFO runs freely (0) or restarts with every note, each voice having its own (1).
+inline juce::String lfoKeyId (int lfo)
+{
+    return lfo == 0 ? juce::String ("lfo_key") : "lfo" + juce::String (lfo + 1) + "_key";
+}
+
 inline juce::String lfoDivisionId (int lfo)
 {
     return lfo == 0 ? juce::String ("lfo_division") : "lfo" + juce::String (lfo + 1) + "_division";
@@ -255,6 +261,8 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
                                                             StringArray { "Sine", "Triangle", "Saw", "Square" }, defaultShape[l]));
         layout.add (std::make_unique<AudioParameterChoice> (pid (lfoModeId (l)), name + "Mode",
                                                             StringArray { "Hz", "Seconds", "Tempo" }, 0));
+        layout.add (std::make_unique<AudioParameterChoice> (pid (lfoKeyId (l)), name + "Phase",
+                                                            StringArray { "Free", "Per note" }, 0));
         layout.add (std::make_unique<AudioParameterChoice> (pid (lfoDivisionId (l)), name + "Division",
                                                             StringArray { "4 bars", "2 bars", "1 bar", "1/2", "1/4", "1/8", "1/16", "1/32" },
                                                             defaultLfoDivision));

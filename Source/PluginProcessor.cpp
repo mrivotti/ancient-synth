@@ -54,6 +54,7 @@ void applyPreset (juce::AudioProcessorValueTreeState& apvts, const ancient::Pres
         setParam (apvts, lfoModeId (l),     (float) lfo.mode);
         setParam (apvts, lfoRateId (l),     lfo.rate);
         setParam (apvts, lfoDivisionId (l), (float) lfo.division);
+        setParam (apvts, lfoKeyId (l),      lfo.perNote ? 1.0f : 0.0f);
 
         for (const auto& target : modTargets())
             setParam (apvts, modId (target.paramId, l), 0.0f);
@@ -200,7 +201,7 @@ void AncientSynthProcessor::cacheParameters()
     masterParam = makeModulated ("master");
 
     for (int l = 0; l < numLfos; ++l)
-        lfoParams[(size_t) l] = { raw (lfoShapeId (l)), raw (lfoRateId (l)), raw (lfoModeId (l)), raw (lfoDivisionId (l)) };
+        lfoParams[(size_t) l] = { raw (lfoShapeId (l)), raw (lfoRateId (l)), raw (lfoModeId (l)), raw (lfoDivisionId (l)), raw (lfoKeyId (l)) };
 
     for (int i = 0; i < numRandoms; ++i)
         randomParams[(size_t) i] = { raw (randomRateId (i)), raw (randomSmoothId (i)) };
@@ -379,6 +380,8 @@ void AncientSynthProcessor::updateLfo (int numSamples)
         const int mode = juce::jlimit (0, 2, juce::roundToInt (lp.mode->load()));
 
         auto& phase = lfoPhase[(size_t) l];
+        lfoShape[(size_t) l] = shapes[shapeIndex];
+        lfoPerNote[(size_t) l] = lp.key->load() >= 0.5f;
 
         if (mode == 2)
         {
@@ -388,16 +391,19 @@ void AncientSynthProcessor::updateLfo (int numSamples)
                                                juce::roundToInt (lp.division->load()));
             const double beatsPerCycle = lfoDivisionBeats[division];
 
+            lfoStep[(size_t) l] = (hostBpm / 60.0) * secondsPerBlock / beatsPerCycle;
+
             if (hostHasPpq)
                 phase = (hostPpq + (double) samplesIntoBlock / sampleRate * hostBpm / 60.0) / beatsPerCycle;
             else
-                phase += (hostBpm / 60.0) * secondsPerBlock / beatsPerCycle;
+                phase += lfoStep[(size_t) l];
         }
         else
         {
             // Hz: the value is the frequency. Seconds: the value is the cycle length.
             const double hz = mode == 1 ? 1.0 / (double) speed : (double) speed;
-            phase += hz * secondsPerBlock;
+            lfoStep[(size_t) l] = hz * secondsPerBlock;
+            phase += lfoStep[(size_t) l];
         }
 
         phase -= std::floor (phase);
@@ -604,12 +610,17 @@ void AncientSynthProcessor::renderVoices (juce::AudioBuffer<float>& buffer, int 
             if (! v.isActive())
                 continue;
 
-            // Each voice reads its settings with its own ADSR values, so every note has its own envelopes.
+            // Each voice reads its settings with its own ADSR values, so every note has its own envelopes,
+            // and with its own LFO for the LFOs set to Per note.
             v.advanceMod (n, shapes, gates);
+            v.advanceLfos (lfoStep);
 
             auto values = sourceValue;
             for (int i = 0; i < numAdsrs; ++i)
                 values[(size_t) adsrSource (i)] = v.getModValue (i);
+            for (int l = 0; l < numLfos; ++l)
+                if (lfoPerNote[(size_t) l])
+                    values[(size_t) l] = v.getLfoValue (l, lfoShape[(size_t) l]);
 
             v.setSettings (readSettings (values));
             v.render (buffer, start + done, n);
@@ -624,6 +635,15 @@ void AncientSynthProcessor::renderVoices (juce::AudioBuffer<float>& buffer, int 
             sourceValue[s] = newest != nullptr ? newest->getModValue (i) : adsrLevel[(size_t) i];
             sourceOut[s].store (sourceValue[s]);
         }
+
+        // A Per note LFO shows the newest note's, or the free-running one when nothing sounds.
+        if (newest != nullptr)
+            for (int l = 0; l < numLfos; ++l)
+                if (lfoPerNote[(size_t) l])
+                {
+                    sourceValue[(size_t) l] = newest->getLfoValue (l, lfoShape[(size_t) l]);
+                    sourceOut[(size_t) l].store (sourceValue[(size_t) l]);
+                }
 
         // The settings without a voice's own envelopes: the master gain, and the Position to show.
         const auto base = readSettings (sourceValue);
