@@ -196,6 +196,15 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
                                                             StringArray { "Filter 1", "Filter 2", "Filter 3" }, o));
         layout.add (std::make_unique<AudioParameterChoice> (pid (oscId (o, "filter_type")), "Filter " + String (o + 1) + " Type",
                                                             filterNames, defaultFilter[o]));
+        layout.add (std::make_unique<AudioParameterChoice> (pid (oscId (o, "slope")), "Filter " + String (o + 1) + " Slope",
+                                                            StringArray { "12 dB", "24 dB" }, 0));
+        // Key tracking: how far the cutoff follows the note. 1 moves it an octave for every octave played,
+        // from middle C; 0 leaves it where it is.
+        layout.add (std::make_unique<AudioParameterFloat> (pid (oscId (o, "keytrack")), "Filter " + String (o + 1) + " Key Track",
+                                                           NormalisableRange<float> (0.0f, 1.0f), 0.0f));
+        // Drive: saturates the signal on its way into the filter.
+        layout.add (std::make_unique<AudioParameterFloat> (pid (oscId (o, "drive")), "Filter " + String (o + 1) + " Drive",
+                                                           NormalisableRange<float> (0.0f, 1.0f), 0.0f));
         layout.add (std::make_unique<AudioParameterFloat> (pid (oscId (o, "cutoff")), name + "Cutoff",
                                                            NormalisableRange<float> (20.0f, 20000.0f, 0.0f, 0.3f),
                                                            900.0f));

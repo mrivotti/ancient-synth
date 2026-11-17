@@ -27,6 +27,9 @@ void applyPreset (juce::AudioProcessorValueTreeState& apvts, const ancient::Pres
         setParam (apvts, oscId (o, "resonance"),   s.resonance);
         setParam (apvts, oscId (o, "table"),       (float) s.table);
         setParam (apvts, oscId (o, "position"),    s.position);
+        setParam (apvts, oscId (o, "slope"),       (float) s.slope);
+        setParam (apvts, oscId (o, "keytrack"),    s.keyTrack);
+        setParam (apvts, oscId (o, "drive"),       s.drive);
     }
 
     setParam (apvts, "amp_attack",  preset.attack);
@@ -185,6 +188,9 @@ void AncientSynthProcessor::cacheParameters()
         p.route      = raw (oscRouteId (o));
         p.filterType = raw (oscId (o, "filter_type"));
         p.table      = raw (oscId (o, "table"));
+        p.slope      = raw (oscId (o, "slope"));
+        p.keyTrack   = raw (oscId (o, "keytrack"));
+        p.drive      = raw (oscId (o, "drive"));
         p.voices     = makeModulated (oscId (o, "voices"));
         p.detune     = makeModulated (oscId (o, "detune"));
         p.pitch      = makeModulated (oscId (o, "pitch"));
@@ -953,6 +959,9 @@ SynthSettings AncientSynthProcessor::readSettings (const std::array<float, numSo
         os.cutoffHz       = modded (p.cutoff, values);
         os.resonance      = modded (p.resonance, values);
         os.table          = juce::roundToInt (p.table->load());
+        os.steep          = p.slope->load() >= 0.5f;
+        os.keyTrack       = p.keyTrack->load();
+        os.drive          = p.drive->load();
         os.position       = modded (p.position, values);
     }
 

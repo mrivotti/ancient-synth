@@ -760,6 +760,120 @@ void testPerNoteLfo()
     check (second < 0.4 * later, "the second note's own LFO starts from the beginning, quiet then louder");
 }
 
+void testFilter()
+{
+    std::printf ("Filter\n");
+    const int second = 48000;
+
+    // How much a sine at `hz` comes through a low pass at 500 Hz, in dB: one stage, or two in a row.
+    auto gainAt = [&] (double hz, bool two)
+    {
+        ancient::StateVariableFilter first, next;
+        first.setCoefficients (500.0f, 0.7071f, (float) sampleRate);
+        next.setCoefficients (500.0f, 0.7071f, (float) sampleRate);
+        double in = 0.0, out = 0.0;
+        for (int i = 0; i < second; ++i)
+        {
+            float x = (float) std::sin (2.0 * juce::MathConstants<double>::pi * hz * i / sampleRate);
+            float y = first.process (0, x, ancient::FilterType::LowPass);
+            if (two)
+                y = next.process (0, y, ancient::FilterType::LowPass);
+            if (i > second / 2)
+            {
+                in += (double) x * x;
+                out += (double) y * y;
+            }
+        }
+        return 10.0 * std::log10 (out / in);
+    };
+    const double one = gainAt (4000.0, false), two = gainAt (4000.0, true);
+    check (std::abs (two - 2.0 * one) < 3.0 && one < -30.0, "two stages are twice as steep: " + std::to_string ((int) one) + " dB at 3 octaves up becomes " + std::to_string ((int) two) + " dB");
+
+    // Through the synth: a saw at 220 Hz, low pass at 800 Hz. The 24 dB slope cuts the highs far more.
+    auto sawHigh = [&] (int steep)
+    {
+        AncientSynthProcessor proc;
+        proc.loadPreset (0);
+        setParam (proc, "osc1_wave", 0);
+        setParam (proc, "osc1_voices", 1);
+        setParam (proc, "osc1_level", 0.5f);
+        setParam (proc, "osc2_level", 0.0f);
+        setParam (proc, "osc3_level", 0.0f);
+        setParam (proc, "osc1_cutoff", 800.0f);
+        setParam (proc, "osc1_resonance", 0.1f);
+        setParam (proc, "osc1_slope", (float) steep);
+        setParam (proc, "master", 0.5f);
+        setParam (proc, "amp_attack", 0.001f);
+        const auto a = render (proc, 512, second, { { 0, true, 57 } });
+        const std::vector<float> tail (a.left.begin() + 24000, a.left.begin() + 40000);
+        return levelAt (tail, 220.0 * 11.0);   // the 11th harmonic, about 2.4 kHz
+    };
+    const double high12 = sawHigh (0), high24 = sawHigh (1);
+    check (high24 < 0.25 * high12, "24 dB: the 2.4 kHz of a saw is " + std::to_string ((int) (20.0 * std::log10 (high12 / high24))) + " dB lower than at 12 dB");
+
+    // Key tracking: with it, a note two octaves above middle C opens the cutoff by two octaves, so more gets through.
+    auto brightness = [&] (float track)
+    {
+        AncientSynthProcessor proc;
+        proc.loadPreset (0);
+        setParam (proc, "osc1_wave", 0);
+        setParam (proc, "osc1_voices", 1);
+        setParam (proc, "osc1_level", 0.5f);
+        setParam (proc, "osc2_level", 0.0f);
+        setParam (proc, "osc3_level", 0.0f);
+        setParam (proc, "osc1_cutoff", 1000.0f);
+        setParam (proc, "osc1_resonance", 0.1f);
+        setParam (proc, "osc1_keytrack", track);
+        setParam (proc, "master", 0.5f);
+        setParam (proc, "amp_attack", 0.001f);
+        const auto a = render (proc, 512, second, { { 0, true, 84 } });   // C6, 1046 Hz
+        const std::vector<float> tail (a.left.begin() + 24000, a.left.begin() + 40000);
+        return levelAt (tail, 3.0 * 1046.5);   // its third harmonic: a fixed cutoff of 1 kHz would cut it
+    };
+    const double fixedCutoff = brightness (0.0f), tracked = brightness (1.0f);
+    check (tracked > 3.0 * fixedCutoff, "key tracking opens the cutoff with the note: a high note's 3rd harmonic is " + std::to_string (tracked / fixedCutoff).substr (0, 4) + " times louder");
+
+    // And an octave up on the keyboard moves the tracked filter's response exactly one octave: the same
+    // saw, an octave higher, is filtered the same way (twice the frequency, twice the cutoff).
+    auto relative = [&] (int note)
+    {
+        AncientSynthProcessor proc;
+        proc.loadPreset (0);
+        setParam (proc, "osc1_wave", 0);
+        setParam (proc, "osc1_voices", 1);
+        setParam (proc, "osc1_level", 0.5f);
+        setParam (proc, "osc2_level", 0.0f);
+        setParam (proc, "osc3_level", 0.0f);
+        setParam (proc, "osc1_resonance", 0.1f);
+        setParam (proc, "osc1_cutoff", 1200.0f);
+        setParam (proc, "osc1_keytrack", 1.0f);
+        setParam (proc, "master", 0.5f);
+        setParam (proc, "amp_attack", 0.001f);
+        const auto a = render (proc, 512, second, { { 0, true, note } });
+        return rmsOf (a.left, 24000, 40000);
+    };
+    const double c4 = relative (60), c5 = relative (72);
+    check (std::abs (c4 - c5) / c4 < 0.08, "fully tracked, notes an octave apart are filtered alike (" + std::to_string (c4).substr (0, 6) + " and " + std::to_string (c5).substr (0, 6) + ")");
+
+    // Drive: a clean sine through a wide open filter gains harmonics with the drive up, and none without it.
+    auto thirdHarmonic = [&] (float drive)
+    {
+        AncientSynthProcessor proc;
+        makeSine (proc);
+        setParam (proc, "osc1_level", 0.5f);
+        setParam (proc, "osc1_filter_type", 1);
+        setParam (proc, "osc1_cutoff", 12000.0f);
+        setParam (proc, "osc1_resonance", 0.0f);
+        setParam (proc, "osc1_drive", drive);
+        setParam (proc, "master", 0.5f);
+        const auto a = render (proc, 512, second, { { 0, true, 57 } });
+        const std::vector<float> tail (a.left.begin() + 24000, a.left.begin() + 40000);
+        return 20.0 * std::log10 (levelAt (tail, 660.0) / levelAt (tail, 220.0) + 1.0e-9);
+    };
+    const double clean = thirdHarmonic (0.0f), driven = thirdHarmonic (1.0f);
+    check (clean < -45.0 && driven > -30.0, "drive adds harmonics: the 3rd is " + std::to_string ((int) clean) + " dB without, " + std::to_string ((int) driven) + " dB with");
+}
+
 void testStandardMidi()
 {
     std::printf ("Standard MIDI\n");
@@ -889,6 +1003,7 @@ int main (int argc, char** argv)
     testDelaySync();
     testAmpEnvelope();
     testPerNoteLfo();
+    testFilter();
     testStandardMidi();
 
     std::printf ("\n%d check%s failed\n", failures, failures == 1 ? "" : "s");

@@ -26,6 +26,14 @@ Position moves through the frames, so the timbre morphs as you turn the knob. Ea
 
 The **filters** form their own row under the waves. There are three, each with a type (Off, Low Pass, High Pass or Band Pass; a topology-preserving state variable filter), a cutoff (20 Hz to 20 kHz) and a resonance. Waves routed to the same filter are summed and filtered together, so all three waves can share one filter, or each can have its own. A filter set to Off passes its waves straight through. The filtered output is shaped by a shared amplitude ADSR. Sixteen-voice polyphony with voice stealing.
 
+Each filter also has:
+
+- **Slope:** 12 dB or 24 dB per octave. 24 dB is two filters in a row at the same cutoff, the first gentle and the second taking the resonance, so the peak is the same and the slope is twice as steep.
+- **Key:** key tracking. At 1 the cutoff moves an octave for every octave you play, from middle C, so a note's brightness stays the same across the keyboard; at 0 the cutoff stays where it is.
+- **Drive:** saturates the signal on its way into the filter, with an anti-aliased clipper, and keeps the level close to constant. It adds warmth at low settings and grit at high ones.
+
+All three default to off (12 dB, 0, 0), so existing patches sound the same. Acid Bass uses 24 dB, Reese Bass uses Drive, and Pluck, Saw Lead and Brass Stab use Key tracking.
+
 ## Modulation
 
 The **modulation** column on the right has nine sources, switched with the tabs at the top: LFO 1 to 3, RND 1 to 3 and ADSR 1 to 3. Each has its own panel. The LFOs are described here: Each has a shape (Sine, Triangle, Saw or Square) and a rate, set by its **Mode**:
