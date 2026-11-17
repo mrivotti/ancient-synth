@@ -3,6 +3,7 @@
 //   AncientSynthTests              run every check
 //   AncientSynthTests --snapshot=file.png [--tab=EFFECTS]   draw the editor, with the wheels moved, to a PNG
 //   AncientSynthTests --dump-presets=file   write every preset's parameter values to a file, to compare versions
+//   AncientSynthTests --headroom   play a six-note chord at full velocity through every preset and report which reach the clipper
 //   AncientSynthTests --loudness   print each preset's loudness, and the master that would hit the target
 //                                  (add --target=-18 to set the target, in LUFS)
 //
@@ -1236,6 +1237,123 @@ void testPitchLock()
     check (unlocked <= 4, "only the Default patch and effects that need free pitch have no lock (" + std::to_string (unlocked) + " presets)");
 }
 
+// The output limiter: it keeps loud chords under the ceiling without distorting them, and lets go afterwards.
+void testLimiter()
+{
+    std::printf ("Output limiter\n");
+
+    auto limited = [&] (std::vector<float> signal)
+    {
+        ancient::OutputLimiter limiter;
+        limiter.prepare (sampleRate);
+        std::vector<float> right = signal;
+        for (size_t start = 0; start < signal.size(); start += 512)
+        {
+            const int n = (int) std::min<size_t> (512, signal.size() - start);
+            limiter.process (signal.data() + start, right.data() + start, n);
+        }
+        return signal;
+    };
+    const int latency = (int) std::lround (0.002 * sampleRate);
+    const double pi2 = 2.0 * juce::MathConstants<double>::pi;
+
+    // Never past the ceiling, whatever comes in.
+    {
+        juce::Random random (3);
+        std::vector<float> noise (96000);
+        for (auto& v : noise)
+            v = 3.0f * (random.nextFloat() * 2.0f - 1.0f);
+        const auto out = limited (noise);
+        float peak = 0.0f;
+        for (float v : out)
+            peak = std::max (peak, std::abs (v));
+        check (peak <= ancient::OutputLimiter::ceiling + 1.0e-4f, "loud noise at 3x full scale never passes the ceiling (peak " + std::to_string (peak).substr (0, 5) + ")");
+    }
+
+    // Quiet signals come out untouched, just later.
+    {
+        std::vector<float> sine (48000);
+        for (size_t i = 0; i < sine.size(); ++i)
+            sine[i] = 0.5f * (float) std::sin (pi2 * 440.0 * (double) i / sampleRate);
+        const auto out = limited (sine);
+        double worst = 0.0;
+        for (size_t i = (size_t) latency; i < sine.size(); ++i)
+            worst = std::max (worst, (double) std::abs (out[i] - sine[i - (size_t) latency]));
+        check (worst < 1.0e-6, "below the ceiling the signal is unchanged, " + std::to_string (latency) + " samples later");
+    }
+
+    // A sine well over the ceiling comes out as a clean sine, turned down: no harmonics, unlike a clipper.
+    {
+        std::vector<float> loud (96000);
+        for (size_t i = 0; i < loud.size(); ++i)
+            loud[i] = 1.6f * (float) std::sin (pi2 * 220.0 * (double) i / sampleRate);
+
+        const auto out = limited (loud);
+        auto clipped = loud;
+        std::vector<float> clipRight = loud;
+        ancient::applyOutputSafety (clipped.data(), clipRight.data(), (int) clipped.size());
+
+        auto thirdDb = [&] (const std::vector<float>& x)
+        {
+            const std::vector<float> tail (x.begin() + 48000, x.begin() + 48000 + 22000);
+            return 20.0 * std::log10 (levelAt (tail, 660.0) / levelAt (tail, 220.0) + 1.0e-9);
+        };
+        // The same sine through a plain clipper at 0.8, as the output stage used to be.
+        std::vector<float> oldClip = loud;
+        for (auto& v : oldClip)
+        {
+            const float a = std::abs (v);
+            if (a > 0.8f)
+                v = (v < 0.0f ? -1.0f : 1.0f) * (0.8f + 0.2f * std::tanh ((a - 0.8f) / 0.2f));
+        }
+        check (thirdDb (out) < thirdDb (oldClip) - 20.0,
+               "a sine at 1.6x full scale: 3rd harmonic " + std::to_string ((int) thirdDb (out)) + " dB limited, " + std::to_string ((int) thirdDb (oldClip)) + " dB clipped");
+    }
+
+    // After a loud passage it lets go, so the next quiet part isn't left turned down.
+    {
+        std::vector<float> signal (96000);
+        for (size_t i = 0; i < signal.size(); ++i)
+            signal[i] = (i < 24000 ? 2.0f : 0.3f) * (float) std::sin (pi2 * 220.0 * (double) i / sampleRate);
+        const auto out = limited (signal);
+        const std::vector<float> tail (out.begin() + 72000, out.end() - 1000);
+        const double level = levelAt (tail, 220.0);
+        check (std::abs (level - 0.3) < 0.006, "it lets go afterwards: a 0.3 sine is back to " + std::to_string (level).substr (0, 5) + " within 1.0 s");
+    }
+
+    // The plugin reports the delay to the host, and a six-note chord at full velocity stays under the ceiling.
+    {
+        AncientSynthProcessor proc;
+        proc.prepareToPlay (sampleRate, 512);
+        check (proc.getLatencySamples() == latency, "the plugin reports " + std::to_string (proc.getLatencySamples()) + " samples of latency to the host");
+    }
+
+    int over = 0;
+    std::string who;
+    for (int p = 0; p < ancient::numPresets; ++p)
+    {
+        AncientSynthProcessor proc;
+        proc.loadPreset (p);
+        std::vector<Event> events;
+        const int voicing[] { 48, 55, 60, 64, 67, 72 };
+        for (int note : voicing)
+        {
+            events.push_back ({ 0, true, note, 127 });
+            events.push_back ({ 48000 * 2, false, note });
+        }
+        const auto audio = render (proc, 512, 48000 * 3, events);
+        float peak = 0.0f;
+        for (size_t i = 0; i < audio.left.size(); ++i)
+            peak = std::max ({ peak, std::abs (audio.left[i]), std::abs (audio.right[i]) });
+        if (peak > ancient::OutputLimiter::ceiling + 1.0e-3f)
+        {
+            ++over;
+            who += std::string (who.empty() ? "" : ", ") + ancient::presetList[p].name;
+        }
+    }
+    check (over == 0, "no preset passes the ceiling with a six-note chord at full velocity" + (who.empty() ? std::string() : " (over: " + who + ")"));
+}
+
 void testStandardMidi()
 {
     std::printf ("Standard MIDI\n");
@@ -1350,9 +1468,51 @@ int runDumpPresets (const juce::File& file)
     return file.replaceWithText (out) ? 0 : 1;
 }
 
+// How hard each preset is driven by a dense, loud chord: how many samples reach the safety clipper's knee (0.8),
+// and the peak. A preset that does this often sounds clipped when played with a full hand.
+int runHeadroom (int notes, int velocity)
+{
+    std::printf ("%d-note chord at velocity %d\n\n%-22s %7s %14s\n", notes, velocity, "preset", "peak", "limiter down");
+
+    int clipped = 0;
+    for (int p = 0; p < ancient::numPresets; ++p)
+    {
+        AncientSynthProcessor proc;
+        proc.loadPreset (p);
+
+        // A voicing a hand would play: a wide chord around middle C, held for 3 seconds.
+        std::vector<Event> events;
+        const int voicing[] { 48, 55, 60, 64, 67, 72, 76, 79 };
+        for (int i = 0; i < notes; ++i)
+        {
+            events.push_back ({ 0, true, voicing[i % 8], velocity });
+            events.push_back ({ 48000 * 3, false, voicing[i % 8] });
+        }
+
+        proc.clearLimiterLowestGain();
+        const auto audio = render (proc, 512, 48000 * 4, events);
+        double peak = 0.0;
+        for (size_t i = 0; i < audio.left.size(); ++i)
+            for (float v : { audio.left[i], audio.right[i] })
+                peak = std::max (peak, (double) std::abs (v));
+
+        const double reductionDb = -20.0 * std::log10 (proc.limiterLowestGain());
+        if (reductionDb > 0.01)
+            ++clipped;
+        std::printf ("%-22s %7.2f %11.1f dB%s\n", ancient::presetList[p].name, peak, reductionDb, reductionDb > 0.01 ? "  <-- limiter works" : "");
+    }
+
+    std::printf ("\n%d of %d presets need the limiter\n", clipped, ancient::numPresets);
+    return 0;
+}
+
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI juceInit;
+
+    for (int i = 1; i < argc; ++i)
+        if (juce::String (argv[i]) == "--headroom")
+            return runHeadroom (6, 127);
 
     for (int i = 1; i < argc; ++i)
         if (juce::String (argv[i]).startsWith ("--dump-presets="))
@@ -1398,6 +1558,7 @@ int main (int argc, char** argv)
     testVelocity();
     testPresetTable();
     testPitchLock();
+    testLimiter();
     testStandardMidi();
 
     std::printf ("\n%d check%s failed\n", failures, failures == 1 ? "" : "s");

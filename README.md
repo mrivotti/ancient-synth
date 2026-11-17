@@ -131,6 +131,12 @@ The top right has two tabs. **SYNTH** is the sound engine. **EFFECTS** holds the
 
 All effects start off (MIX at 0), and their settings are saved with the project. Choosing an effect preset sets its knobs. Each synth preset sets all four effects, with Off for the ones it doesn't use, so a preset sounds the same whatever you loaded before it. The effect dropdowns show what the preset chose. You can still change the effects after loading.
 
+### Output limiter
+
+The last stage is a lookahead limiter with a ceiling of about -1 dBFS (0.89). When a loud chord pushes the signal past it, the volume is turned down smoothly *before* the peak arrives, so a full hand on the keyboard is made quieter instead of being clipped. It looks 2 ms ahead, which makes the output 2 ms late: the plugin reports that delay to the host (96 samples at 48 kHz) so a DAW can compensate, and below the ceiling the limiter doesn't change the sound at all. It lets go over about 80 ms. A sine at 1.6 times full scale comes out with its 3rd harmonic at -64 dB, against -15 dB when it was clipped. A soft clipper at 0.95 stays behind it as a backstop and normally does nothing.
+
+Preset levels are set for a three-note chord, so playing six notes at full velocity pushes some presets (mostly peaky basses and plucks) past the ceiling and the limiter works for them: `AncientSynthTests --headroom` lists how much, preset by preset.
+
 ## Build (macOS)
 
 Requirements: CMake 3.22+ and the Xcode command line tools. JUCE 9.0.5 is fetched from GitHub on the first build, so you need network access then.

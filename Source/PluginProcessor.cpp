@@ -228,6 +228,10 @@ void AncientSynthProcessor::prepareToPlay (double sr, int /*samplesPerBlock*/)
     outputGate = 1.0f;
     muteRequested = false;
 
+    // The limiter looks ahead, so the output is a couple of milliseconds late: tell the host.
+    limiter.prepare (sr);
+    setLatencySamples (limiter.latencySamples());
+
     driveFx.reset();
     chorusFx.prepare (sr);
     delayFx.prepare (sr);
@@ -307,7 +311,10 @@ void AncientSynthProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
     applyEffects (buffer);
 
     if (buffer.getNumChannels() >= 2)
+    {
+        limiter.process (buffer.getWritePointer (0), buffer.getWritePointer (1), numSamples);
         applyOutputSafety (buffer.getWritePointer (0), buffer.getWritePointer (1), numSamples);
+    }
 
     // A preset or state is being loaded: fade out over a few ms, stay silent until it is done, then fade back in.
     {

@@ -2,6 +2,7 @@
 
 #include <JuceHeader.h>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <vector>
 
@@ -390,12 +391,111 @@ private:
     int preWrite = 0;
 };
 
-// The last stage: a safety clipper. Below the threshold the signal passes untouched; above it the
-// curve bends smoothly toward 1, so the output never goes past full scale, however many voices stack
-// or however hard a resonant filter peaks.
+// The output limiter. When a loud chord pushes the signal past the ceiling, it turns the volume down
+// smoothly *before* the peak gets there, instead of rounding the peak off, so a full hand on the keyboard
+// doesn't sound clipped. It looks 2 ms ahead (the audio is delayed by that much, which the plugin reports to
+// the host), and lets go over about 80 ms. Below the ceiling it does nothing: the signal only comes out later.
+//
+// How it works: for every incoming sample, the gain it needs is ceiling / peak when it is too loud, else 1.
+// The gain actually used is the lowest need within the lookahead window, averaged over that window, so it slides
+// down to exactly what a peak needs by the time the peak is played, and never overshoots.
+class OutputLimiter
+{
+public:
+    static constexpr float ceiling = 0.89f;   // about -1 dBFS
+
+    void prepare (double sr, double lookaheadMs = 2.0, double releaseMs = 80.0)
+    {
+        lookahead = std::max (1, (int) std::lround (lookaheadMs * 0.001 * sr));
+        releaseCoefficient = (float) (1.0 - std::exp (-1.0 / (releaseMs * 0.001 * sr)));
+        const size_t window = (size_t) lookahead + 1;
+        needs.assign (window, 1.0f);
+        lows.assign (window, 1.0f);
+        for (auto& d : delayed)
+            d.assign ((size_t) lookahead, 0.0f);   // exactly as long as the delay: one slot more would be one sample late
+        reset();
+    }
+
+    // How late the output is, in samples: what the host should compensate for.
+    int latencySamples() const noexcept { return lookahead; }
+
+    // The lowest gain it has used since this was last cleared, 1 meaning it never acted. For the tests and meters.
+    float lowestGain() const noexcept { return lowest.load (std::memory_order_relaxed); }
+    void clearLowestGain() noexcept { lowest.store (1.0f, std::memory_order_relaxed); }
+
+    void reset()
+    {
+        std::fill (needs.begin(), needs.end(), 1.0f);
+        std::fill (lows.begin(), lows.end(), 1.0f);
+        for (auto& d : delayed)
+            std::fill (d.begin(), d.end(), 0.0f);
+        position = 0;
+        delayPosition = 0;
+        following = 1.0f;
+    }
+
+    void process (float* left, float* right, int numSamples) noexcept
+    {
+        if (needs.empty())
+            return;
+
+        const int window = lookahead + 1;
+        float blockLowest = 1.0f;
+
+        for (int i = 0; i < numSamples; ++i)
+        {
+            const float inL = left[i], inR = right[i];
+            const float peak = std::max (std::abs (inL), std::abs (inR));
+            needs[(size_t) position] = peak > ceiling ? ceiling / peak : 1.0f;
+
+            // The lowest need in the window, then the average of those lows over the window.
+            float low = 1.0f;
+            for (int j = 0; j < window; ++j)
+                low = std::min (low, needs[(size_t) j]);
+            lows[(size_t) position] = low;
+
+            float sum = 0.0f;
+            for (int j = 0; j < window; ++j)
+                sum += lows[(size_t) j];
+            const float smooth = sum / (float) window;
+
+            // Down as far as that says, at once; back up only as fast as the release.
+            following = std::min (smooth, following + (1.0f - following) * releaseCoefficient);
+            blockLowest = std::min (blockLowest, following);
+
+            // The audio comes out `lookahead` samples after it came in: the slot about to be overwritten
+            // holds exactly the sample from `lookahead` steps ago.
+            const float outL = delayed[0][(size_t) delayPosition] * following;
+            const float outR = delayed[1][(size_t) delayPosition] * following;
+            delayed[0][(size_t) delayPosition] = inL;
+            delayed[1][(size_t) delayPosition] = inR;
+
+            left[i] = outL;
+            right[i] = outR;
+            position = (position + 1) % window;
+            delayPosition = (delayPosition + 1) % lookahead;
+        }
+
+        if (blockLowest < lowest.load (std::memory_order_relaxed))
+            lowest.store (blockLowest, std::memory_order_relaxed);
+    }
+
+private:
+    int lookahead = 0;
+    int position = 0;        // where in the gain windows (lookahead + 1 long) the next sample goes
+    int delayPosition = 0;   // where in the audio delay (lookahead long) the next sample goes
+    float releaseCoefficient = 0.0f;
+    float following = 1.0f;
+    std::atomic<float> lowest { 1.0f };
+    std::vector<float> needs, lows, delayed[2];
+};
+
+// The last stage after the limiter: a backstop clipper. Below the knee the signal passes untouched; above it the
+// curve bends smoothly toward 1, so the output can never pass full scale. The limiter should keep the signal
+// below the knee, so this normally does nothing.
 inline void applyOutputSafety (float* left, float* right, int numSamples) noexcept
 {
-    constexpr float threshold = 0.8f;
+    constexpr float threshold = 0.95f;
     constexpr float headroom = 1.0f - threshold;
     float* data[2] { left, right };
 
