@@ -150,6 +150,14 @@ The last stage is a lookahead limiter with a ceiling of about -1 dBFS (0.89). Wh
 
 Preset levels are set for a three-note chord, so playing six notes at full velocity pushes some presets (mostly peaky basses and plucks) past the ceiling and the limiter works for them: `AncientSynthTests --headroom` lists how much, preset by preset.
 
+## License
+
+Ancient Synth is free software, licensed under the **GNU Affero General Public License, version 3** (AGPLv3). The full text is in [`LICENSE`](LICENSE).
+
+In short: you may use, study, change and share it, including commercially, as long as anything you distribute that is based on it is also released under the AGPLv3, with its complete source code available to the people who receive it. If you run a modified version as a network service, the same applies to the people who use that service.
+
+It is built with the [JUCE](https://juce.com) framework, which is itself dual-licensed under the AGPLv3 and a commercial licence. Ancient Synth uses JUCE under the AGPLv3, which is why Ancient Synth is released under it. Distributing a closed-source or differently licensed version would need a commercial JUCE licence. Other software that JUCE bundles has its own licences, which JUCE lists in its repository.
+
 ## Build (macOS)
 
 Requirements: CMake 3.22+ and the Xcode command line tools. JUCE 9.0.5 is fetched from GitHub on the first build, so you need network access then.
