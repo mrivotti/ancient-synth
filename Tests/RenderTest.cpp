@@ -1239,6 +1239,37 @@ void testPitchLock()
     check (unlocked <= 4, "only the Default patch and effects that need free pitch have no lock (" + std::to_string (unlocked) + " presets)");
 }
 
+// A new MPE note doesn't inherit the slide the previous note on its channel ended with.
+void testMpeChannelReset()
+{
+    std::printf ("MPE channel reset\n");
+    const int second = 48000;
+
+    // Two notes on member channel 2. The first one moves Slide (CC74) up before it ends.
+    auto secondNote = [&] (bool slideFirst)
+    {
+        AncientSynthProcessor proc;
+        proc.loadPreset (1);
+        setParam (proc, "mpe_slide", 1.0f);
+        setParam (proc, "amp_release", 0.05f);   // so the first note is gone before the second is measured
+        for (const char* id : { "reverb_mix", "delay_mix", "chorus_mix", "drive_mix" })
+            setParam (proc, id, 0.0f);
+        std::vector<Event> events { { 0, true, 60, 0, 0, 2 } };
+        if (slideFirst)
+            events.push_back ({ 100, true, 74, 127, 1, 2 });
+        events.push_back ({ second / 2, false, 60, 0, 0, 2 });
+        events.push_back ({ second, true, 62, 0, 0, 2 });
+        const auto a = render (proc, 512, 2 * second, events);
+        double sum = 0.0;
+        for (int i = second + 24000; i < second + 36000; ++i)
+            sum += (double) a.left[(size_t) i] * a.left[(size_t) i];
+        return sum;
+    };
+
+    check (std::abs (secondNote (true) - secondNote (false)) < 1.0e-6 * secondNote (false),
+           "the slide of a finished note doesn't colour the next note on its channel");
+}
+
 // The output limiter: it keeps loud chords under the ceiling without distorting them, and lets go afterwards.
 void testLimiter()
 {
@@ -1876,6 +1907,7 @@ int main (int argc, char** argv)
     testVelocity();
     testPresetTable();
     testPitchLock();
+    testMpeChannelReset();
     testLimiter();
     testPresetLibrary();
     testPresetBrowserModel();
