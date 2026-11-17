@@ -102,18 +102,19 @@ The strip above the keys at the bottom shows them live: PITCH (centred), MOD, AF
 
 ## Presets
 
-The dropdown at the top lists every preset, grouped by category and labelled with the category as a prefix (for example `Bass: Deep Bass (Long)`). Every preset can be played with an MPE controller. Without one, it plays normally.
+The dropdown at the top lists every preset, grouped by category and labelled with the category as a prefix (for example `Bass: Deep Bass (Long)`), and the search box narrows it by name. Every preset can be played with an MPE controller; without one, it plays normally. There are 74 presets:
 
 - **Default:** the starting patch.
-- **Bass:** Deep Bass (Long), Sub Bass, Reese Bass, Acid Bass, Rubber Bass, Growl Bass, Hollow Sub, Pluck Bass.
-- **Pad:** Warm Pad, Air Pad, Dark Pad, Glass Pad, String Ensemble.
-- **Lead:** Saw Lead, Supersaw Lead, Screamer, Legato Swell, Laser Lead, Wobble Lead, Air Lead, Flute Lead, Sync Lead.
-- **Pluck:** Pluck, Bright Pluck, Kalimba, Marimba, Acid Pluck, Sitar Buzz, Hollow Stab, Harp Pluck, Pizzicato.
-- **Other:** Glass Bell, Organ, Brass Stab, Riser FX, Sci-fi Drone, Chiptune. Organ, Riser FX and Sci-fi Drone use wavetables.
-- **Wavetable presets outside MPE:** Growl Bass (Fold), Air Pad (Ghost), Flute Lead (Organ), Laser Lead (Fold), Hollow Stab (Pulse), plus Organ, Riser FX and Sci-fi Drone above.
-- **MPE:** Expressive Lead, Breathing Pad, Slide Bass, Bend Pluck, Vox Lead, Glass Drone, Ribbon Strings, Soft Keys, Vibrato Lead, Tempo Wobble Pad, Tremolo Strings, Pressure Wah, Sweep Lead, Slow Air, and the wavetable presets Velvet Morph, Candle Organ, Moon Vowel, Glass Tide (mellow) and Fold Shriek, Ghost Choir, Vowel Storm, Pulse Meltdown (crazy). Built for an MPE controller, with the MPE depth knobs set for each one. Bend depth is kept low (0.1 to 0.35) because the controller's bend range can be up to 48 semitones. Some use the LFOs and the shared filters: Vibrato Lead, Tempo Wobble Pad, Tremolo Strings, Pressure Wah and Slow Air set an LFO, and the Pressure Wah and Tempo Wobble Pad share filters. Several use wavetables. Pressure morphs the table in Vox Lead (vowel A to U), Breathing Pad and the new mellow and crazy presets.
+- **Bass** (low end: subs, saw and square basses, acid and dub lines, mono and legato basses): Deep Bass (Long), Sub Bass, Reese Bass, Acid Bass, Rubber Bass, Growl Bass, Hollow Sub, Pluck Bass, Slide Bass, 808 Sub, Mono Saw Bass, Dub Wobble.
+- **Pad** (long, slow sounds: strings, glass, air, drones that evolve): Warm Pad, Air Pad, Dark Pad, Glass Pad, String Ensemble, Breathing Pad, Glass Drone, Ribbon Strings, Tempo Wobble Pad, Tremolo Strings, Slow Air, Velvet Morph, Moon Vowel, Glass Tide, Ghost Choir.
+- **Lead** (solo voices: saws, supersaws, wobbles, vocal and flute tones): Saw Lead, Supersaw Lead, Screamer, Legato Swell, Laser Lead, Wobble Lead, Air Lead, Flute Lead, Sync Lead, Expressive Lead, Vox Lead, Vibrato Lead, Pressure Wah, Sweep Lead, Fold Shriek.
+- **Pluck** (short, decaying notes: plucks, mallets, arpeggio sounds): Pluck, Bright Pluck, Kalimba, Marimba, Acid Pluck, Sitar Buzz, Hollow Stab, Harp Pluck, Pizzicato, Bend Pluck, Soft Keys, Trance Pluck, Arp Bell.
+- **Keys** (keyboards: electric pianos, clav, vibes, organs): Organ, Candle Organ, Electric Piano, Clav, Vibes, Wurli Keys.
+- **Brass** (brass stabs, sections and a solo lead): Brass Stab, Brass Section, Brass Lead.
+- **FX** (risers, sweeps, zaps and drones for transitions and scenes): Riser FX, Sci-fi Drone, Deep Space, Laser Zap, Falling Sweep.
+- **Other** (the rest): Glass Bell, Chiptune, Vowel Storm, Pulse Meltdown.
 
-Presets set knob positions, the envelope, the MPE depths, the wave routing and the wavetable choice and Position. Most leave the LFOs alone; a preset that uses an LFO sets its shape, speed and assignments, and clears that LFO's old assignments.
+A preset sets everything: the waves, filters (type, slope, key tracking and drive), envelope, modulation assignments, MPE depths, voice mode, glide and velocity response, and all four effects (Off for the ones it doesn't use). Switching presets therefore never leaves anything behind from the last one. Wavetable presets use one of the six tables; presets that use an LFO, Random or ADSR source set it and clear the old assignments.
 
 ### Loading and automation
 

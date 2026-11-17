@@ -111,7 +111,7 @@ inline const Preset presetList[] {
         { 2, 1,  0.0f,   0.0f, 0.4f, 0,  900.0f, 0.3f } },
       0.01f, 0.3f, 0.8f, 0.5f, 0.23f },
 
-    // ---- Bass --------------------------------------------------------------------
+    // ---- Bass ---------------------------------------------------------------
 
     // Long, heavy bass: a low saw with a dark filter, a sine underneath, and a
     // slow decay and long release so notes ring out. The envelope opens the filter on each note.
@@ -141,8 +141,8 @@ inline const Preset presetList[] {
       { { true, 0.4f, 0.7f, { { "osc1_detune", 0.25f }, { "osc2_detune", 0.25f } } } },
       {} },
 
-    // Short, squelchy resonant low-pass saw: the classic acid bassline. Each note
-    // snaps the resonance up and lets it fall away, for the squelch.
+    // The classic acid bassline: a squelchy resonant 24 dB low-pass saw, played Legato with a short glide.
+    // Each note snaps the resonance up and lets it fall away.
     { "Bass", "Acid Bass", { 0, 2, 0, 2 },
       { { 0, 1,  0.0f, -12.0f, 0.6f, 1,  500.0f, 0.75f, 0, 0.0f, 1 },
         { 1, 1,  0.0f, -12.0f, 0.3f, 1,  900.0f, 0.5f },
@@ -188,8 +188,8 @@ inline const Preset presetList[] {
       {},
       { { true, 0.0f, 0.001f, 0.4f, 0.0f, 0.1f, { { "osc1_cutoff", 0.4f } } } } },
 
-    // Mono-style bass. Slide sweeps a resonant low pass for a squelch; a sine sub stays closed.
-    // Each note sets the resonance with a quick envelope.
+    // A mono bass: Legato mode with a short glide, so notes slide into each other. Slide sweeps a
+    // resonant low pass for a squelch, and a sine sub stays unfiltered. Each note sets the resonance with a quick envelope.
     { "Bass", "Slide Bass", { 0, 0, 0, 1 },
       { { 0, 1,  0.0f, -12.0f, 0.60f, 1, 350.0f, 0.45f },
         { 1, 1,  0.0f, -12.0f, 0.30f, 1, 350.0f, 0.45f },
@@ -199,7 +199,43 @@ inline const Preset presetList[] {
       {},
       { { true, 0.0f, 0.005f, 0.3f, 0.6f, 0.12f, { { "osc1_resonance", 0.2f } } } }, { 2, 0.1f } },
 
-    // ---- Pad ---------------------------------------------------------------------
+    // A deep 808-style sub: a sine that drops in pitch on every hit, with a little triangle for the harmonics.
+    // Mono with a short glide, so a played line slides between notes. A warm drive thickens it.
+    { "Bass", "808 Sub", { 0, 0, 0, 1 },
+      { { 2, 1,  0.0f, -12.0f, 0.90f, 0, 900.0f, 0.2f },
+        { 3, 1,  0.0f,   0.0f, 0.25f, 0, 900.0f, 0.2f },
+        { 2, 1,  0.0f,   0.0f, 0.00f, 0, 900.0f, 0.2f } },
+      0.001f, 1.4f, 0.35f, 0.25f, 0.46f,
+      {}, {}, { 0, 1, 2 },
+      {},
+      { { true, 0.0f, 0.001f, 0.09f, 0.0f, 0.1f, { { "osc1_pitch", 0.2f }, { "osc2_pitch", 0.2f } } } },
+      { 1, 0.05f } },
+
+    // A tight mono bass: two saws and a square behind a 24 dB low pass that follows the keyboard, with a little
+    // drive. Each note opens the filter briefly. Mono, with a very short glide.
+    { "Bass", "Mono Saw Bass", { 0, 0, 0, 1 },
+      { { 0, 2,  8.0f, -12.0f, 0.55f, 1,  500.0f, 0.35f, 0, 0.0f, 1, 0.3f, 0.3f },
+        { 1, 1,  0.0f, -12.0f, 0.30f, 0,  900.0f, 0.3f },
+        { 2, 1,  0.0f, -24.0f, 0.30f, 0,  900.0f, 0.3f } },
+      0.002f, 0.3f, 0.8f, 0.15f, 0.40f,
+      {}, {}, { 0, 0, 2 },
+      {},
+      { { true, 0.0f, 0.002f, 0.2f, 0.1f, 0.15f, { { "osc1_cutoff", 0.3f } } } },
+      { 1, 0.03f } },
+
+    // A dub bass: a tempo-synced 1/8 triangle LFO wobbles a resonant 24 dB low pass. The LFO restarts with
+    // every note, so each note wobbles the same way. A dotted echo and a small room finish it.
+    { "Bass", "Dub Wobble", { 1, 2, 0, 0 },
+      { { 0, 3, 12.0f, -12.0f, 0.55f, 1,  450.0f, 0.55f, 0, 0.0f, 1 },
+        { 1, 1,  0.0f, -12.0f, 0.30f, 0,  900.0f, 0.3f },
+        { 2, 1,  0.0f, -24.0f, 0.35f, 0,  900.0f, 0.3f } },
+      0.005f, 0.4f, 0.85f, 0.2f, 0.82f,
+      {},
+      { { true, 1, 2, 1.0f, 5, { { "osc1_cutoff", 0.45f } }, true } },
+      { 0, 0, 2 },
+      {}, {}, { 1, 0.02f } },
+
+    // ---- Pad ----------------------------------------------------------------
 
     // The filter waits 0.4 s, then opens slowly: the pad blooms after the note starts.
     { "Pad", "Warm Pad", { 2, 0, 2, 0 },
@@ -373,7 +409,7 @@ inline const Preset presetList[] {
       {},
       { { true, 0.25f, 0.05f, 0.3f, 0.5f, 1.0f, { { "osc2_cutoff", 0.25f } } } } },
 
-    // ---- Lead --------------------------------------------------------------------
+    // ---- Lead ---------------------------------------------------------------
 
     { "Lead", "Saw Lead", { 1, 0, 0, 1 },
       { { 0, 3, 15.0f,  0.0f, 0.5f,  1, 4000.0f, 0.3f, 0, 0.0f, 0, 0.5f },
@@ -406,8 +442,8 @@ inline const Preset presetList[] {
       {},
       { { true, 0.0f, 0.005f, 0.4f, 0.6f, 0.25f, { { "osc1_resonance", 0.2f } } } } },
 
-    // Slow attack so notes swell into each other, like a legato synth lead. A short
-    // delay lets the swell start just after the note.
+    // Slow attack so notes swell into each other, like a legato synth lead: Legato mode with a short glide
+    // joins notes played together. A short delay lets the swell start just after the note.
     { "Lead", "Legato Swell", { 3, 0, 1, 0 },
       { { 0, 2,  6.0f,  0.0f, 0.5f,  1, 3000.0f, 0.25f },
         { 3, 1,  0.0f, 12.0f, 0.3f,  0, 3000.0f, 0.25f },
@@ -417,8 +453,8 @@ inline const Preset presetList[] {
       {},
       { { true, 0.15f, 0.08f, 0.2f, 0.85f, 0.3f, { { "osc1_cutoff", 0.3f } } } }, { 2, 0.03f } },
 
-    // A square with a high-pass sweep feel: thin, pitchy, sci-fi. A fast random
-    // jump on the wavefold position gives the zap.
+    // A thin, pitchy, sci-fi lead: the Fold wavetable through a resonant high pass, with a square an octave up.
+    // A fast random jump on the fold position gives the zap.
     { "Lead", "Laser Lead", { 0, 3, 0, 3 },
       { { 4, 1,  0.0f,  0.0f, 0.5f, 2,  800.0f, 0.5f, 4, 0.70f },
         { 0, 1,  0.0f, 12.0f, 0.3f, 0, 4000.0f, 0.3f },
@@ -428,7 +464,8 @@ inline const Preset presetList[] {
       { { true, 12.0f, 0.1f, { { "osc1_position", 0.3f } } } },
       {} },
 
-    // Detuned saws behind a low-pass with resonance. A triangle LFO on the cutoff gives the wobble.
+    // Detuned saws behind a low pass with resonance. A tempo-synced triangle LFO on the first filter's cutoff
+    // gives the wobble; the square on its own filter stays steady.
     { "Lead", "Wobble Lead", { 1, 2, 0, 2 },
       { { 0, 3, 20.0f,  0.0f, 0.5f,  1, 1200.0f, 0.5f },
         { 1, 1,  0.0f, 12.0f, 0.25f, 1, 1200.0f, 0.5f },
@@ -449,8 +486,8 @@ inline const Preset presetList[] {
       { { true, 0.3f, 0.9f, { { "osc1_cutoff", 0.1f } } } },
       {} },
 
-    // Breathy sine with a triangle octave: soft and flute-like. The wavetable
-    // position rises a little after the note starts.
+    // A soft flute: the flute stop of the Organ wavetable over a triangle an octave up.
+    // The wavetable position rises a little after the note starts.
     { "Lead", "Flute Lead", { 2, 0, 1, 0 },
       { { 4, 1,  0.0f,  0.0f, 0.6f, 0, 8000.0f, 0.1f, 3, 0.00f },
         { 3, 1,  0.0f, 12.0f, 0.2f, 0, 8000.0f, 0.1f },
@@ -460,8 +497,8 @@ inline const Preset presetList[] {
       {},
       { { true, 0.1f, 0.12f, 0.3f, 0.85f, 0.3f, { { "osc1_position", 0.2f } } } } },
 
-    // Two saws with a square an octave up, the tone reset on each note: a sync-style lead.
-    // The second oscillator's cutoff sweeps on each note.
+    // A hard, buzzy lead in the style of a synced oscillator: two detuned saws and a square an octave up.
+    // The second wave's cutoff sweeps on each note. (There is no oscillator sync; the sweep imitates it.)
     { "Lead", "Sync Lead", { 0, 1, 0, 2 },
       { { 0, 2,  4.0f,  0.0f, 0.45f, 1, 3500.0f, 0.35f },
         { 1, 1,  0.0f, 12.0f, 0.3f,  1, 3500.0f, 0.35f },
@@ -482,8 +519,8 @@ inline const Preset presetList[] {
       {},
       { { true, 0.0f, 0.01f, 0.25f, 0.8f, 0.3f, { { "osc1_cutoff", 0.2f } } } } },
 
-    // Band-pass sine and triangle, a vocal tone. Pressure moves the formant brighter.
-    // A fast random shift in the vowel gives the voice some life.
+    // A vocal tone: the Vowel wavetable and a triangle an octave up, through resonant band passes.
+    // Pressure moves the formant brighter. A fast random shift in the vowel gives the voice some life.
     { "Lead", "Vox Lead", { 2, 0, 1, 0 },
       { { 4, 1,  0.0f,  0.0f, 0.50f, 3,  900.0f, 0.55f, 1, 0.00f },
         { 3, 2,  8.0f, 12.0f, 0.25f, 3, 1100.0f, 0.50f },
@@ -545,7 +582,7 @@ inline const Preset presetList[] {
       {},
       { { true, 0.0f, 0.005f, 0.3f, 0.4f, 0.25f, { { "osc2_cutoff", 0.3f } } } } },
 
-    // ---- Pluck -------------------------------------------------------------------
+    // ---- Pluck --------------------------------------------------------------
 
     { "Pluck", "Pluck", { 1, 0, 0, 1 },
       { { 0, 1,  0.0f,  0.0f, 0.6f,  1, 2200.0f, 0.4f, 0, 0.0f, 0, 0.5f },
@@ -601,8 +638,8 @@ inline const Preset presetList[] {
       { { true, 7.0f, 0.2f, { { "osc1_resonance", 0.1f } } } },
       {} },
 
-    // Two detuned squares an octave apart with a sine sub: a plucked, hollow stab.
-    // The wavetable morphs on each hit.
+    // A hollow stab: three Pulse wavetable voices over a square an octave up and a sine sub.
+    // The pulse narrows on each hit, and a warm drive adds some bite.
     { "Pluck", "Hollow Stab", { 1, 1, 0, 1 },
       { { 4, 3,  8.0f,  0.0f, 0.45f, 1, 2000.0f, 0.3f, 2, 0.40f },
         { 1, 1,  0.0f, 12.0f, 0.25f, 0, 2000.0f, 0.3f },
@@ -650,7 +687,193 @@ inline const Preset presetList[] {
       {},
       { { true, 0.0f, 0.002f, 0.8f, 0.35f, 0.6f, { { "osc1_cutoff", 0.3f } } } } },
 
-    // ---- Other -------------------------------------------------------------------
+    // A trance pluck: two detuned saw stacks, an octave apart, through a 24 dB low pass that snaps open on every
+    // note. A dotted echo and a plate reverb: made for fast patterns.
+    { "Pluck", "Trance Pluck", { 2, 2, 0, 0 },
+      { { 0, 3, 14.0f,  0.0f, 0.90f, 1, 1800.0f, 0.35f, 0, 0.0f, 1, 0.4f },
+        { 0, 3, 14.0f, 12.0f, 0.50f, 0,  900.0f, 0.2f },
+        { 2, 1,  0.0f,  0.0f, 0.00f, 0,  900.0f, 0.2f } },
+      0.001f, 0.4f, 0.0f, 0.15f, 0.75f,
+      {}, {}, { 0, 0, 2 },
+      {},
+      { { true, 0.0f, 0.001f, 0.3f, 0.0f, 0.1f, { { "osc1_cutoff", 0.4f } } } },
+      { 0, 0.0f, 1.0f, 0.4f } },
+
+    // A bell for arpeggios: sines and a triangle at the octave, the double octave and the fifth above, ringing
+    // and fading. A hall reverb and a dotted echo.
+    { "Pluck", "Arp Bell", { 3, 2, 0, 0 },
+      { { 2, 1,  0.0f, 12.0f, 0.50f, 0, 4000.0f, 0.1f },
+        { 3, 1,  0.0f, 24.0f, 0.20f, 0, 4000.0f, 0.1f },
+        { 2, 1,  0.0f, 19.0f, 0.10f, 0, 4000.0f, 0.1f } },
+      0.001f, 1.2f, 0.0f, 0.8f, 0.89f },
+
+    // ---- Keys ---------------------------------------------------------------
+
+    // A drawbar organ: the Organ wavetable (flute to reed) with a sine an octave above and below.
+    // A fast random flicker on the level gives it the Leslie-speaker feel.
+    { "Keys", "Organ", { 2, 0, 0, 4 },
+      { { 4, 1,  0.0f,  0.0f, 0.4f,  0, 8000.0f, 0.1f, 3, 0.25f },
+        { 2, 1,  0.0f, 12.0f, 0.35f, 0, 8000.0f, 0.1f },
+        { 2, 1,  0.0f, -12.0f, 0.3f, 0, 8000.0f, 0.1f } },
+      0.005f, 0.2f, 1.0f, 0.1f, 0.10f,
+      {}, {}, { 0, 1, 2 },
+      { { true, 6.0f, 0.1f, { { "osc1_level", 0.04f } } } },
+      {} },
+
+    // A drawbar organ that starts as a flute. Press to move from the flute stop
+    // toward the full and reed mixes, like pulling more drawbars. A random flicker on
+    // the level keeps the organ alive.
+    { "Keys", "Candle Organ", { 2, 0, 1, 0 },
+      { { 4, 3,  6.0f,   0.0f, 0.50f, 1, 2200.0f, 0.20f, 3, 0.05f },
+        { 2, 1,  0.0f,  12.0f, 0.15f, 0,  900.0f, 0.10f },
+        { 2, 1,  0.0f, -12.0f, 0.20f, 0,  900.0f, 0.10f } },
+      0.25f, 1.0f, 1.0f, 1.2f, 0.36f,
+      { 0.08f, 0.60f, 0.30f, 0.60f, 0.7f }, {}, { 0, 1, 2 },
+      { { true, 4.0f, 0.2f, { { "osc1_level", 0.05f } } } },
+      {} },
+
+    // A tine electric piano: a sine with a triangle an octave up and a bell overtone. The cutoff follows the
+    // keyboard and the touch: harder playing is brighter. A chorus and a small room.
+    { "Keys", "Electric Piano", { 1, 0, 2, 0 },
+      { { 2, 1,  0.0f,  0.0f, 0.55f, 1, 4000.0f, 0.1f, 0, 0.0f, 0, 0.5f },
+        { 3, 1,  0.0f, 12.0f, 0.22f, 0, 4000.0f, 0.1f },
+        { 2, 1,  0.0f, 19.0f, 0.07f, 0, 4000.0f, 0.1f } },
+      0.002f, 2.2f, 0.12f, 0.5f, 0.51f,
+      {}, {}, { 0, 0, 0 },
+      {},
+      { { true, 0.0f, 0.001f, 0.35f, 0.2f, 0.3f, { { "osc1_cutoff", 0.15f } } } },
+      { 0, 0.0f, 1.0f, 0.5f } },
+
+    // A funk clav: a narrow Pulse wavetable with a saw an octave up, a quick filter snap on every note, and
+    // a touch that opens the filter. Dry and tight.
+    { "Keys", "Clav", { 0, 0, 0, 0 },
+      { { 4, 1,  0.0f,  0.0f, 0.60f, 1, 3200.0f, 0.15f, 2, 0.35f, 0, 0.6f },
+        { 0, 1,  0.0f, 12.0f, 0.15f, 0, 3200.0f, 0.25f },
+        { 2, 1,  0.0f,  0.0f, 0.00f, 0, 3200.0f, 0.25f } },
+      0.001f, 0.25f, 0.0f, 0.08f, 0.80f,
+      {}, {}, { 0, 0, 2 },
+      {},
+      { { true, 0.0f, 0.001f, 0.12f, 0.0f, 0.1f, { { "osc1_cutoff", 0.2f } } } },
+      { 0, 0.0f, 1.0f, 0.6f } },
+
+    // Vibraphone: a sine with two overtones that ring and fade, and a slow tremolo that starts with each note.
+    // A plate reverb.
+    { "Keys", "Vibes", { 2, 0, 0, 0 },
+      { { 2, 1,  0.0f,  0.0f, 0.55f, 0, 4000.0f, 0.1f },
+        { 2, 1,  0.0f, 24.0f, 0.10f, 0, 4000.0f, 0.1f },
+        { 3, 1,  0.0f, 12.0f, 0.12f, 0, 4000.0f, 0.1f } },
+      0.001f, 2.5f, 0.0f, 1.0f, 0.44f,
+      {},
+      { { true, 0, 0, 5.0f, 4, { { "osc1_level", 0.15f } }, true } },
+      { 0, 1, 2 },
+      {}, {}, {} },
+
+    // A reedy electric piano: a triangle with a square an octave up and a sine below, through a low pass that
+    // follows the keyboard. A little drive and a chorus give it the grit.
+    { "Keys", "Wurli Keys", { 0, 0, 1, 1 },
+      { { 3, 1,  0.0f,   0.0f, 0.50f, 1, 2200.0f, 0.2f, 0, 0.0f, 0, 0.4f },
+        { 1, 1,  0.0f,  12.0f, 0.12f, 0, 2200.0f, 0.2f },
+        { 2, 1,  0.0f, -12.0f, 0.15f, 0,  900.0f, 0.2f } },
+      0.003f, 1.4f, 0.25f, 0.3f, 0.37f,
+      {}, {}, { 0, 0, 2 },
+      {}, {}, { 0, 0.0f, 1.0f, 0.4f } },
+
+    // ---- Brass --------------------------------------------------------------
+
+    // Two detuned saws with a fast swell and a low-pass that opens: a brass hit.
+    { "Brass", "Brass Stab", { 1, 1, 0, 2 },
+      { { 0, 3,  8.0f,  0.0f, 0.5f,  1, 1500.0f, 0.25f, 0, 0.0f, 0, 0.5f },
+        { 0, 3,  8.0f, -12.0f, 0.4f, 1,  900.0f, 0.2f },
+        { 2, 1,  0.0f,  0.0f, 0.0f,  0,  900.0f, 0.2f } },
+      0.04f, 0.35f, 0.6f, 0.2f, 0.19f,
+      {}, {}, { 0, 1, 2 },
+      {},
+      { { true, 0.0f, 0.04f, 0.35f, 0.6f, 0.2f, { { "osc1_cutoff", 0.4f } } } } },
+
+    // A brass section: five detuned saws and three an octave down, with a swell on the filter at each note
+    // and a touch that opens it. A hall reverb.
+    { "Brass", "Brass Section", { 3, 0, 0, 0 },
+      { { 0, 5, 10.0f,   0.0f, 0.45f, 1, 1200.0f, 0.2f, 0, 0.0f, 0, 0.3f },
+        { 0, 3,  8.0f, -12.0f, 0.35f, 0,  900.0f, 0.2f },
+        { 1, 1,  0.0f,   0.0f, 0.10f, 0,  900.0f, 0.2f } },
+      0.12f, 0.5f, 0.85f, 0.35f, 0.36f,
+      {}, {}, { 0, 0, 0 },
+      {},
+      { { true, 0.0f, 0.15f, 0.5f, 0.55f, 0.35f, { { "osc1_cutoff", 0.35f } } } },
+      { 0, 0.0f, 1.0f, 0.5f } },
+
+    // A solo brass lead: saws through a 24 dB low pass that opens on each note, with a vibrato that starts with
+    // the note. Legato with a short glide. A plate reverb and a slapback.
+    { "Brass", "Brass Lead", { 2, 1, 0, 0 },
+      { { 0, 3,  7.0f,   0.0f, 0.50f, 1, 1500.0f, 0.25f, 0, 0.0f, 1, 0.4f },
+        { 0, 1,  0.0f, -12.0f, 0.30f, 0,  900.0f, 0.25f },
+        { 2, 1,  0.0f,   0.0f, 0.00f, 0,  900.0f, 0.25f } },
+      0.03f, 0.3f, 0.8f, 0.25f, 0.80f,
+      {},
+      { { true, 0, 0, 5.5f, 4, { { "osc1_pitch", 0.006f } }, true } },
+      { 0, 0, 2 },
+      {},
+      { { true, 0.0f, 0.08f, 0.3f, 0.6f, 0.25f, { { "osc1_cutoff", 0.3f } } } },
+      { 2, 0.05f, 1.0f, 0.4f } },
+
+    // ---- FX -----------------------------------------------------------------
+
+    // A high-passed saw stack with a long swell: a rising sweep for transitions.
+    // A triangle LFO on the cutoff adds an extra sweep, and the envelope rises
+    // over three seconds.
+    { "FX", "Riser FX", { 3, 4, 4, 0 },
+      { { 4, 5, 40.0f,  0.0f, 0.4f, 2,  300.0f, 0.5f, 5, 0.00f },
+        { 3, 3, 30.0f, 12.0f, 0.3f, 2,  400.0f, 0.5f },
+        { 2, 1,  0.0f,  0.0f, 0.0f, 0,  400.0f, 0.5f } },
+      3.0f, 2.0f, 1.0f, 0.5f, 0.28f,
+      {}, { { true, 0, 0, 0.2f, 4, { { "osc1_position", 0.5f } }, true } }, { 0, 1, 2 },
+      {},
+      { { true, 0.0f, 3.0f, 2.0f, 1.0f, 0.5f, { { "osc1_cutoff", 0.5f } } } } },
+
+    // Slow, wide, dark drone for ambient textures. The wavetable position drifts
+    // slowly, so the drone keeps evolving.
+    { "FX", "Sci-fi Drone", { 5, 4, 4, 0 },
+      { { 4, 3, 25.0f, -12.0f, 0.5f,  1, 600.0f, 0.45f, 0, 0.60f },
+        { 1, 1,  0.0f, -24.0f, 0.35f, 1, 600.0f, 0.45f },
+        { 2, 1,  0.0f,  12.0f, 0.2f,  0, 600.0f, 0.45f } },
+      2.0f, 2.0f, 1.0f, 3.0f, 0.37f,
+      {}, {}, { 0, 1, 2 },
+      { { true, 0.3f, 0.95f, { { "osc1_position", 0.4f } } } },
+      { { true, 1.5f, 2.0f, 2.0f, 1.0f, 3.0f, { { "osc2_cutoff", 0.3f } } } } },
+
+    // A drone for space scenes: the Ghost wavetable with a slow random drift on its position and filter, a sine
+    // below and a morphing band-passed layer above. A very slow attack, a cathedral and a long dub echo.
+    { "FX", "Deep Space", { 4, 4, 0, 0 },
+      { { 4, 3, 20.0f,   0.0f, 0.45f, 1,  900.0f, 0.35f, 5, 0.30f },
+        { 2, 1,  0.0f, -12.0f, 0.30f, 0,  900.0f, 0.2f },
+        { 4, 1,  0.0f,   7.0f, 0.12f, 3, 1400.0f, 0.4f, 0, 0.50f } },
+      2.5f, 2.5f, 1.0f, 4.0f, 0.34f,
+      { 0.05f, 1.00f, 0.40f, 0.60f, 0.2f }, {}, { 0, 1, 2 },
+      { { true, 0.1f, 0.9f, { { "osc1_position", 0.3f }, { "osc1_cutoff", 0.15f }, { "osc3_position", 0.2f } } } },
+      {} },
+
+    // A laser zap: the pitch of a saw and a square drops fast on every note. A dotted echo and a small room.
+    { "FX", "Laser Zap", { 1, 2, 0, 0 },
+      { { 0, 1,  0.0f,  0.0f, 0.50f, 1, 6000.0f, 0.4f },
+        { 1, 1,  0.0f, 12.0f, 0.25f, 1, 6000.0f, 0.4f },
+        { 2, 1,  0.0f,  0.0f, 0.00f, 0,  900.0f, 0.2f } },
+      0.001f, 0.35f, 0.0f, 0.1f, 0.71f,
+      {}, {}, { 0, 0, 2 },
+      {},
+      { { true, 0.0f, 0.001f, 0.22f, 0.0f, 0.1f, { { "osc1_pitch", 0.45f }, { "osc2_pitch", 0.45f } } } } },
+
+    // A falling sweep for transitions: two wide saw stacks behind a resonant 24 dB low pass that starts open and
+    // falls over about three seconds. A hall reverb and a dotted echo.
+    { "FX", "Falling Sweep", { 3, 2, 0, 0 },
+      { { 0, 7, 30.0f,  0.0f, 0.40f, 1,  300.0f, 0.45f, 0, 0.0f, 1 },
+        { 0, 5, 20.0f, 12.0f, 0.25f, 0,  900.0f, 0.2f },
+        { 2, 1,  0.0f,  0.0f, 0.00f, 0,  900.0f, 0.2f } },
+      0.02f, 3.0f, 0.3f, 2.5f, 0.73f,
+      {}, {}, { 0, 0, 2 },
+      {},
+      { { true, 0.0f, 0.001f, 2.8f, 0.0f, 1.0f, { { "osc1_cutoff", 0.6f } } } } },
+
+    // ---- Other --------------------------------------------------------------
 
     // Pure sine with a high-passed triangle shimmer on top: bell-like and clear. The
     // shimmer fades in a moment after the strike.
@@ -663,50 +886,6 @@ inline const Preset presetList[] {
       {},
       { { true, 0.4f, 0.2f, 1.8f, 0.0f, 2.0f, { { "osc2_level", 0.25f } } } } },
 
-    // Square and sine drawbars with a sustained, unmoving envelope. A fast random
-    // flicker on the level gives it the Leslie-speaker feel.
-    { "Other", "Organ", { 2, 0, 0, 4 },
-      { { 4, 1,  0.0f,  0.0f, 0.4f,  0, 8000.0f, 0.1f, 3, 0.25f },
-        { 2, 1,  0.0f, 12.0f, 0.35f, 0, 8000.0f, 0.1f },
-        { 2, 1,  0.0f, -12.0f, 0.3f, 0, 8000.0f, 0.1f } },
-      0.005f, 0.2f, 1.0f, 0.1f, 0.10f,
-      {}, {}, { 0, 1, 2 },
-      { { true, 6.0f, 0.1f, { { "osc1_level", 0.04f } } } },
-      {} },
-
-    // Two detuned saws with a fast swell and a low-pass that opens: a brass hit.
-    { "Other", "Brass Stab", { 1, 1, 0, 2 },
-      { { 0, 3,  8.0f,  0.0f, 0.5f,  1, 1500.0f, 0.25f, 0, 0.0f, 0, 0.5f },
-        { 0, 3,  8.0f, -12.0f, 0.4f, 1,  900.0f, 0.2f },
-        { 2, 1,  0.0f,  0.0f, 0.0f,  0,  900.0f, 0.2f } },
-      0.04f, 0.35f, 0.6f, 0.2f, 0.19f,
-      {}, {}, { 0, 1, 2 },
-      {},
-      { { true, 0.0f, 0.04f, 0.35f, 0.6f, 0.2f, { { "osc1_cutoff", 0.4f } } } } },
-
-    // A high-passed saw stack with a long swell: a rising sweep for transitions.
-    // A triangle LFO on the cutoff adds an extra sweep, and the envelope rises
-    // over three seconds.
-    { "Other", "Riser FX", { 3, 4, 4, 0 },
-      { { 4, 5, 40.0f,  0.0f, 0.4f, 2,  300.0f, 0.5f, 5, 0.00f },
-        { 3, 3, 30.0f, 12.0f, 0.3f, 2,  400.0f, 0.5f },
-        { 2, 1,  0.0f,  0.0f, 0.0f, 0,  400.0f, 0.5f } },
-      3.0f, 2.0f, 1.0f, 0.5f, 0.28f,
-      {}, { { true, 0, 0, 0.2f, 4, { { "osc1_position", 0.5f } }, true } }, { 0, 1, 2 },
-      {},
-      { { true, 0.0f, 3.0f, 2.0f, 1.0f, 0.5f, { { "osc1_cutoff", 0.5f } } } } },
-
-    // Slow, wide, dark drone for ambient textures. The wavetable position drifts
-    // slowly, so the drone keeps evolving.
-    { "Other", "Sci-fi Drone", { 5, 4, 4, 0 },
-      { { 4, 3, 25.0f, -12.0f, 0.5f,  1, 600.0f, 0.45f, 0, 0.60f },
-        { 1, 1,  0.0f, -24.0f, 0.35f, 1, 600.0f, 0.45f },
-        { 2, 1,  0.0f,  12.0f, 0.2f,  0, 600.0f, 0.45f } },
-      2.0f, 2.0f, 1.0f, 3.0f, 0.37f,
-      {}, {}, { 0, 1, 2 },
-      { { true, 0.3f, 0.95f, { { "osc1_position", 0.4f } } } },
-      { { true, 1.5f, 2.0f, 2.0f, 1.0f, 3.0f, { { "osc2_cutoff", 0.3f } } } } },
-
     // Two square waves and a tiny sine: 8-bit, no filtering. A quick random level
     // flip makes the blips.
     { "Other", "Chiptune", { 0, 1, 0, 0 },
@@ -716,18 +895,6 @@ inline const Preset presetList[] {
       0.001f, 0.1f, 0.7f, 0.05f, 0.31f,
       {}, {}, { 0, 1, 2 },
       { { true, 4.0f, 0.0f, { { "osc1_level", 0.2f } } } },
-      {} },
-
-    // A drawbar organ that starts as a flute. Press to move from the flute stop
-    // toward the full and reed mixes, like pulling more drawbars. A random flicker on
-    // the level keeps the organ alive.
-    { "Other", "Candle Organ", { 2, 0, 1, 0 },
-      { { 4, 3,  6.0f,   0.0f, 0.50f, 1, 2200.0f, 0.20f, 3, 0.05f },
-        { 2, 1,  0.0f,  12.0f, 0.15f, 0,  900.0f, 0.10f },
-        { 2, 1,  0.0f, -12.0f, 0.20f, 0,  900.0f, 0.10f } },
-      0.25f, 1.0f, 1.0f, 1.2f, 0.36f,
-      { 0.08f, 0.60f, 0.30f, 0.60f, 0.7f }, {}, { 0, 1, 2 },
-      { { true, 4.0f, 0.2f, { { "osc1_level", 0.05f } } } },
       {} },
 
     // Two vowel and fold stacks at full morph. Pressure takes the vowel from A to U
@@ -753,6 +920,7 @@ inline const Preset presetList[] {
       { 0.20f, 0.90f, 0.70f, 1.00f, 0.2f }, {}, { 0, 1, 2 },
       { { true, 9.0f, 0.1f, { { "osc1_detune", 0.3f } } } },
       {} },
+
 };
 
 inline constexpr int numPresets = (int) (sizeof (presetList) / sizeof (presetList[0]));

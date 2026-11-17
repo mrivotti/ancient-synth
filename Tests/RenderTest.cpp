@@ -11,6 +11,7 @@
 #include <JuceHeader.h>
 #include <array>
 #include <cstdio>
+#include <set>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -1147,6 +1148,43 @@ void testVelocity()
            "Velocity to Cutoff: harder playing is " + std::to_string (opened).substr (0, 4) + " times brighter (1.0 when off)");
 }
 
+// The preset table is sound as data: names are unique, every effect index exists, and the README lists every preset.
+void testPresetTable()
+{
+    std::printf ("Preset table\n");
+
+    std::set<juce::String> names;
+    int duplicates = 0, badEffects = 0;
+    for (const auto& preset : ancient::presetList)
+    {
+        if (! names.insert (preset.name).second)
+            ++duplicates;
+
+        badEffects += preset.fx.reverb < 0 || preset.fx.reverb >= (int) std::size (ancient::reverbPresets)
+                      || preset.fx.delay < 0 || preset.fx.delay >= (int) std::size (ancient::delayPresets)
+                      || preset.fx.chorus < 0 || preset.fx.chorus >= (int) std::size (ancient::chorusPresets)
+                      || preset.fx.drive < 0 || preset.fx.drive >= (int) std::size (ancient::drivePresets);
+    }
+    check (duplicates == 0, "every preset name is unique");
+    check (badEffects == 0, "every preset's effect indexes exist");
+
+    // The README is found from this file's own path, so this check only runs where the source tree is.
+    const auto readme = juce::File (__FILE__).getParentDirectory().getParentDirectory().getChildFile ("README.md");
+    if (readme.existsAsFile())
+    {
+        const auto text = readme.loadFileAsString();
+        std::vector<std::string> missing;
+        for (const auto& preset : ancient::presetList)
+            if (! text.contains (juce::String (preset.name)))
+                missing.push_back (preset.name);
+
+        std::string list;
+        for (const auto& m : missing)
+            list += (list.empty() ? "" : ", ") + m;
+        check (missing.empty(), "the README lists every preset" + (missing.empty() ? std::string() : " (missing: " + list + ")"));
+    }
+}
+
 void testStandardMidi()
 {
     std::printf ("Standard MIDI\n");
@@ -1307,6 +1345,7 @@ int main (int argc, char** argv)
     testFilter();
     testVoiceModes();
     testVelocity();
+    testPresetTable();
     testStandardMidi();
 
     std::printf ("\n%d check%s failed\n", failures, failures == 1 ? "" : "s");
