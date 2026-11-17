@@ -935,6 +935,65 @@ void testPresetLoading()
     }
 }
 
+// The Noise wave: level, colour, stereo width, and a render that repeats.
+void testNoiseWave()
+{
+    std::printf ("Noise wave\n");
+    const int second = 48000;
+
+    auto noiseAt = [&] (float colour, int note, int blockSize)
+    {
+        AncientSynthProcessor proc;
+        proc.loadPreset (0);
+        setParam (proc, "osc1_wave", 5);
+        setParam (proc, "osc1_level", 0.5f);
+        setParam (proc, "osc1_position", colour);
+        setParam (proc, "osc1_filter_type", 0);
+        setParam (proc, "osc2_level", 0.0f);
+        setParam (proc, "osc3_level", 0.0f);
+        setParam (proc, "master", 0.5f);
+        setParam (proc, "amp_attack", 0.001f);
+        setParam (proc, "amp_sustain", 1.0f);
+        for (const char* id : { "reverb_mix", "delay_mix", "chorus_mix", "drive_mix" })
+            setParam (proc, id, 0.0f);
+        return render (proc, blockSize, second, { { 0, true, note } });
+    };
+
+    // Brightness: the energy in the sample-to-sample change, relative to the signal's own.
+    auto brightness = [&] (const std::vector<float>& x)
+    {
+        double d = 0.0, e = 0.0;
+        for (size_t i = 12000; i < 36000; ++i)
+        {
+            d += std::pow ((double) x[i] - x[i - 1], 2.0);
+            e += (double) x[i] * x[i];
+        }
+        return std::sqrt (d / e);
+    };
+
+    const auto white = noiseAt (0.0f, 60, 512), pink = noiseAt (0.5f, 60, 512), brown = noiseAt (1.0f, 60, 512);
+    const double rw = rmsOf (white.left, 12000, 36000), rp = rmsOf (pink.left, 12000, 36000), rb = rmsOf (brown.left, 12000, 36000);
+    check (rw > 0.01, "noise makes sound (rms " + std::to_string (rw).substr (0, 6) + ")");
+    check (brightness (white.left) > 1.5 * brightness (pink.left) && brightness (pink.left) > 1.5 * brightness (brown.left),
+           "colour: white is brighter than pink, and pink brighter than brown");
+    check (std::max ({ rw, rp, rb }) < 1.6 * std::min ({ rw, rp, rb }),
+           "the level stays about the same across the colours (" + std::to_string (rw).substr (0, 5) + ", " + std::to_string (rp).substr (0, 5) + ", " + std::to_string (rb).substr (0, 5) + ")");
+
+    // Left and right are different noise.
+    double lr = 0.0, ll = 0.0, rr = 0.0;
+    for (size_t i = 12000; i < 36000; ++i)
+    {
+        lr += (double) white.left[i] * white.right[i];
+        ll += (double) white.left[i] * white.left[i];
+        rr += (double) white.right[i] * white.right[i];
+    }
+    check (std::abs (lr / std::sqrt (ll * rr)) < 0.05, "the two channels are uncorrelated");
+
+    // No pitch: the note doesn't change the sound's brightness, and a render repeats, at any block size.
+    check (std::abs (brightness (noiseAt (0.0f, 36, 512).left) / brightness (white.left) - 1.0) < 0.05, "the note's pitch doesn't change the noise");
+    check (noiseAt (0.3f, 60, 512).left == noiseAt (0.3f, 60, 512).left, "a render repeats exactly");
+}
+
 // Filter gain compensation: a high resonance is scaled back, a low one isn't touched.
 void testResonanceMakeup()
 {
@@ -1647,7 +1706,7 @@ void testPresetBrowserComponent()
     browser.step (-1);
     check (now() == "Default", "previous goes back");
     browser.step (-1);
-    check (now() == "Pulse Meltdown", "and wraps round to the last preset");
+    check (now() == "Closed Hat", "and wraps round to the last preset");
     browser.step (1);
     check (now() == "Default", "and the other way");
 
@@ -1951,6 +2010,7 @@ int main (int argc, char** argv)
     testPresetLoading();
     testFilter();
     testResonanceMakeup();
+    testNoiseWave();
     testVoiceModes();
     testVelocity();
     testPresetTable();

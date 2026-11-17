@@ -6,12 +6,14 @@ A polyphonic synth plugin (VST3, AU and standalone) built with JUCE. It has thre
 
 Each voice has three waves. Every wave has:
 
-- **Waveform:** Saw, Square, Sine, Triangle or Wavetable. Saw and square use PolyBLEP anti-aliasing, and the triangle uses its PolyBLAMP counterpart for its corners. Wavetable plays a table instead, as described below.
+- **Waveform:** Saw, Square, Sine, Triangle, Wavetable or Noise. Saw and square use PolyBLEP anti-aliasing, and the triangle uses its PolyBLAMP counterpart for its corners. Wavetable plays a table instead, as described below.
 - **Unison:** 1 to 7 oscillators, panned across the stereo field. Low notes stay centred so bass keeps its weight in mono.
 - **Detune:** 0 to 100 cents, spread evenly across the unison stack.
 - **Pitch:** -24 to +24 semitones.
 - **Level.**
 - **Route:** which filter the wave feeds: Filter 1, 2 or 3.
+
+**Noise.** Press NOISE on a wave to make it a noise source. Its Position knob becomes the colour: white at 0, pink in the middle, brown (dark and rumbly) at 1, all at the same loudness. Noise has no pitch, so Voices, Detune and Pitch are dimmed, but the filters still work, and Key tracking makes a filtered noise follow the notes. The left and right channels are different noise, so it is naturally wide. Every note has its own noise, and a render repeats exactly. Breath Flute, Ocean Wash, Wind Howl and Closed Hat use it.
 
 **Wavetables.** Set a wave's Waveform to Wavetable, then pick a **Table** and turn its **Position** knob. There are six tables, each 32 frames of one cycle (2048 samples, read with cubic interpolation). Every frame is scaled to the same loudness, so turning Position doesn't swing the volume:
 
@@ -103,17 +105,17 @@ The strip above the keys at the bottom shows them live: PITCH (centred), MOD, AF
 
 ## Presets
 
-The preset browser down the left of the window lists every preset, grouped by type in a tree (see below). Every preset can be played with an MPE controller; without one, it plays normally. There are 74 factory presets:
+The preset browser down the left of the window lists every preset, grouped by type in a tree (see below). Every preset can be played with an MPE controller; without one, it plays normally. There are 78 factory presets:
 
 - **Default:** the starting patch.
 - **Bass** (low end: subs, saw and square basses, acid and dub lines, mono and legato basses): Deep Bass (Long), Sub Bass, Reese Bass, Acid Bass, Rubber Bass, Growl Bass, Hollow Sub, Pluck Bass, Slide Bass, 808 Sub, Mono Saw Bass, Dub Wobble.
 - **Pad** (long, slow sounds: strings, glass, air, drones that evolve): Warm Pad, Air Pad, Dark Pad, Glass Pad, String Ensemble, Breathing Pad, Glass Drone, Ribbon Strings, Tempo Wobble Pad, Tremolo Strings, Slow Air, Velvet Morph, Moon Vowel, Glass Tide, Ghost Choir.
-- **Lead** (solo voices: saws, supersaws, wobbles, vocal and flute tones): Saw Lead, Supersaw Lead, Screamer, Legato Swell, Laser Lead, Wobble Lead, Air Lead, Flute Lead, Sync Lead, Expressive Lead, Vox Lead, Vibrato Lead, Pressure Wah, Sweep Lead, Fold Shriek.
+- **Lead** (solo voices: saws, supersaws, wobbles, vocal and flute tones): Saw Lead, Supersaw Lead, Screamer, Legato Swell, Laser Lead, Wobble Lead, Air Lead, Flute Lead, Sync Lead, Expressive Lead, Vox Lead, Vibrato Lead, Pressure Wah, Sweep Lead, Fold Shriek, Breath Flute.
 - **Pluck** (short, decaying notes: plucks, mallets, arpeggio sounds): Pluck, Bright Pluck, Kalimba, Marimba, Acid Pluck, Sitar Buzz, Hollow Stab, Harp Pluck, Pizzicato, Bend Pluck, Soft Keys, Trance Pluck, Arp Bell.
 - **Keys** (keyboards: electric pianos, clav, vibes, organs): Organ, Candle Organ, Electric Piano, Clav, Vibes, Wurli Keys.
 - **Brass** (brass stabs, sections and a solo lead): Brass Stab, Brass Section, Brass Lead.
-- **FX** (risers, sweeps, zaps and drones for transitions and scenes): Riser FX, Sci-fi Drone, Deep Space, Laser Zap, Falling Sweep.
-- **Other** (the rest): Glass Bell, Chiptune, Vowel Storm, Pulse Meltdown.
+- **FX** (risers, sweeps, zaps and drones for transitions and scenes): Riser FX, Sci-fi Drone, Deep Space, Laser Zap, Falling Sweep, Ocean Wash, Wind Howl.
+- **Other** (the rest): Glass Bell, Chiptune, Vowel Storm, Pulse Meltdown, Closed Hat.
 
 A preset sets everything: the waves, filters (type, slope, key tracking and drive), envelope, modulation assignments, MPE depths, voice mode, glide and velocity response, and all four effects (Off for the ones it doesn't use). Switching presets therefore never leaves anything behind from the last one. Wavetable presets use one of the six tables; presets that use an LFO, Random or ADSR source set it and clear the old assignments.
 

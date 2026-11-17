@@ -498,6 +498,17 @@ inline const Preset presetList[] {
       {},
       { { true, 0.1f, 0.12f, 0.3f, 0.85f, 0.3f, { { "osc1_position", 0.2f } } } } },
 
+    // A breathy flute: a sine with a little band-passed white noise riding on it, as air across the lip.
+    // Pressure from an MPE controller opens the filter, so a harder blow is breathier.
+    { "Lead", "Breath Flute", { 2, 0, 1, 0 },
+      { { 2, 1,  0.0f,  0.0f, 0.55f, 0, 8000.0f, 0.1f },
+        { 5, 1,  0.0f,  0.0f, 0.14f, 3, 2600.0f, 0.35f, 0, 0.0f },
+        { 2, 1,  0.0f, 12.0f, 0.08f, 0, 8000.0f, 0.1f } },
+      0.10f, 0.3f, 0.85f, 0.3f, 0.39f,
+      { 1.0f, 1.0f, 1.0f, 0.0f, 0.5f }, {}, { 0, 1, 2 },
+      {},
+      { { true, 0.08f, 0.1f, 0.3f, 0.85f, 0.3f, { { "osc2_cutoff", 0.15f } } } } },
+
     // A hard, buzzy lead in the style of a synced oscillator: two detuned saws and a square an octave up.
     // The second wave's cutoff sweeps on each note. (There is no oscillator sync; the sweep imitates it.)
     { "Lead", "Sync Lead", { 0, 1, 0, 2 },
@@ -877,6 +888,28 @@ inline const Preset presetList[] {
       {},
       { { true, 0.0f, 0.001f, 2.8f, 0.0f, 1.0f, { { "osc1_cutoff", 0.6f } } } } },
 
+    // The sea: pink noise through a low pass that swells and falls on a slow LFO, over a deeper brown rumble.
+    // A hall reverb makes the waves wide.
+    { "FX", "Ocean Wash", { 3, 0, 0, 0 },
+      { { 5, 1,  0.0f, 0.0f, 0.45f, 1, 1100.0f, 0.2f, 0, 0.50f },
+        { 5, 1,  0.0f, 0.0f, 0.30f, 1,  280.0f, 0.2f, 0, 1.00f },
+        { 2, 1,  0.0f, 0.0f, 0.00f, 0,  900.0f, 0.2f } },
+      2.5f, 2.0f, 1.0f, 3.0f, 0.16f,
+      { 1.0f, 1.0f, 1.0f, 0.0f, 0.5f }, { { true, 0, 0, 0.11f, 4, { { "osc1_cutoff", 0.45f }, { "osc1_level", 0.35f } } } }, { 0, 1, 2 },
+      {},
+      {} },
+
+    // Wind through a gap: white noise through a resonant band pass that wanders (a slow random on the cutoff)
+    // with a faster LFO on the level for gusts. Cathedral reverb.
+    { "FX", "Wind Howl", { 4, 0, 0, 0 },
+      { { 5, 1,  0.0f, 0.0f, 0.55f, 3, 1500.0f, 0.65f, 0, 0.15f },
+        { 2, 1,  0.0f, 0.0f, 0.00f, 0,  900.0f, 0.2f },
+        { 2, 1,  0.0f, 0.0f, 0.00f, 0,  900.0f, 0.2f } },
+      2.0f, 2.0f, 1.0f, 2.5f, 0.34f,
+      { 1.0f, 1.0f, 1.0f, 0.0f, 0.5f }, { { true, 0, 0, 0.35f, 4, { { "osc1_level", 0.25f } } } }, { 0, 1, 2 },
+      { { true, 0.4f, 0.9f, { { "osc1_cutoff", 0.35f } } } },
+      {} },
+
     // ---- Other --------------------------------------------------------------
 
     // Pure sine with a high-passed triangle shimmer on top: bell-like and clear. The
@@ -925,6 +958,16 @@ inline const Preset presetList[] {
       { { true, 9.0f, 0.1f, { { "osc1_detune", 0.3f } } } },
       {} },
 
+    // A closed hi-hat: a burst of white noise through a high pass, gone in a tenth of a second. It ignores the
+    // note's pitch, so every key plays the same hat.
+    { "Other", "Closed Hat", { 1, 0, 0, 0 },
+      { { 5, 1,  0.0f, 0.0f, 0.80f, 2, 7000.0f, 0.25f, 0, 0.0f },
+        { 2, 1,  0.0f, 0.0f, 0.00f, 0,  900.0f, 0.2f },
+        { 2, 1,  0.0f, 0.0f, 0.00f, 0,  900.0f, 0.2f } },
+      0.001f, 0.08f, 0.0f, 0.05f, 0.71f,
+      { 1.0f, 1.0f, 1.0f, 0.0f, 0.5f }, {}, { 0, 1, 2 },
+      {},
+      {} },
 };
 
 inline constexpr int numPresets = (int) (sizeof (presetList) / sizeof (presetList[0]));

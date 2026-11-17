@@ -11,7 +11,7 @@ constexpr int maxUnison  = 7;   // max unison voices per wave
 constexpr int numVoices  = 16;  // polyphony
 
 // Wavetable plays the table chosen by the Table dropdown, at the wave's Position.
-enum class Wave { Saw = 0, Square, Sine, Triangle, Wavetable };
+enum class Wave { Saw = 0, Square, Sine, Triangle, Wavetable, Noise };
 enum class FilterType { Off = 0, LowPass, HighPass, BandPass };
 
 constexpr int numLfos = 3;  // LFO 1 keeps the original parameter IDs; 2 and 3 are added after it
@@ -164,7 +164,7 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
 
     AudioProcessorValueTreeState::ParameterLayout layout;
 
-    const StringArray waveNames   { "Saw", "Square", "Sine", "Triangle", "Wavetable" };
+    const StringArray waveNames   { "Saw", "Square", "Sine", "Triangle", "Wavetable", "Noise" };
     const StringArray filterNames { "Off", "Low Pass", "High Pass", "Band Pass" };
 
     const int   defaultWave[numOscs]    { 0, 1, 2 };
