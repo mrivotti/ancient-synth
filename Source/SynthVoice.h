@@ -268,6 +268,25 @@ inline double polyBlep (double t, double dt) noexcept
     return 0.0;
 }
 
+// A triangle has no jumps, only corners: its slope flips at the top and the bottom. PolyBLAMP smooths
+// each corner over two samples, the way PolyBLEP does for a jump, so the harmonics above Nyquist
+// that a plain triangle makes (and that fold back as noise) are largely removed.
+// t is how far the phase is past the corner; dt is the phase step per sample.
+inline double polyBlamp (double t, double dt) noexcept
+{
+    if (t < dt)
+    {
+        t = t / dt - 1.0;
+        return -(t * t * t) / 3.0;
+    }
+    if (t > 1.0 - dt)
+    {
+        t = (t - 1.0) / dt + 1.0;
+        return (t * t * t) / 3.0;
+    }
+    return 0.0;
+}
+
 inline float oscSample (Wave wave, double phase, double dt) noexcept
 {
     switch (wave)
@@ -276,7 +295,13 @@ inline float oscSample (Wave wave, double phase, double dt) noexcept
             return (float) std::sin (juce::MathConstants<double>::twoPi * phase);
 
         case Wave::Triangle:
-            return (float) (2.0 * std::abs (2.0 * phase - 1.0) - 1.0);
+        {
+            // The slope changes by +8 (per cycle) at the bottom, half a cycle on, and by -8 at the top.
+            double shifted = phase + 0.5;
+            if (shifted >= 1.0) shifted -= 1.0;
+            return (float) (2.0 * std::abs (2.0 * phase - 1.0) - 1.0
+                            + 4.0 * dt * (polyBlamp (shifted, dt) - polyBlamp (phase, dt)));
+        }
 
         case Wave::Square:
         {

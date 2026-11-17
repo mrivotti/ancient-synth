@@ -6,7 +6,7 @@ A polyphonic synth plugin (VST3, AU and standalone) built with JUCE. It has thre
 
 Each voice has three waves. Every wave has:
 
-- **Waveform:** Saw, Square, Sine, Triangle or Wavetable. Saw and square use PolyBLEP anti-aliasing. Wavetable plays a table instead, as described below.
+- **Waveform:** Saw, Square, Sine, Triangle or Wavetable. Saw and square use PolyBLEP anti-aliasing, and the triangle uses its PolyBLAMP counterpart for its corners. Wavetable plays a table instead, as described below.
 - **Unison:** 1 to 7 oscillators, panned across the stereo field. Low notes stay centred so bass keeps its weight in mono.
 - **Detune:** 0 to 100 cents, spread evenly across the unison stack.
 - **Pitch:** -24 to +24 semitones.
