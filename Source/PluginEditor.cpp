@@ -26,7 +26,7 @@ AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
     }
 
     // The editor itself must not be transformed, so the controls go in a scaled child.
-    canvas.setTransform (juce::AffineTransform::scale (scale));
+    // resized() sets the scale from the window width, so dragging a corner resizes everything.
     addAndMakeVisible (canvas);
 
     canvas.addAndMakeVisible (title);
@@ -259,6 +259,13 @@ AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
 
     programChanged();
 
+    // The window can be dragged to any size from 40% to 200% of the design, keeping its proportions.
+    setResizable (true, true);
+    setResizeLimits (juce::roundToInt (designWidth * minScale), juce::roundToInt (designHeight * minScale),
+                     juce::roundToInt (designWidth * maxScale), juce::roundToInt (designHeight * maxScale));
+    if (auto* c = getConstrainer())
+        c->setFixedAspectRatio ((double) designWidth / (double) designHeight);
+
     // Set the size last: this runs resized(), which needs all children in place.
     setSize (juce::roundToInt ((float) designWidth * scale),
              juce::roundToInt ((float) designHeight * scale));
@@ -388,6 +395,7 @@ void AncientSynthEditor::paint (juce::Graphics& g)
 void AncientSynthEditor::resized()
 {
     // Everything below is laid out in design coordinates; the canvas scales it to the window.
+    canvas.setTransform (juce::AffineTransform::scale ((float) getWidth() / (float) designWidth));
     canvas.setBounds (0, 0, designWidth, designHeight);
     auto area = canvas.getLocalBounds().reduced (12);
 

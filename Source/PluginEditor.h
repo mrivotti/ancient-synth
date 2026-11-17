@@ -33,6 +33,7 @@ private:
     static constexpr int browserWidth = 290;   // the preset browser down the left, plus the gap beside it
     static constexpr int designWidth = 1500 + browserWidth;
     static constexpr int designHeight = 1240;
+    static constexpr float minScale = 0.4f, maxScale = 2.0f;
     juce::Component canvas;
 
     // Called by a source tile while it is dragged (dropped == false) and when released (dropped == true).
