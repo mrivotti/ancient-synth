@@ -234,6 +234,9 @@ AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
     showSource (0);
 
     // The effects page, and the tabs in the top right that choose between the synth and the effects.
+    voicePanel = std::make_unique<VoicePanel> (p);
+    canvas.addAndMakeVisible (*voicePanel);
+
     effectsPage = std::make_unique<EffectsPage> (p);
     canvas.addChildComponent (*effectsPage);
 
@@ -316,6 +319,7 @@ void AncientSynthEditor::showPage (int pageIndex)
         knob->setVisible (synthOn);
     mpeKeyboard.setVisible (synthOn);
     mpeZone.setVisible (synthOn);
+    voicePanel->setVisible (synthOn);
     for (auto& tab : sourceTabs)
         tab.setVisible (synthOn);
 
@@ -539,10 +543,13 @@ void AncientSynthEditor::resized()
 
     // Master on the far left, wider so its dial is larger. Then the envelope graph, then the
     // envelope knobs. Master is the last of bottomKnobs.
-    constexpr int masterWidth = 210;
+    constexpr int masterWidth = 140;
     bottomKnobs.back()->setBounds (bottom.removeFromLeft (masterWidth));
 
-    envGraph.setBounds (bottom.removeFromLeft (340).reduced (6, 10));
+    envGraph.setBounds (bottom.removeFromLeft (150).reduced (6, 10));
+
+    // The voice controls at the right end of the row; the envelope knobs share what is left.
+    voicePanel->setBounds (bottom.removeFromRight (288).reduced (4, 4));
 
     const int knobWidth = bottom.getWidth() / (int) (bottomKnobs.size() - 1);
     for (size_t i = 0; i + 1 < bottomKnobs.size(); ++i)

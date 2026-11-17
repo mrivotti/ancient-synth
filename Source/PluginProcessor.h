@@ -120,6 +120,7 @@ private:
         std::atomic<float>* delayMix; std::atomic<float>* delayTime; std::atomic<float>* delaySync; std::atomic<float>* delayFeedback; std::atomic<float>* delayTone;
         std::atomic<float>* reverbMix; std::atomic<float>* reverbSize; std::atomic<float>* reverbDamping;
     };
+    struct VoiceParams { std::atomic<float>* mode; std::atomic<float>* glide; std::atomic<float>* velAmp; std::atomic<float>* velCutoff; };
     struct MpeParams { std::atomic<float>* bend; std::atomic<float>* pressure; std::atomic<float>* slide;
                        std::atomic<float>* morph; std::atomic<float>* lock; std::atomic<float>* mode; };
 
@@ -133,6 +134,7 @@ private:
     ModulatedParam ampAttack, ampDecay, ampSustain, ampRelease, masterParam;
     FxParams fxParams {};
     MpeParams mpeParams {};
+    VoiceParams voiceParams {};
 
     void publishFingers();
     int lowerMembers() const noexcept { return mpeForced ? 15 : mpeLowerMembers; }
@@ -159,6 +161,20 @@ private:
     void handleMidi (const juce::MidiMessage& message);
     void handleController (int channel, int controller, int value);
     void noteOn (int note, float velocity, int channel);
+    ancient::SynthVoice* takeVoice (int note, int channel);
+
+    // Mono and Legato: the notes held on ordinary channels, in the order they were played. The sounding note is the
+    // last one; letting it go returns to the one before. MPE channels always stay polyphonic.
+    struct HeldNote { int note; float velocity; int channel; };
+    enum class VoiceMode { poly, mono, legato };
+    VoiceMode voiceMode() const noexcept;
+    void monoNoteOn (int note, float velocity, int channel);
+    void monoNoteOff (int note, int channel);
+    std::array<HeldNote, 32> heldNotes {};
+    int numHeldNotes = 0;
+    int monoVoice = -1;                                 // the voice playing the mono line, if any
+    std::array<HeldNote, 32> pedalReleased {};          // notes let go while the pedal was down, waiting for it to lift
+    int numPedalReleased = 0;
     bool sustainDown (int channel) const noexcept;
     void releaseSustained();
     std::array<bool, ancient::numVoices> sustained {};  // notes released while the pedal is down, waiting for it to lift

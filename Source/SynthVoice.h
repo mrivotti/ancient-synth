@@ -5,6 +5,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include "Parameters.h"
 #include "Wavetables.h"
 #include "Effects.h"
@@ -37,6 +38,9 @@ struct SynthSettings
     std::array<OscSettings, numOscs> osc;
     juce::ADSR::Parameters amp;
     float masterGain = 0.5f;
+    float velAmp = 1.0f;         // 0..1: how much velocity sets the volume. 1 is fully, 0 not at all
+    float velCutoff = 0.0f;      // -1..1: how far velocity moves the filter cutoffs, up to two octaves either way
+    float glideSeconds = 0.0f;   // how long a note takes to slide from the last one's pitch (mono and legato only)
 };
 
 // The volume envelope. The attack rises in a straight line. The decay and the release fall
@@ -415,13 +419,16 @@ public:
         env.setParameters (settings.amp);
     }
 
-    void noteOn (int newNote, float velocity, uint64_t stamp, int channel)
+    // `glide` makes the note slide to its pitch from where the voice was sounding, if it was.
+    void noteOn (int newNote, float velocity, uint64_t stamp, int channel, bool glide = false)
     {
+        const double from = glide && env.isActive() ? soundingPitch() : std::numeric_limits<double>::quiet_NaN();
+
         // A voice that is still sounding fades out first, then starts the new note, so taking it
         // doesn't click. The voice answers to the new note straight away.
         if (env.isActive() && env.getLevel() > 1.0e-4f)
         {
-            pending = { newNote, velocity, channel };
+            pending = { newNote, velocity, channel, from };
             hasPending = true;
             pendingOff = false;
             note = newNote;
@@ -433,15 +440,43 @@ public:
         }
 
         hasPending = false;
-        beginNote (newNote, velocity, stamp, channel);
+        beginNote (newNote, velocity, stamp, channel, from);
     }
 
-    void beginNote (int newNote, float velocity, uint64_t stamp, int channel)
+    // Legato: the voice moves on to a new note without starting its envelopes again, gliding if Glide is up.
+    void legatoTo (int newNote, float velocity, uint64_t stamp, int channel)
+    {
+        note = newNote;
+        midiChannel = channel;
+        startStamp = stamp;
+        held = true;
+
+        if (hasPending)   // still waiting for a fade to finish: the waiting note changes instead
+        {
+            pending.note = newNote;
+            pending.velocity = velocity;
+            pending.channel = channel;
+            return;
+        }
+
+        const double from = soundingPitch();
+        vel = velocity;
+        renderNote = newNote;
+        baseFrequency = juce::MidiMessage::getMidiNoteInHertz (newNote);
+        glideOffset = settings.glideSeconds > 0.0f ? from - (double) newNote : 0.0;
+    }
+
+    // The pitch being played now, in MIDI notes, including any glide still to go.
+    double soundingPitch() const noexcept { return (double) renderNote + glideOffset; }
+
+    void beginNote (int newNote, float velocity, uint64_t stamp, int channel,
+                    double glideFrom = std::numeric_limits<double>::quiet_NaN())
     {
         for (int o = 0; o < numOscs; ++o)
             levelCurrent[(size_t) o] = settings.osc[(size_t) o].level;
 
-        note = newNote;
+        note = renderNote = newNote;
+        glideOffset = (std::isnan (glideFrom) || settings.glideSeconds <= 0.0f) ? 0.0 : glideFrom - (double) newNote;
         vel = velocity;
         startStamp = stamp;
         midiChannel = channel;
@@ -487,6 +522,7 @@ public:
     {
         held = false;
         hasPending = false;
+        glideOffset = 0.0;
         env.reset();
         for (auto& m : modEnvs)
             m.reset();
@@ -556,7 +592,7 @@ private:
     {
         hasPending = false;
         const auto keep = startStamp;
-        beginNote (pending.note, pending.velocity, keep, pending.channel);
+        beginNote (pending.note, pending.velocity, keep, pending.channel, pending.glideFrom);
         if (pendingOff)
         {
             held = false;
@@ -570,6 +606,10 @@ private:
     // so the pitch moves continuously and the next update picks up where the ramp is.
     void smoothBend (int n) noexcept
     {
+        // Glide: the time to cover 99% of the way (a fall of 40 dB), as for the envelopes.
+        const double glideCoefficient = settings.glideSeconds > 0.0f
+                                          ? std::exp (-4.60517 / ((double) settings.glideSeconds * sampleRate))
+                                          : 0.0;
         const double target = expression.bendSemitones;
 
         if (std::abs (target - bendTarget) > 1.0e-9)
@@ -595,8 +635,13 @@ private:
                 bendSmoothed = bendTarget;
             }
 
-            bendRamp[(size_t) i] = bendSmoothed;
+            // The pitch the voice is gliding from moves toward the note's own, losing the same fraction each sample.
+            bendRamp[(size_t) i] = bendSmoothed + glideOffset;
+            glideOffset *= glideCoefficient;
         }
+
+        if (std::abs (glideOffset) < 1.0e-6)
+            glideOffset = 0.0;
     }
 
     // Wavetable Position, moved toward its target over about 20 ms. The first call snaps to
@@ -676,8 +721,10 @@ private:
 
         env.applyEnvelopeToBuffer (mixBuffer, 0, n);
 
+        // Velocity sets the volume as far as Vel Amp says: 1 follows it fully, 0 ignores it.
+        const float velocityGain = 1.0f - settings.velAmp + settings.velAmp * vel;
         for (int ch = 0; ch < 2; ++ch)
-            mixBuffer.applyGain (ch, 0, n, vel);
+            mixBuffer.applyGain (ch, 0, n, velocityGain);
 
         const int outChannels = juce::jmin (2, out.getNumChannels());
         for (int ch = 0; ch < outChannels; ++ch)
@@ -695,8 +742,11 @@ private:
         // by up to an octave and moves the resonance by up to half its range. Key tracking moves it
         // with the note, from middle C.
         auto& filter = filters[(size_t) f];
+        // Key tracking moves it with the note from middle C. Velocity opens it for hard playing and closes it for
+        // soft, by up to two octaves either way.
         const float octaves = 2.0f * expression.pressure + expression.slide
-                              + os.keyTrack * ((float) note - 60.0f) / 12.0f;
+                              + os.keyTrack * ((float) note - 60.0f) / 12.0f
+                              + settings.velCutoff * 4.0f * (vel - 0.5f);
         const float cutoff = os.cutoffHz * std::pow (2.0f, octaves);
         const float resonance = juce::jlimit (0.0f, 1.0f, os.resonance + 0.5f * expression.slide);
         const float q = qFromResonance (resonance);
@@ -808,7 +858,7 @@ private:
     static constexpr double minRampSamples = 64.0;    // shortest glide between bend updates, about 1.5 ms at 44.1 kHz
     static constexpr double maxRampSamples = 4800.0;  // longest glide, about 100 ms at 48 kHz
 
-    struct PendingNote { int note = -1; float velocity = 0.0f; int channel = 0; };
+    struct PendingNote { int note = -1; float velocity = 0.0f; int channel = 0; double glideFrom = 0.0; };
     PendingNote pending;
     bool hasPending = false;   // a new note is waiting for the old one to fade out
     bool pendingOff = false;   // and was released before it could start
@@ -844,6 +894,8 @@ private:
     double baseFrequency = 440.0;
     float vel = 0.0f;
     int note = -1;
+    int renderNote = -1;         // the note whose pitch is being played; it follows `note` once a waiting note starts
+    double glideOffset = 0.0;    // semitones still to slide, from the last note's pitch to this one's
     int midiChannel = 0;         // 0-based
     bool held = false;
     uint64_t startStamp = 0;

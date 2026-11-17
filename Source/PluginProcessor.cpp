@@ -110,6 +110,11 @@ void applyPreset (juce::AudioProcessorValueTreeState& apvts, const ancient::Pres
         for (size_t t = 0; t < targets.size(); ++t)
             setParam (apvts, modId (targets[t].paramId, s), amounts[(size_t) s * targets.size() + t]);
 
+    setParam (apvts, "voice_mode",   (float) preset.voice.mode);
+    setParam (apvts, "glide",        preset.voice.glide);
+    setParam (apvts, "vel_amp",      preset.voice.velAmp);
+    setParam (apvts, "vel_cutoff",   preset.voice.velCutoff);
+
     setParam (apvts, "mpe_bend",     preset.depth.bend);
     setParam (apvts, "mpe_pressure", preset.depth.pressure);
     setParam (apvts, "mpe_slide",    preset.depth.slide);
@@ -217,6 +222,7 @@ void AncientSynthProcessor::cacheParameters()
                  raw ("delay_mix"), raw ("delay_time"), raw ("delay_sync"), raw ("delay_feedback"), raw ("delay_tone"),
                  raw ("reverb_mix"), raw ("reverb_size"), raw ("reverb_damping") };
 
+    voiceParams = { raw ("voice_mode"), raw ("glide"), raw ("vel_amp"), raw ("vel_cutoff") };
     mpeParams = { raw ("mpe_bend"), raw ("mpe_pressure"), raw ("mpe_slide"), raw ("mpe_morph"), raw ("pitch_lock"), raw ("mpe_mode") };
 }
 
@@ -750,6 +756,12 @@ void AncientSynthProcessor::handleMidi (const juce::MidiMessage& m)
                 voices[i].kill();
                 sustained[i] = false;
             }
+        if (! single)
+        {
+            numHeldNotes = 0;
+            numPedalReleased = 0;
+            monoVoice = -1;
+        }
     }
     else if (m.isPitchWheel())
     {
@@ -838,8 +850,38 @@ void AncientSynthProcessor::handleController (int channel, int controller, int v
     }
 }
 
+AncientSynthProcessor::VoiceMode AncientSynthProcessor::voiceMode() const noexcept
+{
+    return static_cast<VoiceMode> (juce::jlimit (0, 2, juce::roundToInt (voiceParams.mode->load())));
+}
+
+// A free voice, or, if there is none, the one to steal: released ones first, then the oldest.
+SynthVoice* AncientSynthProcessor::takeVoice (int, int)
+{
+    for (auto& v : voices)
+        if (! v.isActive())
+            return &v;
+
+    auto rank = [] (const SynthVoice& v) { return std::pair<int, uint64_t> { v.isHeld() ? 1 : 0, v.getStartStamp() }; };
+    SynthVoice* target = &voices[0];
+    for (auto& v : voices)
+        if (rank (v) < rank (*target))
+            target = &v;
+    return target;
+}
+
 void AncientSynthProcessor::noteOn (int note, float velocity, int channel)
 {
+    // Mono and Legato play ordinary channels as one line. MPE channels stay polyphonic.
+    if (voiceMode() != VoiceMode::poly && isStandardChannel (channel))
+    {
+        monoNoteOn (note, velocity, channel);
+        return;
+    }
+
+    numHeldNotes = 0;
+    monoVoice = -1;
+
     // Retrigger a voice already playing this note.
     SynthVoice* target = nullptr;
     for (auto& v : voices)
@@ -849,31 +891,112 @@ void AncientSynthProcessor::noteOn (int note, float velocity, int channel)
             break;
         }
 
-    // Otherwise take a free voice.
     if (target == nullptr)
-        for (auto& v : voices)
-            if (! v.isActive())
-            {
-                target = &v;
-                break;
-            }
-
-    // Otherwise steal: prefer voices already released, then the oldest.
-    if (target == nullptr)
-    {
-        auto rank = [] (const SynthVoice& v) { return std::pair<int, uint64_t> { v.isHeld() ? 1 : 0, v.getStartStamp() }; };
-        target = &voices[0];
-        for (auto& v : voices)
-            if (rank (v) < rank (*target))
-                target = &v;
-    }
+        target = takeVoice (note, channel);
 
     sustained[(size_t) (target - voices.data())] = false;
     target->noteOn (note, velocity, ++stampCounter, channel);
 }
 
+void AncientSynthProcessor::monoNoteOn (int note, float velocity, int channel)
+{
+    // The note goes on top of the held notes. A note already held moves up to the top.
+    for (int i = 0; i < numHeldNotes; ++i)
+        if (heldNotes[(size_t) i].note == note)
+        {
+            for (int j = i; j + 1 < numHeldNotes; ++j)
+                heldNotes[(size_t) j] = heldNotes[(size_t) j + 1];
+            --numHeldNotes;
+            break;
+        }
+    if (numHeldNotes == (int) heldNotes.size())
+    {
+        for (int j = 0; j + 1 < numHeldNotes; ++j)
+            heldNotes[(size_t) j] = heldNotes[(size_t) j + 1];
+        --numHeldNotes;
+    }
+    heldNotes[(size_t) numHeldNotes++] = { note, velocity, channel };
+
+    SynthVoice* voice = (monoVoice >= 0 && voices[(size_t) monoVoice].isActive()) ? &voices[(size_t) monoVoice] : nullptr;
+
+    if (voice == nullptr)
+    {
+        voice = takeVoice (note, channel);
+        monoVoice = (int) (voice - voices.data());
+        sustained[(size_t) monoVoice] = false;
+        voice->noteOn (note, velocity, ++stampCounter, channel);
+        return;
+    }
+
+    sustained[(size_t) monoVoice] = false;
+
+    if (voiceMode() == VoiceMode::legato && voice->isHeld())
+        voice->legatoTo (note, velocity, ++stampCounter, channel);   // carries on: no new envelopes
+    else
+        voice->noteOn (note, velocity, ++stampCounter, channel, true);   // starts again, gliding from where it was
+}
+
+void AncientSynthProcessor::monoNoteOff (int note, int channel)
+{
+    const bool wasTop = numHeldNotes > 0 && heldNotes[(size_t) numHeldNotes - 1].note == note;
+
+    int found = -1;
+    for (int i = 0; i < numHeldNotes; ++i)
+        if (heldNotes[(size_t) i].note == note)
+            found = i;
+    if (found < 0)
+        return;
+
+    for (int j = found; j + 1 < numHeldNotes; ++j)
+        heldNotes[(size_t) j] = heldNotes[(size_t) j + 1];
+    --numHeldNotes;
+
+    if (monoVoice < 0 || ! voices[(size_t) monoVoice].isHeld())
+        return;
+
+    auto& voice = voices[(size_t) monoVoice];
+
+    if (numHeldNotes == 0)
+    {
+        voice.noteOff();
+    }
+    else if (wasTop)
+    {
+        // Back to the note held before: with Legato it carries on, with Mono it is played again.
+        const auto previous = heldNotes[(size_t) numHeldNotes - 1];
+        if (voiceMode() == VoiceMode::legato)
+            voice.legatoTo (previous.note, previous.velocity, ++stampCounter, previous.channel);
+        else
+            voice.noteOn (previous.note, previous.velocity, ++stampCounter, previous.channel, true);
+    }
+    juce::ignoreUnused (channel);
+}
+
 void AncientSynthProcessor::noteOff (int note, int channel)
 {
+    // A note of the Mono or Legato line.
+    if (isStandardChannel (channel))
+    {
+        bool inLine = false;
+        for (int i = 0; i < numHeldNotes; ++i)
+            inLine = inLine || heldNotes[(size_t) i].note == note;
+
+        if (inLine)
+        {
+            // With the pedal down the note keeps being held until the pedal lifts.
+            if (sustainDown (channel))
+            {
+                if (numPedalReleased < (int) pedalReleased.size())
+                    pedalReleased[(size_t) numPedalReleased++] = { note, 0.0f, channel };
+            }
+            else
+            {
+                monoNoteOff (note, channel);
+            }
+            return;
+        }
+    }
+
     SynthVoice* released = nullptr;
     for (auto& v : voices)
         if (v.isHeld() && sameKey (v, note, channel))
@@ -911,6 +1034,23 @@ bool AncientSynthProcessor::sustainDown (int channel) const noexcept
 // Lets go of the notes the pedal was holding, on channels where it is now up.
 void AncientSynthProcessor::releaseSustained()
 {
+    // Notes of the Mono or Legato line that were let go with the pedal down.
+    for (int i = 0; i < numPedalReleased;)
+    {
+        if (! sustainDown (pedalReleased[(size_t) i].channel))
+        {
+            const auto released = pedalReleased[(size_t) i];
+            for (int j = i; j + 1 < numPedalReleased; ++j)
+                pedalReleased[(size_t) j] = pedalReleased[(size_t) j + 1];
+            --numPedalReleased;
+            monoNoteOff (released.note, released.channel);
+        }
+        else
+        {
+            ++i;
+        }
+    }
+
     for (size_t i = 0; i < voices.size(); ++i)
         if (sustained[i] && ! sustainDown (voices[i].getMidiChannel()))
         {
@@ -988,6 +1128,9 @@ SynthSettings AncientSynthProcessor::readSettings (const std::array<float, numSo
     s.amp.release = modded (ampRelease, values);
 
     s.masterGain = modded (masterParam, values);
+    s.velAmp = voiceParams.velAmp->load();
+    s.velCutoff = voiceParams.velCutoff->load();
+    s.glideSeconds = voiceParams.glide->load();
     return s;
 }
 

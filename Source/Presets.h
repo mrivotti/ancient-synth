@@ -69,6 +69,16 @@ struct AdsrSetup
     LfoAssign assigns[4] {};
 };
 
+// How a preset's notes are played: 0 Poly, 1 Mono, 2 Legato; the glide in seconds (Mono and Legato); and how far
+// velocity sets the volume (1 fully) and moves the filter cutoffs (-1..1).
+struct VoiceSetup
+{
+    int mode = 0;
+    float glide = 0.0f;
+    float velAmp = 1.0f;
+    float velCutoff = 0.0f;
+};
+
 struct Preset
 {
     const char* category;   // "" for the default patch; otherwise Bass, Pad, Lead, Pluck, Other or MPE
@@ -80,6 +90,7 @@ struct Preset
     int routes[numOscs] { 0, 1, 2 };   // the filter each wave feeds
     RandomSetup randoms[numRandoms] {};
     AdsrSetup adsrs[numAdsrs] {};
+    VoiceSetup voice {};
 };
 
 // Presets are grouped by category, and the dropdown lists them in this order.
@@ -131,7 +142,7 @@ inline const Preset presetList[] {
       0.001f, 0.25f, 0.2f, 0.12f, 0.66f,
       {}, {}, { 0, 1, 2 },
       {},
-      { { true, 0.0f, 0.001f, 0.25f, 0.2f, 0.12f, { { "osc1_resonance", 0.3f } } } } },
+      { { true, 0.0f, 0.001f, 0.25f, 0.2f, 0.12f, { { "osc1_resonance", 0.3f } } } }, { 2, 0.07f } },
 
     // Square with a detuned triangle: round and rubbery, good for funk.
     { "Bass", "Rubber Bass",
@@ -178,7 +189,7 @@ inline const Preset presetList[] {
       0.005f, 0.25f, 0.7f, 0.12f, 0.39f,
       { 0.15f, 0.50f, 0.90f, 0.0f, 0.3f }, {}, { 0, 1, 2 },
       {},
-      { { true, 0.0f, 0.005f, 0.3f, 0.6f, 0.12f, { { "osc1_resonance", 0.2f } } } } },
+      { { true, 0.0f, 0.005f, 0.3f, 0.6f, 0.12f, { { "osc1_resonance", 0.2f } } } }, { 2, 0.1f } },
 
     // ---- Pad ---------------------------------------------------------------------
 
@@ -396,7 +407,7 @@ inline const Preset presetList[] {
       0.08f, 0.2f, 0.85f, 0.3f, 0.64f,
       {}, {}, { 0, 1, 2 },
       {},
-      { { true, 0.15f, 0.08f, 0.2f, 0.85f, 0.3f, { { "osc1_cutoff", 0.3f } } } } },
+      { { true, 0.15f, 0.08f, 0.2f, 0.85f, 0.3f, { { "osc1_cutoff", 0.3f } } } }, { 2, 0.03f } },
 
     // A square with a high-pass sweep feel: thin, pitchy, sci-fi. A fast random
     // jump on the wavefold position gives the zap.
