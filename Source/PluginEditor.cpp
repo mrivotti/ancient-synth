@@ -31,54 +31,19 @@ AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
 
     canvas.addAndMakeVisible (title);
 
-    presetLabel.setText ("PRESET", juce::dontSendNotification);
-    presetLabel.setFont (ancient::theme::mono (13.0f));
-    presetLabel.setColour (juce::Label::textColourId, ancient::theme::phosphor);
-    canvas.addAndMakeVisible (presetLabel);
+    // The preset browser down the left, and the name of the loaded preset at the top. Clicking a preset in the
+    // browser loads it; this editor only shows what changed.
+    browser = std::make_unique<PresetBrowser> (synth);
+    browser->onPresetLoaded = [this] { programChanged(); };
+    canvas.addAndMakeVisible (*browser);
 
-    presetBox.setColour (juce::ComboBox::backgroundColourId, ancient::theme::box.brighter (0.05f));
-    presetBox.setColour (juce::ComboBox::textColourId, ancient::theme::text);
-    presetBox.setColour (juce::ComboBox::outlineColourId, ancient::theme::boxOutline.brighter (0.2f));
-    presetBox.setColour (juce::ComboBox::arrowColourId, ancient::theme::phosphor);
-
-    // Search narrows the dropdown to the presets whose names contain the text.
-    presetSearch.setTextToShowWhenEmpty ("search presets", ancient::theme::text.withAlpha (0.4f));
-    presetSearch.setFont (ancient::theme::mono (13.0f));
-    presetSearch.setColour (juce::TextEditor::backgroundColourId, ancient::theme::box.brighter (0.05f));
-    presetSearch.setColour (juce::TextEditor::textColourId, ancient::theme::text);
-    presetSearch.setColour (juce::TextEditor::outlineColourId, ancient::theme::boxOutline.brighter (0.2f));
-    presetSearch.onTextChange = [this] { refreshPresetList(); };
-    canvas.addAndMakeVisible (presetSearch);
-
-    // < and > step through the presets one at a time, as the arrow keys do.
-    for (auto* button : { &presetPrev, &presetNext })
-    {
-        button->setColour (juce::TextButton::buttonColourId, ancient::theme::box.brighter (0.05f));
-        button->setColour (juce::TextButton::buttonOnColourId, ancient::theme::phosphor.darker (0.55f));
-        button->setColour (juce::TextButton::textColourOffId, ancient::theme::text);
-        button->setColour (juce::TextButton::textColourOnId, ancient::theme::background);
-    }
-    presetPrev.setButtonText ("<");
-    presetNext.setButtonText (">");
-    presetPrev.onClick = [this] { stepPreset (false); };
-    presetNext.onClick = [this] { stepPreset (true); };
-    canvas.addAndMakeVisible (presetPrev);
-    canvas.addAndMakeVisible (presetNext);
+    presetName.setFont (ancient::theme::mono (18.0f));
+    presetName.setJustificationType (juce::Justification::centred);
+    presetName.setMinimumHorizontalScale (0.6f);
+    canvas.addAndMakeVisible (presetName);
 
     // Left and right arrows step through the presets, so the editor needs the keyboard.
     setWantsKeyboardFocus (true);
-
-    refreshPresetList();
-    startTimerHz (10);
-
-    presetBox.onChange = [this]
-    {
-        const int index = presetBox.getSelectedId() - 1;
-        if (index >= 0)
-            synth.loadPreset (index);
-    };
-    canvas.addAndMakeVisible (presetBox);
-
 
     // Each wave gets its own section colour from the ancient-fx palette.
 
@@ -291,6 +256,8 @@ AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
     // The scanline overlay goes on top of everything.
     addAndMakeVisible (overlay);
 
+    programChanged();
+
     // Set the size last: this runs resized(), which needs all children in place.
     setSize (juce::roundToInt ((float) designWidth * scale),
              juce::roundToInt ((float) designHeight * scale));
@@ -298,7 +265,6 @@ AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
 
 AncientSynthEditor::~AncientSynthEditor()
 {
-    stopTimer();
     // The look and feel is a member, so detach it before it is destroyed.
     setLookAndFeel (nullptr);
 }
@@ -374,68 +340,27 @@ void AncientSynthEditor::sourceDragged (juce::Point<int> screenPos, bool dropped
         target->assignSource (sourceIndex);
 }
 
-// Fills the dropdown with the presets that pass the filter and selects the loaded
-// one. Item IDs are the preset's index in presetList plus one, so onChange can look
-// the preset up directly.
-void AncientSynthEditor::refreshPresetList()
-{
-    presetBox.clear (juce::dontSendNotification);
-    visiblePresets.clear();
-
-    const int current = synth.getCurrentProgram();
-    const auto search = presetSearch.getText().trim();
-    bool currentShown = false;
-
-    for (int i = 0; i < ancient::numPresets; ++i)
-    {
-        const auto name = synth.getProgramName (i);
-        if (search.isNotEmpty() && ! name.containsIgnoreCase (search))
-            continue;
-
-        presetBox.addItem (name, i + 1);
-        visiblePresets.push_back (i);
-
-        if (i == current)
-            currentShown = true;
-    }
-
-    // A search that hides the loaded preset leaves the box blank rather than showing another one.
-    presetBox.setSelectedId (currentShown ? current + 1 : 0, juce::dontSendNotification);
-    shownProgram = current;
-}
-
-// A preset was loaded, from the dropdown, the buttons, the arrow keys or the host.
+// A preset was loaded, from the browser, its buttons, the arrow keys or the host: show its name, and its
+// effects on the effects page. A saved preset isn't one of the effect presets, so those show as none.
 void AncientSynthEditor::programChanged()
 {
-    refreshPresetList();
+    const auto current = synth.getCurrentPreset();
+    presetName.setText ((current.category.isEmpty() ? juce::String() : current.category + ": ") + current.name,
+                        juce::dontSendNotification);
+    presetName.setColour (juce::Label::textColourId, current.user ? ancient::theme::amber : ancient::theme::phosphor);
 
-    const int current = synth.getCurrentProgram();
     if (effectsPage)
     {
-        const auto& fx = ancient::presetList[current].fx;
-        effectsPage->selectPresets (fx.reverb, fx.delay, fx.chorus, fx.drive);
+        if (current.user)
+        {
+            effectsPage->selectPresets (-1, -1, -1, -1);
+        }
+        else
+        {
+            const auto& fx = ancient::presetList[juce::jlimit (0, ancient::numPresets - 1, synth.getCurrentProgram())].fx;
+            effectsPage->selectPresets (fx.reverb, fx.delay, fx.chorus, fx.drive);
+        }
     }
-}
-
-// Steps to the previous or next preset in the visible list.
-void AncientSynthEditor::stepPreset (bool forward)
-{
-    if (visiblePresets.empty())
-        return;
-
-    const int current = synth.getCurrentProgram();
-    int position = -1;
-    for (size_t k = 0; k < visiblePresets.size(); ++k)
-        if (visiblePresets[k] == current)
-            position = (int) k;
-
-    // If the loaded preset is hidden by the search, start from the nearest end.
-    int next = position < 0 ? (forward ? 0 : (int) visiblePresets.size() - 1)
-                            : (forward ? position + 1 : position - 1);
-    next = juce::jlimit (0, (int) visiblePresets.size() - 1, next);
-
-    synth.loadPreset (visiblePresets[(size_t) next]);
-    programChanged();
 }
 
 // The left and right arrow keys do the same as the < and > buttons.
@@ -443,26 +368,15 @@ bool AncientSynthEditor::keyPressed (const juce::KeyPress& key)
 {
     if (key.isKeyCode (juce::KeyPress::leftKey))
     {
-        stepPreset (false);
+        browser->step (-1);
         return true;
     }
     if (key.isKeyCode (juce::KeyPress::rightKey))
     {
-        stepPreset (true);
+        browser->step (1);
         return true;
     }
     return false;
-}
-
-
-// The host can change the program from its own preset menu, so follow it.
-void AncientSynthEditor::timerCallback()
-{
-    const int current = synth.getCurrentProgram();
-    if (current == shownProgram)
-        return;
-
-    programChanged();
 }
 
 void AncientSynthEditor::paint (juce::Graphics& g)
@@ -476,21 +390,20 @@ void AncientSynthEditor::resized()
     canvas.setBounds (0, 0, designWidth, designHeight);
     auto area = canvas.getLocalBounds().reduced (12);
 
-    // Top row: glitching title on the left, preset dropdown on the right.
+    // Top row: the glitching title on the left, the tabs on the right, and the loaded preset's name between.
     auto top = area.removeFromTop (44);
     auto pageTabs = top.removeFromRight (250).reduced (0, 6);
     synthTab.setBounds (pageTabs.removeFromLeft (120).reduced (2, 0));
     effectsTab.setBounds (pageTabs.reduced (2, 0));
 
     title.setBounds (top.removeFromLeft (330));
-    top.removeFromLeft (16);
-    presetLabel.setBounds (top.removeFromLeft (80));
-    presetPrev.setBounds (top.removeFromLeft (30).reduced (0, 6));
-    presetBox.setBounds (top.removeFromLeft (220).reduced (2, 6));
-    presetNext.setBounds (top.removeFromLeft (30).reduced (0, 6));
-    top.removeFromLeft (8);
-    presetSearch.setBounds (top.removeFromLeft (160).reduced (0, 6));
+    presetName.setBounds (top.reduced (16, 6));
     area.removeFromTop (8);
+
+    // The preset browser runs down the left, beside both the synth and the effects.
+    browser->setBounds (area.removeFromLeft (browserWidth - 10));
+    area.removeFromLeft (10);
+
     if (effectsPage)
         effectsPage->setBounds (area);
 

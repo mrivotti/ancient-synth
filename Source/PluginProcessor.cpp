@@ -1,6 +1,7 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include <algorithm>
+#include <map>
 
 using namespace ancient;
 
@@ -1181,13 +1182,133 @@ void AncientSynthProcessor::loadPreset (int index)
     {
         applyPreset (apvts, presetList[index]);
         currentPreset.store (index);
+
+        const juce::ScopedLock lock (presetLock);
+        userPresetActive = false;
     });
+    ++presetRevision;
+}
+
+namespace
+{
+// The parameters that are not part of a sound: they describe the controller, not the patch.
+bool isSystemParameter (const juce::String& id)
+{
+    return id == "mpe_mode";
+}
+}
+
+AncientSynthProcessor::CurrentPreset AncientSynthProcessor::getCurrentPreset() const
+{
+    const juce::ScopedLock lock (presetLock);
+    CurrentPreset current;
+
+    if (userPresetActive)
+    {
+        current.user = true;
+        current.name = userPresetName;
+        current.category = userPresetCategory;
+    }
+    else
+    {
+        const auto& preset = presetList[juce::jlimit (0, numPresets - 1, currentPreset.load())];
+        current.name = preset.name;
+        current.category = preset.category;
+    }
+    return current;
+}
+
+std::unique_ptr<juce::XmlElement> AncientSynthProcessor::createPresetXml (const juce::String& name, const juce::String& category) const
+{
+    auto root = std::make_unique<juce::XmlElement> (ancient::userPresetTag);
+    root->setAttribute ("version", 1);
+    root->setAttribute ("name", name);
+    root->setAttribute ("category", category);
+
+    for (auto* parameter : getParameters())
+        if (auto* p = dynamic_cast<juce::RangedAudioParameter*> (parameter))
+            if (! isSystemParameter (p->paramID))
+            {
+                auto* element = root->createNewChildElement ("PARAM");
+                element->setAttribute ("id", p->paramID);
+                element->setAttribute ("value", juce::String ((double) p->convertFrom0to1 (p->getValue()), 8));
+            }
+
+    return root;
+}
+
+// Sets every parameter from a preset file; one the file doesn't mention goes to its default.
+void AncientSynthProcessor::applyPresetXml (const juce::XmlElement& xml)
+{
+    std::map<juce::String, float> saved;
+    for (auto* element : xml.getChildWithTagNameIterator ("PARAM"))
+        saved[element->getStringAttribute ("id")] = (float) element->getDoubleAttribute ("value");
+
+    for (auto* parameter : getParameters())
+        if (auto* p = dynamic_cast<juce::RangedAudioParameter*> (parameter))
+        {
+            if (isSystemParameter (p->paramID))
+                continue;
+
+            const auto found = saved.find (p->paramID);
+            const float normalised = found != saved.end() ? p->convertTo0to1 (found->second) : p->getDefaultValue();
+            if (std::abs (p->getValue() - normalised) > 1.0e-6f)
+                p->setValueNotifyingHost (normalised);
+        }
+}
+
+bool AncientSynthProcessor::saveUserPreset (const juce::String& name, const juce::String& category, juce::String& error)
+{
+    const auto cleaned = ancient::PresetLibrary::cleanName (name);
+    const auto xml = createPresetXml (cleaned, category);
+
+    if (! library.writeUser (*xml, error))
+        return false;
+
+    {
+        const juce::ScopedLock lock (presetLock);
+        userPresetActive = true;
+        userPresetName = cleaned;
+        userPresetCategory = category;
+    }
+    ++presetRevision;
+    return true;
+}
+
+bool AncientSynthProcessor::loadEntry (const ancient::PresetEntry& entry)
+{
+    if (! entry.user)
+    {
+        loadPreset (entry.factoryIndex);
+        return true;
+    }
+
+    const auto xml = library.read (entry);
+    if (xml == nullptr)
+        return false;
+
+    changeWhileMuted ([this, &xml, &entry]
+    {
+        applyPresetXml (*xml);
+
+        const juce::ScopedLock lock (presetLock);
+        userPresetActive = true;
+        userPresetName = entry.name;
+        userPresetCategory = entry.category;
+    });
+    ++presetRevision;
+    return true;
 }
 
 void AncientSynthProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     auto state = apvts.copyState();
     state.setProperty ("preset", currentPreset.load(), nullptr);
+    {
+        const juce::ScopedLock lock (presetLock);
+        state.setProperty ("userPreset", userPresetActive ? userPresetName : juce::String(), nullptr);
+        state.setProperty ("userCategory", userPresetActive ? userPresetCategory : juce::String(), nullptr);
+    }
     std::unique_ptr<juce::XmlElement> xml (state.createXml());
     copyXmlToBinary (*xml, destData);
 }
@@ -1206,6 +1327,12 @@ void AncientSynthProcessor::setStateInformation (const void* data, int sizeInByt
             // Sessions saved before presets were stored have no index, so they open on "Default".
             const int saved = (int) state.getProperty ("preset", 0);
             currentPreset.store (juce::jlimit (0, numPresets - 1, saved));
+
+            // A saved preset that was loaded stays named (its sound is in the parameters above).
+            const juce::ScopedLock lock (presetLock);
+            userPresetName = state.getProperty ("userPreset").toString();
+            userPresetCategory = state.getProperty ("userCategory").toString();
+            userPresetActive = userPresetName.isNotEmpty();
         });
     }
 }

@@ -67,6 +67,7 @@ target_compile_definitions(AncientSynthTests PRIVATE
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_STANDALONE_APPLICATION=1
+    JUCE_MODAL_LOOPS_PERMITTED=1   # the snapshot tool runs the message loop for a moment, so the tree can lay itself out
 )
 target_link_libraries(AncientSynthTests PRIVATE
     juce::juce_audio_basics

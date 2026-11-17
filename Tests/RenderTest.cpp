@@ -1,7 +1,7 @@
 // Offline tests. They run the real processor, no host needed.
 //
 //   AncientSynthTests              run every check
-//   AncientSynthTests --snapshot=file.png [--tab=EFFECTS]   draw the editor, with the wheels moved, to a PNG
+//   AncientSynthTests --snapshot=file.png [--tab=EFFECTS] [--preset=N] [--user=Name] [--search=text]   draw the editor to a PNG
 //   AncientSynthTests --dump-presets=file   write every preset's parameter values to a file, to compare versions
 //   AncientSynthTests --headroom   play a six-note chord at full velocity through every preset and report which reach the clipper
 //   AncientSynthTests --loudness   print each preset's loudness, and the master that would hit the target
@@ -12,11 +12,13 @@
 #include <JuceHeader.h>
 #include <array>
 #include <cstdio>
+#include <map>
 #include <set>
 #include <string>
 #include <tuple>
 #include <vector>
 #include "../Source/PluginProcessor.h"
+#include "../Source/PresetBrowser.h"
 
 namespace
 {
@@ -1354,6 +1356,275 @@ void testLimiter()
     check (over == 0, "no preset passes the ceiling with a six-note chord at full velocity" + (who.empty() ? std::string() : " (over: " + who + ")"));
 }
 
+// Saved presets: files in a folder, listed with the factory presets, loaded exactly, and findable.
+void testPresetLibrary()
+{
+    std::printf ("Preset library\n");
+
+    // A folder of its own, so these tests never touch the player's real presets.
+    const auto folder = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                            .getChildFile ("ancient-synth-test-" + juce::String::toHexString (juce::Random::getSystemRandom().nextInt()));
+    folder.createDirectory();
+
+    auto allValues = [] (AncientSynthProcessor& proc)
+    {
+        std::map<juce::String, float> values;
+        for (auto* parameter : proc.getParameters())
+            if (auto* p = dynamic_cast<juce::RangedAudioParameter*> (parameter))
+                values[p->paramID] = p->getValue();
+        return values;
+    };
+    auto differences = [&] (AncientSynthProcessor& a, AncientSynthProcessor& b)
+    {
+        int n = 0;
+        const auto x = allValues (a), y = allValues (b);
+        for (const auto& [id, value] : x)
+            if (id != "mpe_mode" && std::abs (value - y.at (id)) > 1.0e-5f)
+                ++n;
+        return n;
+    };
+
+    AncientSynthProcessor proc;
+    proc.library.setDirectory (folder);
+    check (proc.library.entries().size() == (size_t) ancient::numPresets, "an empty folder lists just the factory presets");
+
+    // Save a sound.
+    proc.loadPreset (4);
+    setParam (proc, "osc1_cutoff", 1234.0f);
+    setParam (proc, "master", 0.33f);
+    setParam (proc, "voice_mode", 2);
+    setParam (proc, "mod_osc2_pitch", 0.4f);
+    juce::String error;
+    check (proc.saveUserPreset ("My Sound", "Bass", error) && error.isEmpty(), "saving a sound works");
+    check (proc.library.entries().size() == (size_t) ancient::numPresets + 1 && folder.getChildFile ("My Sound.ancientpreset").existsAsFile(),
+           "it is a file in the folder and is listed beside the factory presets");
+
+    const auto cur = proc.getCurrentPreset();
+    check (cur.user && cur.name == "My Sound" && cur.category == "Bass", "saving makes it the current preset");
+
+    // Load it into another copy: the same sound, whatever that one had loaded.
+    {
+        AncientSynthProcessor other;
+        other.library.setDirectory (folder);
+        other.loadPreset (50);   // something very different
+        setParam (other, "mpe_mode", 0);
+        const auto index = other.library.find (true, "my sound");
+        check (index >= 0 && other.loadEntry (other.library.entries()[(size_t) index]), "a saved preset is found by name and loads");
+        check (differences (proc, other) == 0, "every parameter is exactly as saved (" + std::to_string (differences (proc, other)) + " differ)");
+        check (other.apvts.getRawParameterValue ("mpe_mode")->load() == 0.0f, "the MPE mode belongs to the controller: loading a preset leaves it");
+        check (other.getCurrentPreset().user && other.getCurrentPreset().name == "My Sound", "loading makes it the current preset");
+    }
+
+    // What a file doesn't mention goes to its default, so older files keep working when parameters are added.
+    {
+        AncientSynthProcessor other;
+        other.library.setDirectory (folder);
+        other.loadPreset (60);
+        juce::XmlElement sparse (ancient::userPresetTag);
+        sparse.setAttribute ("name", "Sparse");
+        sparse.setAttribute ("category", "Lead");
+        sparse.createNewChildElement ("PARAM")->setAttribute ("id", "master");
+        sparse.getChildElement (0)->setAttribute ("value", "0.2");
+        juce::String why;
+        other.library.writeUser (sparse, why);
+        AncientSynthProcessor fresh;
+        fresh.library.setDirectory (folder);
+        other.loadEntry (other.library.entries()[(size_t) other.library.find (true, "Sparse")]);
+        check (std::abs (other.apvts.getRawParameterValue ("master")->load() - 0.2f) < 1.0e-4f
+                   && std::abs (other.apvts.getRawParameterValue ("osc1_cutoff")->load() - 900.0f) < 1.0f,
+               "a parameter the file leaves out goes to its default (osc 1 cutoff " + std::to_string ((int) other.apvts.getRawParameterValue ("osc1_cutoff")->load()) + " Hz)");
+    }
+
+    // Saving again under the same name replaces it.
+    setParam (proc, "master", 0.44f);
+    proc.saveUserPreset ("my sound", "Pad", error);
+    {
+        int count = 0;
+        for (const auto& e : proc.library.entries())
+            count += e.user && e.name.equalsIgnoreCase ("My Sound");
+        check (count == 1, "saving under the same name replaces the old one, not a second copy");
+    }
+
+    // Names: safe as file names.
+    check (ancient::PresetLibrary::cleanName ("  a/b:c*d  ") == "a-b-c-d" && ancient::PresetLibrary::cleanName ("...") .isEmpty()
+               && ancient::PresetLibrary::cleanName (juce::String::repeatedString ("x", 100)).length() == 64,
+           "names are cleaned for the file system");
+    check (! proc.saveUserPreset ("   ", "Bass", error) && error.isNotEmpty(), "an empty name is refused, with a reason");
+
+    // Foreign and broken files are ignored, not fatal.
+    folder.getChildFile ("broken.ancientpreset").replaceWithText ("this is not xml <<<");
+    folder.getChildFile ("other.ancientpreset").replaceWithText ("<SomethingElse name=\"x\"/>");
+    proc.library.rescan();
+    check (proc.library.entries().size() == (size_t) ancient::numPresets + 2, "broken or foreign files are ignored (the list is the factory presets and the 2 saved)");
+
+    // Rename and delete.
+    {
+        const auto index = proc.library.find (true, "Sparse");
+        const auto entry = proc.library.entries()[(size_t) index];
+        check (proc.library.rename (entry, "Renamed", error) && proc.library.find (true, "Renamed") >= 0 && proc.library.find (true, "Sparse") < 0
+                   && ! folder.getChildFile ("Sparse.ancientpreset").existsAsFile(), "renaming moves the preset to its new name");
+        check (! proc.library.rename (proc.library.entries()[(size_t) proc.library.find (true, "Renamed")], "my sound", error) && error.isNotEmpty(),
+               "renaming onto another saved preset's name is refused");
+        check (proc.library.remove (proc.library.entries()[(size_t) proc.library.find (true, "Renamed")]) && proc.library.find (true, "Renamed") < 0,
+               "deleting removes the file and the entry");
+    }
+
+    // A session remembers which saved preset was loaded.
+    {
+        juce::MemoryBlock block;
+        proc.getStateInformation (block);
+        AncientSynthProcessor restored;
+        restored.library.setDirectory (folder);
+        restored.setStateInformation (block.getData(), (int) block.getSize());
+        check (restored.getCurrentPreset().user && restored.getCurrentPreset().name.equalsIgnoreCase ("my sound"),
+               "a saved session still knows which saved preset it was on");
+    }
+
+    // A folder that can't be written to is an error with a reason, not a crash.
+    {
+        AncientSynthProcessor other;
+        const auto blocker = folder.getChildFile ("a-file");
+        blocker.replaceWithText ("x");
+        other.library.setDirectory (blocker);
+        check (! other.saveUserPreset ("Nope", "Bass", error) && error.isNotEmpty(), "an unwritable folder is reported, not a crash");
+    }
+
+    folder.deleteRecursively();
+}
+
+// What the browser shows: search, groups in tree order, and stepping.
+void testPresetBrowserModel()
+{
+    std::printf ("Preset browser\n");
+
+    ancient::PresetLibrary library (juce::File {});
+    auto entries = library.entries();
+
+    auto user = [&] (const juce::String& name, const juce::String& category)
+    {
+        ancient::PresetEntry e;
+        e.name = name;
+        e.category = category;
+        e.user = true;
+        return e;
+    };
+    entries.push_back (user ("Zeta Pad", "Pad"));
+    entries.push_back (user ("Alpha Bass", "Bass"));
+    entries.push_back (user ("Odd One", "Weird"));
+
+    const auto groups = ancient::PresetBrowserModel::group (entries, "");
+    check (groups.front().name == "Default" && groups[1].name == "Bass" && groups.back().name == "Weird", "groups run Default, then the factory types in order, then the player's own");
+
+    // Inside a group the factory presets come first, then the saved ones by name.
+    const auto& bass = groups[1].entries;
+    check (! entries[(size_t) bass.front()].user && entries[(size_t) bass.back()].user && entries[(size_t) bass.back()].name == "Alpha Bass",
+           "a group lists the factory presets, then the saved ones");
+
+    int total = 0;
+    for (const auto& g : groups)
+        total += (int) g.entries.size();
+    check (total == (int) entries.size(), "with no search every preset is listed once");
+
+    auto names = [&] (const juce::String& query)
+    {
+        juce::StringArray out;
+        for (const auto& g : ancient::PresetBrowserModel::group (entries, query))
+            for (int i : g.entries)
+                out.add (entries[(size_t) i].name);
+        return out;
+    };
+    check (names ("zeta").size() == 1 && names ("ZETA pad").size() == 1, "search ignores case and needs every word");
+    check (names ("acid").contains ("Acid Bass") && names ("acid").contains ("Acid Pluck"), "search finds by name");
+    check (names ("weird").contains ("Odd One"), "search finds by type");
+    check (names ("user").size() == 3 && names ("factory").size() == (int) ancient::numPresets, "search finds saved presets by the word user, and factory ones by factory");
+    check (names ("zzzz").isEmpty() && ! ancient::PresetBrowserModel::group (entries, "zzzz").size(), "a search with no match shows nothing");
+
+    // Stepping: down through the groups in order, wrapping at the ends.
+    const auto all = ancient::PresetBrowserModel::group (entries, "");
+    std::vector<int> flat;
+    for (const auto& g : all)
+        flat.insert (flat.end(), g.entries.begin(), g.entries.end());
+    check (ancient::PresetBrowserModel::step (all, flat[0], 1) == flat[1] && ancient::PresetBrowserModel::step (all, flat[1], -1) == flat[0],
+           "next and previous follow the list");
+    check (ancient::PresetBrowserModel::step (all, flat.back(), 1) == flat.front() && ancient::PresetBrowserModel::step (all, flat.front(), -1) == flat.back(),
+           "and wrap around at the ends");
+    const auto found = ancient::PresetBrowserModel::group (entries, "pad");
+    check (ancient::PresetBrowserModel::step (found, flat[0], 1) == found.front().entries.front()
+               && ancient::PresetBrowserModel::step (found, flat[0], -1) == found.back().entries.back(),
+           "when the current preset is hidden by the search, stepping starts from an end");
+    check (ancient::PresetBrowserModel::step ({}, 0, 1) == -1, "nothing to step through gives -1");
+}
+
+// The browser component itself: stepping loads presets through the processor, with and without a search.
+void testPresetBrowserComponent()
+{
+    std::printf ("Preset browser component\n");
+
+    const auto folder = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                            .getChildFile ("ancient-synth-test-browser-" + juce::String::toHexString (juce::Random::getSystemRandom().nextInt()));
+    AncientSynthProcessor proc;
+    proc.library.setDirectory (folder);
+    proc.loadPreset (0);
+
+    PresetBrowser browser (proc);
+    browser.setBounds (0, 0, 290, 900);
+
+    int notified = 0;
+    browser.onPresetLoaded = [&] { ++notified; };
+    auto now = [&] { return proc.getCurrentPreset().name; };
+
+    browser.step (1);
+    check (now() == "Deep Bass (Long)" && notified == 1, "next goes down the tree: from Default to the first Bass preset, and tells the editor");
+    browser.step (-1);
+    check (now() == "Default", "previous goes back");
+    browser.step (-1);
+    check (now() == "Pulse Meltdown", "and wraps round to the last preset");
+    browser.step (1);
+    check (now() == "Default", "and the other way");
+
+    // A search narrows what next and previous go through.
+    std::function<juce::TextEditor* (juce::Component&)> findEditor = [&] (juce::Component& parent) -> juce::TextEditor*
+    {
+        for (auto* child : parent.getChildren())
+        {
+            if (auto* box = dynamic_cast<juce::TextEditor*> (child))
+                return box;
+            if (auto* found = findEditor (*child))
+                return found;
+        }
+        return nullptr;
+    };
+    auto* searchBox = findEditor (browser);
+    check (searchBox != nullptr, "the browser has a search box");
+    if (searchBox != nullptr)
+    {
+        searchBox->setText ("brass", true);
+        browser.step (1);
+        const auto first = now();
+        browser.step (1);
+        const auto second = now();
+        browser.step (1);
+        browser.step (1);
+        check (first == "Brass Stab" && second == "Brass Section" && now() == "Brass Stab",
+               "with a search, stepping goes through the matches only and wraps (" + first.toStdString() + ", " + second.toStdString() + ", ... " + now().toStdString() + ")");
+
+        // Saved presets are stepped through too, after the factory ones in their group.
+        proc.loadPreset (0);
+        juce::String error;
+        proc.loadPreset (60);
+        proc.saveUserPreset ("Zed Brass", "Brass", error);
+        browser.step (1);
+        browser.step (1);
+        browser.step (1);
+        browser.step (1);
+        check (now() == "Zed Brass" && proc.getCurrentPreset().user, "saved presets are stepped through after the factory ones in their type");
+
+        searchBox->setText ("", true);
+    }
+
+    folder.deleteRecursively();
+}
+
 void testStandardMidi()
 {
     std::printf ("Standard MIDI\n");
@@ -1415,10 +1686,25 @@ juce::Button* findButton (juce::Component& parent, const juce::String& text)
     return nullptr;
 }
 
-int runSnapshot (const juce::File& file, const juce::String& tab)
+int runSnapshot (const juce::File& file, const juce::String& tab, int tabPreset = 0, const juce::String& userPreset = {}, const juce::String& search = {})
 {
     AncientSynthProcessor proc;
-    proc.loadPreset (0);
+
+    // A folder of its own with two saved presets, so the browser shows them beside the factory ones.
+    const auto folder = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("ancient-synth-snapshot");
+    folder.deleteRecursively();
+    proc.library.setDirectory (folder);
+    juce::String ignored;
+    proc.loadPreset (15);
+    proc.saveUserPreset ("Evening Pad", "Pad", ignored);
+    proc.loadPreset (5);
+    proc.saveUserPreset ("Fat Bass", "Bass", ignored);
+    proc.loadPreset (12);
+    proc.saveUserPreset ("My Wobble", "Bass", ignored);
+    proc.loadPreset (tabPreset);
+    if (userPreset.isNotEmpty())
+        if (const int index = proc.library.find (true, userPreset); index >= 0)
+            proc.loadEntry (proc.library.entries()[(size_t) index]);
     proc.prepareToPlay (sampleRate, 512);
 
     // Move the wheels and press the pedal, so the display has something to show.
@@ -1433,10 +1719,33 @@ int runSnapshot (const juce::File& file, const juce::String& tab)
 
     std::unique_ptr<juce::AudioProcessorEditor> editor (proc.createEditor());
     editor->setVisible (true);
+
+    // Type into the browser's search box, if asked to.
+    if (search.isNotEmpty())
+    {
+        std::function<juce::TextEditor* (juce::Component&)> findEditor = [&] (juce::Component& parent) -> juce::TextEditor*
+        {
+            for (auto* child : parent.getChildren())
+            {
+                if (auto* box = dynamic_cast<juce::TextEditor*> (child))
+                    return box;
+                if (auto* found = findEditor (*child))
+                    return found;
+            }
+            return nullptr;
+        };
+        if (auto* box = findEditor (*editor))
+            box->setText (search, true);
+    }
+
+    // The tree lays itself out through the message loop, so let it run before drawing.
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (200);
+
     if (tab.isNotEmpty())
         if (auto* button = findButton (*editor, tab))
             if (button->onClick)
                 button->onClick();
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (200);
     const auto image = editor->createComponentSnapshot (editor->getLocalBounds(), true, 1.0f);
 
     file.deleteFile();
@@ -1523,9 +1832,18 @@ int main (int argc, char** argv)
     for (int i = 1; i < argc; ++i)
         if (juce::String (argv[i]).startsWith ("--tab="))
             tab = juce::String (argv[i]).fromFirstOccurrenceOf ("=", false, false);
+    int presetNumber = 0;
+    juce::String userName, searchText;
+    for (int i = 1; i < argc; ++i)
+    {
+        const juce::String arg (argv[i]);
+        if (arg.startsWith ("--preset="))  presetNumber = arg.fromFirstOccurrenceOf ("=", false, false).getIntValue();
+        if (arg.startsWith ("--user="))    userName = arg.fromFirstOccurrenceOf ("=", false, false);
+        if (arg.startsWith ("--search="))  searchText = arg.fromFirstOccurrenceOf ("=", false, false);
+    }
     for (int i = 1; i < argc; ++i)
         if (juce::String (argv[i]).startsWith ("--snapshot="))
-            return runSnapshot (juce::File (juce::String (argv[i]).fromFirstOccurrenceOf ("=", false, false)), tab);
+            return runSnapshot (juce::File (juce::String (argv[i]).fromFirstOccurrenceOf ("=", false, false)), tab, presetNumber, userName, searchText);
 
     double target = -18.0;
     bool loudness = false;
@@ -1559,6 +1877,9 @@ int main (int argc, char** argv)
     testPresetTable();
     testPitchLock();
     testLimiter();
+    testPresetLibrary();
+    testPresetBrowserModel();
+    testPresetBrowserComponent();
     testStandardMidi();
 
     std::printf ("\n%d check%s failed\n", failures, failures == 1 ? "" : "s");

@@ -6,11 +6,11 @@
 #include <vector>
 #include "Graphs.h"
 #include "PluginProcessor.h"
+#include "PresetBrowser.h"
 #include "Presets.h"
 #include "Theme.h"
 
-class AncientSynthEditor : public juce::AudioProcessorEditor,
-                           private juce::Timer
+class AncientSynthEditor : public juce::AudioProcessorEditor
 {
 public:
     explicit AncientSynthEditor (AncientSynthProcessor&);
@@ -21,8 +21,6 @@ public:
     void resized() override;
 
 private:
-    void timerCallback() override;
-
     AncientSynthProcessor& synth;
 
 
@@ -32,7 +30,8 @@ private:
     // The controls are laid out at this size on the canvas, then the canvas is scaled
     // down if the screen is too small for the whole window. Declared before every
     // control so the controls are destroyed first.
-    static constexpr int designWidth = 1500;
+    static constexpr int browserWidth = 290;   // the preset browser down the left, plus the gap beside it
+    static constexpr int designWidth = 1500 + browserWidth;
     static constexpr int designHeight = 1240;
     juce::Component canvas;
 
@@ -1430,8 +1429,7 @@ private:
 
     void selectPreset (int index)
     {
-        if (index >= 0)
-            presetBox.setSelectedId (index + 1, juce::dontSendNotification);
+        presetBox.setSelectedId (index >= 0 ? index + 1 : 0, juce::dontSendNotification);   // -1 shows none
     }
 
     private:
@@ -1869,17 +1867,10 @@ private:
     std::unique_ptr<VoicePanel> voicePanel;
     std::vector<std::unique_ptr<Knob>> bottomKnobs; // amp envelope + master
 
-    juce::Label presetLabel;
-    juce::ComboBox presetBox;
-    juce::TextEditor presetSearch;  // narrows the dropdown to presets whose names contain the text
-    juce::TextButton presetPrev, presetNext;  // step to the previous and next preset in the list
-    void stepPreset (bool forward);
-    std::vector<int> visiblePresets;  // the presets the dropdown lists, in order; left and right step through them
-    int shownProgram = -1;  // the program the dropdown last showed
-
-    // Refills the dropdown with the presets that pass the current filter.
-    void refreshPresetList();
-    void programChanged();  // the program changed: refresh the dropdown and show its effects
+    // The preset browser down the left, and the name of the loaded preset at the top.
+    std::unique_ptr<PresetBrowser> browser;
+    juce::Label presetName;
+    void programChanged();  // a preset was loaded: show its name and its effects
 
     ancient::theme::ScanlineOverlay overlay; // drawn over everything, ignores the mouse
 

@@ -102,7 +102,7 @@ The strip above the keys at the bottom shows them live: PITCH (centred), MOD, AF
 
 ## Presets
 
-The dropdown at the top lists every preset, grouped by category and labelled with the category as a prefix (for example `Bass: Deep Bass (Long)`), and the search box narrows it by name. Every preset can be played with an MPE controller; without one, it plays normally. There are 74 presets:
+The preset browser down the left of the window lists every preset, grouped by type in a tree (see below). Every preset can be played with an MPE controller; without one, it plays normally. There are 74 factory presets:
 
 - **Default:** the starting patch.
 - **Bass** (low end: subs, saw and square basses, acid and dub lines, mono and legato basses): Deep Bass (Long), Sub Bass, Reese Bass, Acid Bass, Rubber Bass, Growl Bass, Hollow Sub, Pluck Bass, Slide Bass, 808 Sub, Mono Saw Bass, Dub Wobble.
@@ -115,6 +115,19 @@ The dropdown at the top lists every preset, grouped by category and labelled wit
 - **Other** (the rest): Glass Bell, Chiptune, Vowel Storm, Pulse Meltdown.
 
 A preset sets everything: the waves, filters (type, slope, key tracking and drive), envelope, modulation assignments, MPE depths, voice mode, glide and velocity response, and all four effects (Off for the ones it doesn't use). Switching presets therefore never leaves anything behind from the last one. Wavetable presets use one of the six tables; presets that use an LFO, Random or ADSR source set it and clear the old assignments.
+
+### The preset browser and saved presets
+
+The browser runs down the left of the window, beside both the synth and the effects pages:
+
+- **Tree:** the presets are grouped by type (Default, Bass, Pad, Lead, Pluck, Keys, Brass, FX, Other, then any type you make yourself). Click a type to open or close it; the number beside it is how many presets it holds. Click a preset to load it. The up and down arrow keys move through the tree, loading as they go.
+- **Search:** type in the box to narrow the tree to the presets that match. Every word must match somewhere in the preset's name or type, so `brass lead` finds Brass Lead and `bass user` finds your saved bass sounds. The word `user` matches saved presets and `factory` matches the built-in ones. Escape clears the search. While searching, every type with a match is open.
+- **< and >:** load the previous or next preset in the list as shown, going down through the types and wrapping at the ends; with a search, only through the matches. The left and right arrow keys do the same. The name of the loaded preset is shown above them and at the top of the window.
+- **SAVE:** saves the sound as it is now. Give it a name and choose its type (Bass, Pad, and so on); it then appears in that type, in amber with a USER tag, after the factory presets. Saving under a name you already used asks before replacing it.
+- **DELETE:** deletes the loaded saved preset, after asking. **FOLDER** opens the folder the presets are kept in.
+- **Right-click** a preset for a menu: *Load*; for a saved preset also *Overwrite with the current sound*, *Rename*, *Delete* and *Show the file*; for a factory preset, *Save a copy as a new preset*.
+
+Saved presets are ordinary files, one per preset, named `<name>.ancientpreset` and kept in `~/Library/Application Support/Ancient Synth/Presets` on macOS (`%APPDATA%\Ancient Synth\Presets` on Windows, `~/.config/Ancient Synth/Presets` on Linux). They are plain XML, so you can copy them between computers, back them up, or share them: drop a file into the folder and it shows up the next time the editor opens. A preset file holds every parameter of the sound except the MPE mode, which belongs to your controller and not to a sound; a file that doesn't mention a parameter leaves it at its default, so a preset saved by an older version still loads and always sounds the same, whatever was loaded before. Loading goes through the same fade-out, set, fade-in as the factory presets, so it doesn't click. The factory presets are the host's programs; saved presets are loaded from the browser. A session remembers which saved preset was loaded.
 
 ### Loading and automation
 
@@ -162,7 +175,9 @@ To install, copy the VST3 bundle to `~/Library/Audio/Plug-Ins/VST3/` and the AU 
 | `Source/Parameters.h` | Parameter IDs, enums, the parameter layout and the modulation sources and targets |
 | `Source/SynthVoice.h` | Oscillators, unison, PolyBLEP, the filter and the voice DSP |
 | `Source/PluginProcessor.*` | MIDI handling, MPE zones and expression, voice allocation, the modulation sources (LFO, Random, ADSR), modulation and state save/load |
-| `Source/PluginEditor.*` | The window: wave columns, modulation column, envelope and master knobs, preset dropdown |
+| `Source/PluginEditor.*` | The window: wave columns, modulation column, envelope and master knobs, voice panel, and the effects page |
+| `Source/PresetLibrary.h` | The preset library: the factory presets and the saved ones (files), and the search, grouping and stepping the browser uses. No drawing, so it is tested on its own |
+| `Source/PresetBrowser.h` | The preset browser down the left of the window: search, previous and next, the tree, and save, rename and delete |
 | `Source/Graphs.h` | The wave, filter and envelope graphs |
 | `Source/Presets.h` | The preset table |
 | `Source/Wavetables.h` | The built-in wavetables: frame generation, band limits and table lookup. No JUCE dependency |
