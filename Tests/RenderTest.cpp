@@ -402,6 +402,37 @@ void testDrive()
     check (maxError < 1.0e-4, "Master scales the driven sound without changing its shape (error " + std::to_string (maxError) + ")");
 }
 
+// The worst case: every voice playing a 7-voice unison stack on all three waves, with a filter and effects.
+// It must render faster than real time, with room to spare.
+void testSpeed()
+{
+    std::printf ("Speed\n");
+
+    AncientSynthProcessor proc;
+    proc.loadPreset (0);
+    for (int o = 1; o <= 3; ++o)
+    {
+        setParam (proc, "osc" + juce::String (o) + "_voices", 7);
+        setParam (proc, "osc" + juce::String (o) + "_level", 0.3f);
+        setParam (proc, "osc" + juce::String (o) + "_filter_type", 1);
+    }
+    for (const char* id : { "reverb_mix", "delay_mix", "chorus_mix", "drive_mix" })
+        setParam (proc, id, 0.3f);
+
+    std::vector<Event> events;
+    for (int i = 0; i < ancient::numVoices; ++i)
+        events.push_back ({ 0, true, 40 + 3 * i });
+
+    const int seconds = 4;
+    const auto start = juce::Time::getMillisecondCounterHiRes();
+    render (proc, 256, 48000 * seconds, events);
+    const double elapsed = (juce::Time::getMillisecondCounterHiRes() - start) / 1000.0;
+    const double load = elapsed / seconds;
+
+    std::printf ("  %d voices x 3 waves x 7 unison: %.0f%% of one core\n", ancient::numVoices, load * 100.0);
+    check (load < 0.5, "the worst case uses under 50% of a core");
+}
+
 void testStandardMidi()
 {
     std::printf ("Standard MIDI\n");
@@ -501,6 +532,7 @@ int main (int argc, char** argv)
     testPresetsAreDeterministic();
     testEffectsFlush();
     testDrive();
+    testSpeed();
     testStandardMidi();
 
     std::printf ("\n%d check%s failed\n", failures, failures == 1 ? "" : "s");
