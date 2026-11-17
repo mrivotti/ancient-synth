@@ -47,6 +47,10 @@ public:
     // at 0 while the audio thread is running normally; the tests check it.
     std::atomic<int> loadTimeouts { 0 };
 
+    // How far down the output limiter has turned the volume since it was last cleared: 1 means it never acted.
+    float limiterLowestGain() const noexcept { return limiter.lowestGain(); }
+    void clearLimiterLowestGain() noexcept { limiter.clearLowestGain(); }
+
     // One entry per voice, written by the audio thread and read by the editor's
     // MPE display. Values are raw controller data, before the depth knobs.
     struct FingerView
@@ -187,6 +191,7 @@ private:
     void applyEffects (juce::AudioBuffer<float>& buffer);
     float delayTimeNow() const;
     ancient::Drive driveFx;
+    ancient::OutputLimiter limiter;
     ancient::StereoChorus chorusFx;
     ancient::StereoDelay delayFx;
     ancient::StereoReverb reverbFx;

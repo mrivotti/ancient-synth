@@ -411,8 +411,10 @@ void AncientSynthEditor::programChanged()
 
     const int current = synth.getCurrentProgram();
     if (effectsPage)
-        if (const auto* fx = ancient::presetEffectsFor (ancient::presetList[current].name))
-            effectsPage->selectPresets (fx->reverb, fx->delay, fx->chorus, fx->drive);
+    {
+        const auto& fx = ancient::presetList[current].fx;
+        effectsPage->selectPresets (fx.reverb, fx.delay, fx.chorus, fx.drive);
+    }
 }
 
 // Steps to the previous or next preset in the visible list.

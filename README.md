@@ -62,7 +62,7 @@ The synth accepts MPE (MIDI Polyphonic Expression) controllers such as ROLI Seab
 
 - **Zones:** the synth turns MPE on when the controller sends an MPE Configuration Message (RPN 6) on channel 1 (lower zone) or channel 16 (upper zone). Member channels are then used per note; channel 1 or 16 still plays normal notes.
 - **Pitch bend:** per note, using the bend range the controller sets with RPN 0 (48 semitones by default).
-- **Pitch Lock:** a dead zone around the centre of the bend, up to half a semitone at full. Bend inside the zone is ignored, so a note played slightly off sounds in tune. Past the zone the pitch follows the bend. Off by default. The MPE presets set it, and loading one sets it to that preset's amount.
+- **Pitch Lock:** a dead zone around the centre of the bend, up to half a semitone at full, for MPE notes. Bend inside the zone is ignored, so a note played slightly off sounds in tune. Past the zone the pitch follows the bend, minus the zone, so it doesn't jump. Every preset sets it to suit its sound: firm for fixed-pitch instruments (Electric Piano, Marimba, Organ, Sub Bass, Glass Bell: 0.6 to 0.7), moderate for most basses, pads and plucks (0.4 to 0.6), light for expressive solo leads and brass (0.1 to 0.3), and none for effects that need free pitch (Riser FX, Laser Zap, Falling Sweep) and the Default patch. Loading a preset sets it, and you can change it with the knob in the MPE panel.
 - **Pressure:** channel pressure opens the filter cutoff by up to two octaves.
 - **Slide:** CC74 moves the filter cutoff by up to an octave, up or down, and the resonance by up to half its range. Slide is the vertical axis on the MPE display.
 - **Morph:** pressure moves the Position of every wavetable wave up toward the end of its table, by up to the Morph depth. Off by default.
@@ -102,18 +102,19 @@ The strip above the keys at the bottom shows them live: PITCH (centred), MOD, AF
 
 ## Presets
 
-The dropdown at the top lists every preset, grouped by category and labelled with the category as a prefix (for example `Bass: Deep Bass (Long)`). Every preset can be played with an MPE controller. Without one, it plays normally.
+The dropdown at the top lists every preset, grouped by category and labelled with the category as a prefix (for example `Bass: Deep Bass (Long)`), and the search box narrows it by name. Every preset can be played with an MPE controller; without one, it plays normally. There are 74 presets:
 
 - **Default:** the starting patch.
-- **Bass:** Deep Bass (Long), Sub Bass, Reese Bass, Acid Bass, Rubber Bass, Growl Bass, Hollow Sub, Pluck Bass.
-- **Pad:** Warm Pad, Air Pad, Dark Pad, Glass Pad, String Ensemble.
-- **Lead:** Saw Lead, Supersaw Lead, Screamer, Legato Swell, Laser Lead, Wobble Lead, Air Lead, Flute Lead, Sync Lead.
-- **Pluck:** Pluck, Bright Pluck, Kalimba, Marimba, Acid Pluck, Sitar Buzz, Hollow Stab, Harp Pluck, Pizzicato.
-- **Other:** Glass Bell, Organ, Brass Stab, Riser FX, Sci-fi Drone, Chiptune. Organ, Riser FX and Sci-fi Drone use wavetables.
-- **Wavetable presets outside MPE:** Growl Bass (Fold), Air Pad (Ghost), Flute Lead (Organ), Laser Lead (Fold), Hollow Stab (Pulse), plus Organ, Riser FX and Sci-fi Drone above.
-- **MPE:** Expressive Lead, Breathing Pad, Slide Bass, Bend Pluck, Vox Lead, Glass Drone, Ribbon Strings, Soft Keys, Vibrato Lead, Tempo Wobble Pad, Tremolo Strings, Pressure Wah, Sweep Lead, Slow Air, and the wavetable presets Velvet Morph, Candle Organ, Moon Vowel, Glass Tide (mellow) and Fold Shriek, Ghost Choir, Vowel Storm, Pulse Meltdown (crazy). Built for an MPE controller, with the MPE depth knobs set for each one. Bend depth is kept low (0.1 to 0.35) because the controller's bend range can be up to 48 semitones. Some use the LFOs and the shared filters: Vibrato Lead, Tempo Wobble Pad, Tremolo Strings, Pressure Wah and Slow Air set an LFO, and the Pressure Wah and Tempo Wobble Pad share filters. Several use wavetables. Pressure morphs the table in Vox Lead (vowel A to U), Breathing Pad and the new mellow and crazy presets.
+- **Bass** (low end: subs, saw and square basses, acid and dub lines, mono and legato basses): Deep Bass (Long), Sub Bass, Reese Bass, Acid Bass, Rubber Bass, Growl Bass, Hollow Sub, Pluck Bass, Slide Bass, 808 Sub, Mono Saw Bass, Dub Wobble.
+- **Pad** (long, slow sounds: strings, glass, air, drones that evolve): Warm Pad, Air Pad, Dark Pad, Glass Pad, String Ensemble, Breathing Pad, Glass Drone, Ribbon Strings, Tempo Wobble Pad, Tremolo Strings, Slow Air, Velvet Morph, Moon Vowel, Glass Tide, Ghost Choir.
+- **Lead** (solo voices: saws, supersaws, wobbles, vocal and flute tones): Saw Lead, Supersaw Lead, Screamer, Legato Swell, Laser Lead, Wobble Lead, Air Lead, Flute Lead, Sync Lead, Expressive Lead, Vox Lead, Vibrato Lead, Pressure Wah, Sweep Lead, Fold Shriek.
+- **Pluck** (short, decaying notes: plucks, mallets, arpeggio sounds): Pluck, Bright Pluck, Kalimba, Marimba, Acid Pluck, Sitar Buzz, Hollow Stab, Harp Pluck, Pizzicato, Bend Pluck, Soft Keys, Trance Pluck, Arp Bell.
+- **Keys** (keyboards: electric pianos, clav, vibes, organs): Organ, Candle Organ, Electric Piano, Clav, Vibes, Wurli Keys.
+- **Brass** (brass stabs, sections and a solo lead): Brass Stab, Brass Section, Brass Lead.
+- **FX** (risers, sweeps, zaps and drones for transitions and scenes): Riser FX, Sci-fi Drone, Deep Space, Laser Zap, Falling Sweep.
+- **Other** (the rest): Glass Bell, Chiptune, Vowel Storm, Pulse Meltdown.
 
-Presets set knob positions, the envelope, the MPE depths, the wave routing and the wavetable choice and Position. Most leave the LFOs alone; a preset that uses an LFO sets its shape, speed and assignments, and clears that LFO's old assignments.
+A preset sets everything: the waves, filters (type, slope, key tracking and drive), envelope, modulation assignments, MPE depths, voice mode, glide and velocity response, and all four effects (Off for the ones it doesn't use). Switching presets therefore never leaves anything behind from the last one. Wavetable presets use one of the six tables; presets that use an LFO, Random or ADSR source set it and clear the old assignments.
 
 ### Loading and automation
 
@@ -129,6 +130,12 @@ The top right has two tabs. **SYNTH** is the sound engine. **EFFECTS** holds the
 - **Delay:** MIX, TIME (ms), FEEDBACK and TONE, with presets such as Slapback, Dotted Eighth, Tape Echo and Long Dub. TONE darkens the repeats as they fade. SYNC replaces TIME with a note length at the host's tempo (1/4, 1/4 dotted, 1/8, 1/8 dotted, 1/8 triplet, 1/16 or 1/16 dotted; 120 BPM without a host), and the delay follows tempo changes smoothly. Dotted Eighth uses it.
 
 All effects start off (MIX at 0), and their settings are saved with the project. Choosing an effect preset sets its knobs. Each synth preset sets all four effects, with Off for the ones it doesn't use, so a preset sounds the same whatever you loaded before it. The effect dropdowns show what the preset chose. You can still change the effects after loading.
+
+### Output limiter
+
+The last stage is a lookahead limiter with a ceiling of about -1 dBFS (0.89). When a loud chord pushes the signal past it, the volume is turned down smoothly *before* the peak arrives, so a full hand on the keyboard is made quieter instead of being clipped. It looks 2 ms ahead, which makes the output 2 ms late: the plugin reports that delay to the host (96 samples at 48 kHz) so a DAW can compensate, and below the ceiling the limiter doesn't change the sound at all. It lets go over about 80 ms. A sine at 1.6 times full scale comes out with its 3rd harmonic at -64 dB, against -15 dB when it was clipped. A soft clipper at 0.95 stays behind it as a backstop and normally does nothing.
+
+Preset levels are set for a three-note chord, so playing six notes at full velocity pushes some presets (mostly peaky basses and plucks) past the ceiling and the limiter works for them: `AncientSynthTests --headroom` lists how much, preset by preset.
 
 ## Build (macOS)
 

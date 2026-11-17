@@ -2,6 +2,8 @@
 //
 //   AncientSynthTests              run every check
 //   AncientSynthTests --snapshot=file.png [--tab=EFFECTS]   draw the editor, with the wheels moved, to a PNG
+//   AncientSynthTests --dump-presets=file   write every preset's parameter values to a file, to compare versions
+//   AncientSynthTests --headroom   play a six-note chord at full velocity through every preset and report which reach the clipper
 //   AncientSynthTests --loudness   print each preset's loudness, and the master that would hit the target
 //                                  (add --target=-18 to set the target, in LUFS)
 //
@@ -10,6 +12,7 @@
 #include <JuceHeader.h>
 #include <array>
 #include <cstdio>
+#include <set>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -26,6 +29,7 @@ struct Event
     int note;    // or the controller number
     int value = 0;   // a controller's or the wheel's value; for a note on, its velocity from 1 to 127 (0 is 0.8)
     int kind = 0;    // 0 note, 1 controller, 2 pitch wheel
+    int channel = 1; // the MIDI channel, 1 to 16
 };
 
 struct Audio
@@ -60,10 +64,10 @@ Audio render (AncientSynthProcessor& proc, int blockSize, int totalSamples, cons
             if (e.at < start || e.at >= start + n)
                 continue;
 
-            if (e.kind == 1)      midi.addEvent (juce::MidiMessage::controllerEvent (1, e.note, e.value), e.at - start);
-            else if (e.kind == 2) midi.addEvent (juce::MidiMessage::pitchWheel (1, e.value), e.at - start);
-            else if (e.on)        midi.addEvent (juce::MidiMessage::noteOn (1, e.note, e.value > 0 ? (float) e.value / 127.0f : 0.8f), e.at - start);
-            else                  midi.addEvent (juce::MidiMessage::noteOff (1, e.note), e.at - start);
+            if (e.kind == 1)      midi.addEvent (juce::MidiMessage::controllerEvent (e.channel, e.note, e.value), e.at - start);
+            else if (e.kind == 2) midi.addEvent (juce::MidiMessage::pitchWheel (e.channel, e.value), e.at - start);
+            else if (e.on)        midi.addEvent (juce::MidiMessage::noteOn (e.channel, e.note, e.value > 0 ? (float) e.value / 127.0f : 0.8f), e.at - start);
+            else                  midi.addEvent (juce::MidiMessage::noteOff (e.channel, e.note), e.at - start);
         }
 
         proc.processBlock (buffer, midi);
@@ -1146,6 +1150,210 @@ void testVelocity()
            "Velocity to Cutoff: harder playing is " + std::to_string (opened).substr (0, 4) + " times brighter (1.0 when off)");
 }
 
+// The preset table is sound as data: names are unique, every effect index exists, and the README lists every preset.
+void testPresetTable()
+{
+    std::printf ("Preset table\n");
+
+    std::set<juce::String> names;
+    int duplicates = 0, badEffects = 0;
+    for (const auto& preset : ancient::presetList)
+    {
+        if (! names.insert (preset.name).second)
+            ++duplicates;
+
+        badEffects += preset.fx.reverb < 0 || preset.fx.reverb >= (int) std::size (ancient::reverbPresets)
+                      || preset.fx.delay < 0 || preset.fx.delay >= (int) std::size (ancient::delayPresets)
+                      || preset.fx.chorus < 0 || preset.fx.chorus >= (int) std::size (ancient::chorusPresets)
+                      || preset.fx.drive < 0 || preset.fx.drive >= (int) std::size (ancient::drivePresets);
+    }
+    check (duplicates == 0, "every preset name is unique");
+    check (badEffects == 0, "every preset's effect indexes exist");
+
+    // The README is found from this file's own path, so this check only runs where the source tree is.
+    const auto readme = juce::File (__FILE__).getParentDirectory().getParentDirectory().getChildFile ("README.md");
+    if (readme.existsAsFile())
+    {
+        const auto text = readme.loadFileAsString();
+        std::vector<std::string> missing;
+        for (const auto& preset : ancient::presetList)
+            if (! text.contains (juce::String (preset.name)))
+                missing.push_back (preset.name);
+
+        std::string list;
+        for (const auto& m : missing)
+            list += (list.empty() ? "" : ", ") + m;
+        check (missing.empty(), "the README lists every preset" + (missing.empty() ? std::string() : " (missing: " + list + ")"));
+    }
+}
+
+// Pitch Lock: on an MPE note, a bend inside a small zone is ignored, so a note played slightly off stays in tune.
+void testPitchLock()
+{
+    std::printf ("Pitch Lock\n");
+    const int second = 48000;
+
+    // A note on MPE member channel 2, bent by `semitones` (the member channels' default range is 48).
+    auto pitchWith = [&] (float lock, double semitones)
+    {
+        AncientSynthProcessor proc;
+        makeSine (proc);
+        setParam (proc, "pitch_lock", lock);
+        setParam (proc, "amp_sustain", 1.0f);
+        const int wheel = 8192 + (int) std::lround (semitones / 48.0 * 8192.0);
+        const auto a = render (proc, 512, 2 * second,
+                               { { 0, true, 69, 0, 0, 2 }, { 100, true, 0, wheel, 2, 2 } });
+        return frequencyOf (a.left, second / 2, 2 * second - 2000);
+    };
+
+    const double a4 = 440.0;
+    check (std::abs (pitchWith (0.0f, 0.3) - a4 * std::pow (2.0, 0.3 / 12.0)) < 1.5,
+           "no lock: a bend of 0.3 semitones is heard (" + std::to_string (pitchWith (0.0f, 0.3)).substr (0, 5) + " Hz)");
+    check (std::abs (pitchWith (1.0f, 0.3) - a4) < 1.5,
+           "full lock: the same bend is inside the zone and ignored (" + std::to_string (pitchWith (1.0f, 0.3)).substr (0, 5) + " Hz)");
+    check (std::abs (pitchWith (0.5f, 0.2) - a4) < 1.5,
+           "half lock: its zone is a quarter of a semitone, so 0.2 is ignored");
+    check (std::abs (pitchWith (1.0f, 1.5) - a4 * std::pow (2.0, 1.0 / 12.0)) < 2.0,
+           "past the zone the pitch follows the bend, less the zone: 1.5 semitones plays 1.0 (" + std::to_string (pitchWith (1.0f, 1.5)).substr (0, 5) + " Hz)");
+    check (std::abs (pitchWith (1.0f, -1.5) - a4 * std::pow (2.0, -1.0 / 12.0)) < 2.0, "and the same downwards");
+
+    // Presets: the tuned instruments lock, the effects that need free pitch don't, and loading sets the value.
+    auto lockOf = [&] (const char* name)
+    {
+        AncientSynthProcessor proc;
+        for (int p = 0; p < ancient::numPresets; ++p)
+            if (juce::String (ancient::presetList[p].name) == name)
+                proc.loadPreset (p);
+        return proc.apvts.getRawParameterValue ("pitch_lock")->load();
+    };
+    check (lockOf ("Electric Piano") > 0.5f && lockOf ("Marimba") > 0.5f && lockOf ("Sub Bass") > 0.5f,
+           "tuned instruments (Electric Piano, Marimba, Sub Bass) load with a firm lock");
+    check (lockOf ("Brass Lead") < lockOf ("Brass Section") && lockOf ("Laser Zap") == 0.0f,
+           "a solo lead locks less than a section, and Laser Zap stays free");
+
+    int unlocked = 0;
+    for (const auto& preset : ancient::presetList)
+        unlocked += preset.depth.lock <= 0.0f;
+    check (unlocked <= 4, "only the Default patch and effects that need free pitch have no lock (" + std::to_string (unlocked) + " presets)");
+}
+
+// The output limiter: it keeps loud chords under the ceiling without distorting them, and lets go afterwards.
+void testLimiter()
+{
+    std::printf ("Output limiter\n");
+
+    auto limited = [&] (std::vector<float> signal)
+    {
+        ancient::OutputLimiter limiter;
+        limiter.prepare (sampleRate);
+        std::vector<float> right = signal;
+        for (size_t start = 0; start < signal.size(); start += 512)
+        {
+            const int n = (int) std::min<size_t> (512, signal.size() - start);
+            limiter.process (signal.data() + start, right.data() + start, n);
+        }
+        return signal;
+    };
+    const int latency = (int) std::lround (0.002 * sampleRate);
+    const double pi2 = 2.0 * juce::MathConstants<double>::pi;
+
+    // Never past the ceiling, whatever comes in.
+    {
+        juce::Random random (3);
+        std::vector<float> noise (96000);
+        for (auto& v : noise)
+            v = 3.0f * (random.nextFloat() * 2.0f - 1.0f);
+        const auto out = limited (noise);
+        float peak = 0.0f;
+        for (float v : out)
+            peak = std::max (peak, std::abs (v));
+        check (peak <= ancient::OutputLimiter::ceiling + 1.0e-4f, "loud noise at 3x full scale never passes the ceiling (peak " + std::to_string (peak).substr (0, 5) + ")");
+    }
+
+    // Quiet signals come out untouched, just later.
+    {
+        std::vector<float> sine (48000);
+        for (size_t i = 0; i < sine.size(); ++i)
+            sine[i] = 0.5f * (float) std::sin (pi2 * 440.0 * (double) i / sampleRate);
+        const auto out = limited (sine);
+        double worst = 0.0;
+        for (size_t i = (size_t) latency; i < sine.size(); ++i)
+            worst = std::max (worst, (double) std::abs (out[i] - sine[i - (size_t) latency]));
+        check (worst < 1.0e-6, "below the ceiling the signal is unchanged, " + std::to_string (latency) + " samples later");
+    }
+
+    // A sine well over the ceiling comes out as a clean sine, turned down: no harmonics, unlike a clipper.
+    {
+        std::vector<float> loud (96000);
+        for (size_t i = 0; i < loud.size(); ++i)
+            loud[i] = 1.6f * (float) std::sin (pi2 * 220.0 * (double) i / sampleRate);
+
+        const auto out = limited (loud);
+        auto clipped = loud;
+        std::vector<float> clipRight = loud;
+        ancient::applyOutputSafety (clipped.data(), clipRight.data(), (int) clipped.size());
+
+        auto thirdDb = [&] (const std::vector<float>& x)
+        {
+            const std::vector<float> tail (x.begin() + 48000, x.begin() + 48000 + 22000);
+            return 20.0 * std::log10 (levelAt (tail, 660.0) / levelAt (tail, 220.0) + 1.0e-9);
+        };
+        // The same sine through a plain clipper at 0.8, as the output stage used to be.
+        std::vector<float> oldClip = loud;
+        for (auto& v : oldClip)
+        {
+            const float a = std::abs (v);
+            if (a > 0.8f)
+                v = (v < 0.0f ? -1.0f : 1.0f) * (0.8f + 0.2f * std::tanh ((a - 0.8f) / 0.2f));
+        }
+        check (thirdDb (out) < thirdDb (oldClip) - 20.0,
+               "a sine at 1.6x full scale: 3rd harmonic " + std::to_string ((int) thirdDb (out)) + " dB limited, " + std::to_string ((int) thirdDb (oldClip)) + " dB clipped");
+    }
+
+    // After a loud passage it lets go, so the next quiet part isn't left turned down.
+    {
+        std::vector<float> signal (96000);
+        for (size_t i = 0; i < signal.size(); ++i)
+            signal[i] = (i < 24000 ? 2.0f : 0.3f) * (float) std::sin (pi2 * 220.0 * (double) i / sampleRate);
+        const auto out = limited (signal);
+        const std::vector<float> tail (out.begin() + 72000, out.end() - 1000);
+        const double level = levelAt (tail, 220.0);
+        check (std::abs (level - 0.3) < 0.006, "it lets go afterwards: a 0.3 sine is back to " + std::to_string (level).substr (0, 5) + " within 1.0 s");
+    }
+
+    // The plugin reports the delay to the host, and a six-note chord at full velocity stays under the ceiling.
+    {
+        AncientSynthProcessor proc;
+        proc.prepareToPlay (sampleRate, 512);
+        check (proc.getLatencySamples() == latency, "the plugin reports " + std::to_string (proc.getLatencySamples()) + " samples of latency to the host");
+    }
+
+    int over = 0;
+    std::string who;
+    for (int p = 0; p < ancient::numPresets; ++p)
+    {
+        AncientSynthProcessor proc;
+        proc.loadPreset (p);
+        std::vector<Event> events;
+        const int voicing[] { 48, 55, 60, 64, 67, 72 };
+        for (int note : voicing)
+        {
+            events.push_back ({ 0, true, note, 127 });
+            events.push_back ({ 48000 * 2, false, note });
+        }
+        const auto audio = render (proc, 512, 48000 * 3, events);
+        float peak = 0.0f;
+        for (size_t i = 0; i < audio.left.size(); ++i)
+            peak = std::max ({ peak, std::abs (audio.left[i]), std::abs (audio.right[i]) });
+        if (peak > ancient::OutputLimiter::ceiling + 1.0e-3f)
+        {
+            ++over;
+            who += std::string (who.empty() ? "" : ", ") + ancient::presetList[p].name;
+        }
+    }
+    check (over == 0, "no preset passes the ceiling with a six-note chord at full velocity" + (who.empty() ? std::string() : " (over: " + who + ")"));
+}
+
 void testStandardMidi()
 {
     std::printf ("Standard MIDI\n");
@@ -1237,9 +1445,78 @@ int runSnapshot (const juce::File& file, const juce::String& tab)
     return stream.openedOk() && png.writeImageToStream (image, stream) ? 0 : 1;
 }
 
+// Writes every preset's parameter values to a file, one block per preset, so two versions of the preset
+// table can be compared: restructuring it must change no value.
+int runDumpPresets (const juce::File& file)
+{
+    juce::String out;
+    for (int p = 0; p < ancient::numPresets; ++p)
+    {
+        AncientSynthProcessor proc;
+        proc.loadPreset (p);
+
+        std::vector<std::pair<juce::String, float>> values;
+        for (auto* parameter : proc.getParameters())
+            if (auto* withId = dynamic_cast<juce::AudioProcessorParameterWithID*> (parameter))
+                values.emplace_back (withId->paramID, parameter->getValue());
+        std::sort (values.begin(), values.end());
+
+        out << "## " << ancient::presetList[p].name << "\n";
+        for (const auto& v : values)
+            out << v.first << "=" << juce::String (v.second, 5) << "\n";
+    }
+    return file.replaceWithText (out) ? 0 : 1;
+}
+
+// How hard each preset is driven by a dense, loud chord: how many samples reach the safety clipper's knee (0.8),
+// and the peak. A preset that does this often sounds clipped when played with a full hand.
+int runHeadroom (int notes, int velocity)
+{
+    std::printf ("%d-note chord at velocity %d\n\n%-22s %7s %14s\n", notes, velocity, "preset", "peak", "limiter down");
+
+    int clipped = 0;
+    for (int p = 0; p < ancient::numPresets; ++p)
+    {
+        AncientSynthProcessor proc;
+        proc.loadPreset (p);
+
+        // A voicing a hand would play: a wide chord around middle C, held for 3 seconds.
+        std::vector<Event> events;
+        const int voicing[] { 48, 55, 60, 64, 67, 72, 76, 79 };
+        for (int i = 0; i < notes; ++i)
+        {
+            events.push_back ({ 0, true, voicing[i % 8], velocity });
+            events.push_back ({ 48000 * 3, false, voicing[i % 8] });
+        }
+
+        proc.clearLimiterLowestGain();
+        const auto audio = render (proc, 512, 48000 * 4, events);
+        double peak = 0.0;
+        for (size_t i = 0; i < audio.left.size(); ++i)
+            for (float v : { audio.left[i], audio.right[i] })
+                peak = std::max (peak, (double) std::abs (v));
+
+        const double reductionDb = -20.0 * std::log10 (proc.limiterLowestGain());
+        if (reductionDb > 0.01)
+            ++clipped;
+        std::printf ("%-22s %7.2f %11.1f dB%s\n", ancient::presetList[p].name, peak, reductionDb, reductionDb > 0.01 ? "  <-- limiter works" : "");
+    }
+
+    std::printf ("\n%d of %d presets need the limiter\n", clipped, ancient::numPresets);
+    return 0;
+}
+
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI juceInit;
+
+    for (int i = 1; i < argc; ++i)
+        if (juce::String (argv[i]) == "--headroom")
+            return runHeadroom (6, 127);
+
+    for (int i = 1; i < argc; ++i)
+        if (juce::String (argv[i]).startsWith ("--dump-presets="))
+            return runDumpPresets (juce::File (juce::String (argv[i]).fromFirstOccurrenceOf ("=", false, false)));
 
     // --snapshot=file.png draws the editor; add --tab=EFFECTS to show that tab.
     juce::String tab;
@@ -1279,6 +1556,9 @@ int main (int argc, char** argv)
     testFilter();
     testVoiceModes();
     testVelocity();
+    testPresetTable();
+    testPitchLock();
+    testLimiter();
     testStandardMidi();
 
     std::printf ("\n%d check%s failed\n", failures, failures == 1 ? "" : "s");
