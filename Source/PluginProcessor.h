@@ -25,7 +25,7 @@ public:
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 0.0; }
+    double getTailLengthSeconds() const override;
 
     // Each preset in ancient::presetList is one program, so the host's preset menu lists them.
     int getNumPrograms() override { return ancient::numPresets; }
@@ -67,6 +67,48 @@ public:
     float displayNormalised (const juce::String& paramId) const;
 
 private:
+    // A knob the sources can modulate, with everything the audio thread needs looked up once, in the
+    // constructor: the parameter, its raw value, and the amount of every source on it.
+    struct ModulatedParam
+    {
+        juce::RangedAudioParameter* param = nullptr;
+        std::array<std::atomic<float>*, ancient::numSources> amounts {};
+    };
+
+    struct OscParams
+    {
+        std::atomic<float>* wave = nullptr;
+        std::atomic<float>* route = nullptr;
+        std::atomic<float>* filterType = nullptr;
+        std::atomic<float>* table = nullptr;
+        ModulatedParam voices, detune, pitch, level, cutoff, resonance, position;
+    };
+
+    struct LfoParams { std::atomic<float>* shape; std::atomic<float>* rate; std::atomic<float>* mode; std::atomic<float>* division; };
+    struct RandomParams { std::atomic<float>* rate; std::atomic<float>* smooth; };
+    struct AdsrParams { std::atomic<float>* delay; std::atomic<float>* attack; std::atomic<float>* decay;
+                        std::atomic<float>* sustain; std::atomic<float>* release; };
+    struct FxParams
+    {
+        std::atomic<float>* driveMix; std::atomic<float>* driveAmount;
+        std::atomic<float>* chorusMix; std::atomic<float>* chorusRate; std::atomic<float>* chorusDepth;
+        std::atomic<float>* delayMix; std::atomic<float>* delayTime; std::atomic<float>* delayFeedback; std::atomic<float>* delayTone;
+        std::atomic<float>* reverbMix; std::atomic<float>* reverbSize; std::atomic<float>* reverbDamping;
+    };
+    struct MpeParams { std::atomic<float>* bend; std::atomic<float>* pressure; std::atomic<float>* slide;
+                       std::atomic<float>* morph; std::atomic<float>* lock; std::atomic<float>* mode; };
+
+    ModulatedParam makeModulated (const juce::String& paramId) const;
+    void cacheParameters();
+
+    std::array<OscParams, ancient::numOscs> oscParams {};
+    std::array<LfoParams, ancient::numLfos> lfoParams {};
+    std::array<RandomParams, ancient::numRandoms> randomParams {};
+    std::array<AdsrParams, ancient::numAdsrs> adsrParams {};
+    ModulatedParam ampAttack, ampDecay, ampSustain, ampRelease, masterParam;
+    FxParams fxParams {};
+    MpeParams mpeParams {};
+
     void publishFingers();
     int lowerMembers() const noexcept { return mpeForced ? 15 : mpeLowerMembers; }
     int upperMembers() const noexcept { return mpeUpperMembers; }
@@ -82,7 +124,7 @@ private:
     };
 
     ancient::SynthSettings readSettings() const;
-    float modded (const juce::String& paramId) const;
+    float modded (const ModulatedParam& p) const;
     void updateLfo (int numSamples);
     void updateRandoms (int numSamples);
     void updateAdsrs (int numSamples);
@@ -142,7 +184,7 @@ private:
     bool hostHasPpq = false;     // true when the host reports a position
     std::array<float, ancient::numSources> sourceValue {};   // each source's value this block, for the modulation
 
-    float modulatedNorm (const juce::String& paramId, const std::array<float, ancient::numSources>& values) const;
+    float modulatedNorm (const ModulatedParam& p, const std::array<float, ancient::numSources>& values) const;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AncientSynthProcessor)
 };

@@ -50,6 +50,26 @@ public:
         level = 0.0f;
     }
 
+    // Fades the note out over a few milliseconds from wherever it is, so a voice that is taken for a
+    // new note doesn't cut off with a click. The voice goes idle when the fade is done.
+    void steal() noexcept
+    {
+        if (stage == Stage::idle)
+            return;
+
+        stage = Stage::steal;
+        stealStep = level / juce::jmax (1.0f, (float) (stealSeconds * sampleRate));
+    }
+
+    // How many samples the steal fade still needs.
+    int stealSamplesLeft() const noexcept
+    {
+        return stealStep > 0.0f ? juce::jmax (1, (int) std::ceil (level / stealStep)) : 1;
+    }
+
+    bool isStealing() const noexcept { return stage == Stage::steal; }
+    float getLevel() const noexcept { return level; }
+
     void noteOff() noexcept
     {
         if (stage != Stage::idle)
@@ -75,7 +95,9 @@ public:
     }
 
 private:
-    enum class Stage { idle, attack, decay, sustain, release };
+    enum class Stage { idle, attack, decay, sustain, release, steal };
+
+    static constexpr double stealSeconds = 0.004;
 
     void advance() noexcept
     {
@@ -115,6 +137,15 @@ private:
                 }
                 break;
 
+            case Stage::steal:
+                level -= stealStep;
+                if (level <= 0.0f)
+                {
+                    level = 0.0f;
+                    stage = Stage::idle;
+                }
+                break;
+
             case Stage::idle:
             default:
                 level = 0.0f;
@@ -123,6 +154,7 @@ private:
     }
 
     double sampleRate = 44100.0;
+    float stealStep = 0.0f;
     juce::ADSR::Parameters params;
     Stage stage = Stage::idle;
     float level = 0.0f;
@@ -255,6 +287,27 @@ public:
 
     void noteOn (int newNote, float velocity, uint64_t stamp, int channel)
     {
+        // A voice that is still sounding fades out first, then starts the new note, so taking it
+        // doesn't click. The voice answers to the new note straight away.
+        if (env.isActive() && env.getLevel() > 1.0e-4f)
+        {
+            pending = { newNote, velocity, channel };
+            hasPending = true;
+            pendingOff = false;
+            note = newNote;
+            midiChannel = channel;
+            startStamp = stamp;
+            held = true;
+            env.steal();
+            return;
+        }
+
+        hasPending = false;
+        beginNote (newNote, velocity, stamp, channel);
+    }
+
+    void beginNote (int newNote, float velocity, uint64_t stamp, int channel)
+    {
         for (int o = 0; o < numOscs; ++o)
             levelCurrent[(size_t) o] = settings.osc[(size_t) o].level;
 
@@ -285,12 +338,18 @@ public:
     void noteOff()
     {
         held = false;
-        env.noteOff();
+
+        // The note is still waiting for the fade. It starts and is released at once.
+        if (hasPending)
+            pendingOff = true;
+        else
+            env.noteOff();
     }
 
     void kill()
     {
         held = false;
+        hasPending = false;
         env.reset();
     }
 
@@ -313,13 +372,37 @@ public:
 
         for (int done = 0; done < numSamples;)
         {
-            const int n = std::min (maxChunkSize, numSamples - done);
+            int n = std::min (maxChunkSize, numSamples - done);
+
+            // Stop the chunk where the fade ends, so the new note starts on the right sample.
+            if (hasPending)
+                n = std::min (n, env.stealSamplesLeft());
+
             renderChunk (out, startSample + done, n);
             done += n;
+
+            if (hasPending && ! env.isActive())
+                startPending();
+
+            if (! env.isActive())
+                break;
         }
     }
 
 private:
+    void startPending()
+    {
+        hasPending = false;
+        const auto keep = startStamp;
+        beginNote (pending.note, pending.velocity, keep, pending.channel);
+        if (pendingOff)
+        {
+            held = false;
+            env.noteOff();
+        }
+        pendingOff = false;
+    }
+
     // Pitch bend arrives as discrete updates. Each update starts a straight ramp from the
     // current pitch to the new value, lasting as long as the gap since the previous update,
     // so the pitch moves continuously and the next update picks up where the ramp is.
@@ -528,6 +611,11 @@ private:
 
     static constexpr double minRampSamples = 64.0;    // shortest glide between bend updates, about 1.5 ms at 44.1 kHz
     static constexpr double maxRampSamples = 4800.0;  // longest glide, about 100 ms at 48 kHz
+
+    struct PendingNote { int note = -1; float velocity = 0.0f; int channel = 0; };
+    PendingNote pending;
+    bool hasPending = false;   // a new note is waiting for the old one to fade out
+    bool pendingOff = false;   // and was released before it could start
 
     SynthSettings settings;
     MpeExpression expression;

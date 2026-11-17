@@ -157,6 +157,63 @@ AncientSynthProcessor::AncientSynthProcessor()
 {
     // Build the wavetables now, not on the first note.
     wt::tables();
+    cacheParameters();
+}
+
+AncientSynthProcessor::ModulatedParam AncientSynthProcessor::makeModulated (const juce::String& paramId) const
+{
+    ModulatedParam m;
+    m.param = apvts.getParameter (paramId) != nullptr
+                  ? dynamic_cast<juce::RangedAudioParameter*> (apvts.getParameter (paramId))
+                  : nullptr;
+    for (int s = 0; s < numSources; ++s)
+        m.amounts[(size_t) s] = apvts.getRawParameterValue (modId (paramId, s));
+    return m;
+}
+
+// Looks every parameter up once, so the audio thread never builds an ID string or searches by name.
+void AncientSynthProcessor::cacheParameters()
+{
+    auto raw = [this] (const juce::String& id) { return apvts.getRawParameterValue (id); };
+
+    for (int o = 0; o < numOscs; ++o)
+    {
+        auto& p = oscParams[(size_t) o];
+        p.wave       = raw (oscId (o, "wave"));
+        p.route      = raw (oscRouteId (o));
+        p.filterType = raw (oscId (o, "filter_type"));
+        p.table      = raw (oscId (o, "table"));
+        p.voices     = makeModulated (oscId (o, "voices"));
+        p.detune     = makeModulated (oscId (o, "detune"));
+        p.pitch      = makeModulated (oscId (o, "pitch"));
+        p.level      = makeModulated (oscId (o, "level"));
+        p.cutoff     = makeModulated (oscId (o, "cutoff"));
+        p.resonance  = makeModulated (oscId (o, "resonance"));
+        p.position   = makeModulated (oscId (o, "position"));
+    }
+
+    ampAttack   = makeModulated ("amp_attack");
+    ampDecay    = makeModulated ("amp_decay");
+    ampSustain  = makeModulated ("amp_sustain");
+    ampRelease  = makeModulated ("amp_release");
+    masterParam = makeModulated ("master");
+
+    for (int l = 0; l < numLfos; ++l)
+        lfoParams[(size_t) l] = { raw (lfoShapeId (l)), raw (lfoRateId (l)), raw (lfoModeId (l)), raw (lfoDivisionId (l)) };
+
+    for (int i = 0; i < numRandoms; ++i)
+        randomParams[(size_t) i] = { raw (randomRateId (i)), raw (randomSmoothId (i)) };
+
+    for (int i = 0; i < numAdsrs; ++i)
+        adsrParams[(size_t) i] = { raw (adsrDelayId (i)), raw (adsrAttackId (i)), raw (adsrDecayId (i)),
+                                   raw (adsrSustainId (i)), raw (adsrReleaseId (i)) };
+
+    fxParams = { raw ("drive_mix"), raw ("drive_amount"),
+                 raw ("chorus_mix"), raw ("chorus_rate"), raw ("chorus_depth"),
+                 raw ("delay_mix"), raw ("delay_time"), raw ("delay_feedback"), raw ("delay_tone"),
+                 raw ("reverb_mix"), raw ("reverb_size"), raw ("reverb_damping") };
+
+    mpeParams = { raw ("mpe_bend"), raw ("mpe_pressure"), raw ("mpe_slide"), raw ("mpe_morph"), raw ("pitch_lock"), raw ("mpe_mode") };
 }
 
 void AncientSynthProcessor::prepareToPlay (double sr, int /*samplesPerBlock*/)
@@ -169,6 +226,28 @@ void AncientSynthProcessor::prepareToPlay (double sr, int /*samplesPerBlock*/)
     delayFx.prepare (sr);
     reverbFx.setSampleRate (sr);
 
+}
+
+// How long the sound rings after the last note: the amp release, plus whichever effect tail is longer.
+// The host uses this to keep rendering after the notes end, so delay repeats and the reverb aren't cut.
+double AncientSynthProcessor::getTailLengthSeconds() const
+{
+    const double release = ampRelease.param->convertFrom0to1 (ampRelease.param->getValue());
+
+    double effectTail = 0.0;
+
+    if (fxParams.delayMix->load() > 0.0f)
+    {
+        // The repeats fade by the feedback each time; the tail ends when they are 60 dB down.
+        const double feedback = juce::jlimit (0.0, 0.95, (double) fxParams.delayFeedback->load());
+        const double repeats = feedback > 0.01 ? std::log (0.001) / std::log (feedback) : 1.0;
+        effectTail = std::max (effectTail, (double) fxParams.delayTime->load() * 0.001 * (1.0 + repeats));
+    }
+
+    if (fxParams.reverbMix->load() > 0.0f)
+        effectTail = std::max (effectTail, 1.0 + 9.0 * (double) fxParams.reverbSize->load());
+
+    return std::min (release + effectTail, 30.0);
 }
 
 bool AncientSynthProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -196,12 +275,12 @@ void AncientSynthProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
     for (int o = 0; o < ancient::numOscs; ++o)
         blockPosition[(size_t) o] = settings.osc[(size_t) o].position;
 
-    mpeDepth.bend     = apvts.getRawParameterValue ("mpe_bend")->load();
-    mpeDepth.pressure = apvts.getRawParameterValue ("mpe_pressure")->load();
-    mpeDepth.slide    = apvts.getRawParameterValue ("mpe_slide")->load();
-    mpeDepth.morph    = apvts.getRawParameterValue ("mpe_morph")->load();
-    mpeDepth.lock     = apvts.getRawParameterValue ("pitch_lock")->load();
-    mpeForced         = apvts.getRawParameterValue ("mpe_mode")->load() >= 0.5f;
+    mpeDepth.bend     = mpeParams.bend->load();
+    mpeDepth.pressure = mpeParams.pressure->load();
+    mpeDepth.slide    = mpeParams.slide->load();
+    mpeDepth.morph    = mpeParams.morph->load();
+    mpeDepth.lock     = mpeParams.lock->load();
+    mpeForced         = mpeParams.mode->load() >= 0.5f;
 
     // Render audio up to each MIDI event so its timing is sample-accurate.
     int pos = 0;
@@ -221,6 +300,9 @@ void AncientSynthProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
 
     buffer.applyGain (settings.masterGain);
     applyEffects (buffer);
+
+    if (buffer.getNumChannels() >= 2)
+        applyOutputSafety (buffer.getWritePointer (0), buffer.getWritePointer (1), numSamples);
 
     publishFingers();
 }
@@ -290,9 +372,10 @@ void AncientSynthProcessor::updateLfo (int numSamples)
 
     for (int l = 0; l < numLfos; ++l)
     {
-        const int shapeIndex = juce::jlimit (0, 3, juce::roundToInt (apvts.getRawParameterValue (lfoShapeId (l))->load()));
-        const float speed = apvts.getRawParameterValue (lfoRateId (l))->load();
-        const int mode = juce::jlimit (0, 2, juce::roundToInt (apvts.getRawParameterValue (lfoModeId (l))->load()));
+        const auto& lp = lfoParams[(size_t) l];
+        const int shapeIndex = juce::jlimit (0, 3, juce::roundToInt (lp.shape->load()));
+        const float speed = lp.rate->load();
+        const int mode = juce::jlimit (0, 2, juce::roundToInt (lp.mode->load()));
 
         auto& phase = lfoPhase[(size_t) l];
 
@@ -301,7 +384,7 @@ void AncientSynthProcessor::updateLfo (int numSamples)
             // Tempo: one cycle is a fixed number of beats. With a host position, the LFO
             // follows it, so it stays in time with the song. Without one, it runs at 120 BPM.
             const int division = juce::jlimit (0, numLfoDivisions - 1,
-                                               juce::roundToInt (apvts.getRawParameterValue (lfoDivisionId (l))->load()));
+                                               juce::roundToInt (lp.division->load()));
             const double beatsPerCycle = lfoDivisionBeats[division];
 
             if (hostHasPpq)
@@ -329,8 +412,8 @@ void AncientSynthProcessor::updateRandoms (int numSamples)
 
     for (int i = 0; i < numRandoms; ++i)
     {
-        const double rate   = apvts.getRawParameterValue (randomRateId (i))->load();
-        const float  smooth = apvts.getRawParameterValue (randomSmoothId (i))->load();
+        const double rate   = randomParams[(size_t) i].rate->load();
+        const float  smooth = randomParams[(size_t) i].smooth->load();
 
         // A new target at the start of each cycle. The value glides toward it. Smoothing is
         // the glide time as a fraction of the cycle, so 0 is a hard step.
@@ -376,11 +459,12 @@ void AncientSynthProcessor::updateAdsrs (int numSamples)
 
     for (int i = 0; i < numAdsrs; ++i)
     {
-        const float delay   = apvts.getRawParameterValue (adsrDelayId (i))->load();
-        const float attack  = apvts.getRawParameterValue (adsrAttackId (i))->load();
-        const float decay   = apvts.getRawParameterValue (adsrDecayId (i))->load();
-        const float sustain = apvts.getRawParameterValue (adsrSustainId (i))->load();
-        const float release = apvts.getRawParameterValue (adsrReleaseId (i))->load();
+        const auto& ap = adsrParams[(size_t) i];
+        const float delay   = ap.delay->load();
+        const float attack  = ap.attack->load();
+        const float decay   = ap.decay->load();
+        const float sustain = ap.sustain->load();
+        const float release = ap.release->load();
         const bool  held    = noteHeld || adsrGate[(size_t) i].load();
 
         auto& stage = adsrStage[(size_t) i];
@@ -453,29 +537,29 @@ void AncientSynthProcessor::applyEffects (juce::AudioBuffer<float>& buffer)
     if (buffer.getNumChannels() < 2)
         return;
 
-    auto value = [this] (const juce::String& id) { return apvts.getRawParameterValue (id)->load(); };
+    const auto& fx = fxParams;
     float* left = buffer.getWritePointer (0);
     float* right = buffer.getWritePointer (1);
     const int n = buffer.getNumSamples();
 
-    const float driveMix = value ("drive_mix");
+    const float driveMix = fx.driveMix->load();
     if (driveMix > 0.0f)
-        applyDrive (left, right, n, driveMix, value ("drive_amount"));
+        applyDrive (left, right, n, driveMix, fx.driveAmount->load());
 
-    const float chorusMix = value ("chorus_mix");
+    const float chorusMix = fx.chorusMix->load();
     if (chorusMix > 0.0f)
-        chorusFx.process (left, right, n, chorusMix, value ("chorus_rate"), value ("chorus_depth"));
+        chorusFx.process (left, right, n, chorusMix, fx.chorusRate->load(), fx.chorusDepth->load());
 
-    const float delayMix = value ("delay_mix");
+    const float delayMix = fx.delayMix->load();
     if (delayMix > 0.0f)
-        delayFx.process (left, right, n, delayMix, value ("delay_time"), value ("delay_feedback"), value ("delay_tone"));
+        delayFx.process (left, right, n, delayMix, fx.delayTime->load(), fx.delayFeedback->load(), fx.delayTone->load());
 
-    const float reverbMix = value ("reverb_mix");
+    const float reverbMix = fx.reverbMix->load();
     if (reverbMix > 0.0f)
     {
         juce::Reverb::Parameters params;
-        params.roomSize = value ("reverb_size");
-        params.damping = value ("reverb_damping");
+        params.roomSize = fx.reverbSize->load();
+        params.damping = fx.reverbDamping->load();
         params.wetLevel = reverbMix;
         params.dryLevel = 1.0f - 0.5f * reverbMix;
         params.width = 1.0f;
@@ -630,34 +714,35 @@ void AncientSynthProcessor::noteOff (int note, int channel)
         released->noteOff();
 }
 
-// A knob's normalised value with every LFO assigned to it added. Each LFO adds its
+// A knob's normalised value with every source assigned to it added. Each source adds its
 // value times its amount, and the sum is clamped to the knob's range.
-float AncientSynthProcessor::modulatedNorm (const juce::String& paramId,
+float AncientSynthProcessor::modulatedNorm (const ModulatedParam& p,
                                             const std::array<float, numSources>& values) const
 {
-    float n = apvts.getParameter (paramId)->getValue();
+    float n = p.param->getValue();
 
-    for (int l = 0; l < numSources; ++l)
+    for (size_t s = 0; s < (size_t) numSources; ++s)
     {
-        const float amount = apvts.getRawParameterValue (modId (paramId, l))->load();
+        const float amount = p.amounts[s]->load();
         if (amount != 0.0f)
-            n += values[(size_t) l] * amount;
+            n += values[s] * amount;
     }
 
     return juce::jlimit (0.0f, 1.0f, n);
 }
 
-// The knob's value, with the LFOs applied.
-float AncientSynthProcessor::modded (const juce::String& paramId) const
+// The knob's value, with the sources applied.
+float AncientSynthProcessor::modded (const ModulatedParam& p) const
 {
-    return apvts.getParameter (paramId)->convertFrom0to1 (modulatedNorm (paramId, sourceValue));
+    return p.param->convertFrom0to1 (modulatedNorm (p, sourceValue));
 }
 
+// For the editor, on the message thread, so it can look the parameter up by name.
 float AncientSynthProcessor::displayNormalised (const juce::String& paramId) const
 {
     auto* param = apvts.getParameter (paramId);
 
-    // Parameters without LFO amounts (the LFO rates) show their own value.
+    // Parameters without source amounts (the LFO rates) show their own value.
     if (apvts.getParameter (modId (paramId, 0)) == nullptr)
         return param->getValue();
 
@@ -665,37 +750,36 @@ float AncientSynthProcessor::displayNormalised (const juce::String& paramId) con
     for (size_t s = 0; s < values.size(); ++s)
         values[s] = sourceOut[s].load();
 
-    return modulatedNorm (paramId, values);
+    return modulatedNorm (makeModulated (paramId), values);
 }
 
 SynthSettings AncientSynthProcessor::readSettings() const
 {
-    auto value = [this] (const juce::String& id) { return apvts.getRawParameterValue (id)->load(); };
-
     SynthSettings s;
 
     for (int o = 0; o < numOscs; ++o)
     {
+        const auto& p = oscParams[(size_t) o];
         auto& os = s.osc[(size_t) o];
-        os.wave           = static_cast<Wave> (juce::roundToInt (value (oscId (o, "wave"))));
-        os.voices         = juce::roundToInt (modded (oscId (o, "voices")));
-        os.detuneCents    = modded (oscId (o, "detune"));
-        os.pitchSemitones = modded (oscId (o, "pitch"));
-        os.level          = modded (oscId (o, "level"));
-        os.route          = juce::jlimit (0, numOscs - 1, juce::roundToInt (value (oscRouteId (o))));
-        os.filterType     = static_cast<FilterType> (juce::roundToInt (value (oscId (o, "filter_type"))));
-        os.cutoffHz       = modded (oscId (o, "cutoff"));
-        os.resonance      = modded (oscId (o, "resonance"));
-        os.table          = juce::roundToInt (value (oscId (o, "table")));
-        os.position       = modded (oscId (o, "position"));
+        os.wave           = static_cast<Wave> (juce::roundToInt (p.wave->load()));
+        os.voices         = juce::roundToInt (modded (p.voices));
+        os.detuneCents    = modded (p.detune);
+        os.pitchSemitones = modded (p.pitch);
+        os.level          = modded (p.level);
+        os.route          = juce::jlimit (0, numOscs - 1, juce::roundToInt (p.route->load()));
+        os.filterType     = static_cast<FilterType> (juce::roundToInt (p.filterType->load()));
+        os.cutoffHz       = modded (p.cutoff);
+        os.resonance      = modded (p.resonance);
+        os.table          = juce::roundToInt (p.table->load());
+        os.position       = modded (p.position);
     }
 
-    s.amp.attack  = modded ("amp_attack");
-    s.amp.decay   = modded ("amp_decay");
-    s.amp.sustain = modded ("amp_sustain");
-    s.amp.release = modded ("amp_release");
+    s.amp.attack  = modded (ampAttack);
+    s.amp.decay   = modded (ampDecay);
+    s.amp.sustain = modded (ampSustain);
+    s.amp.release = modded (ampRelease);
 
-    s.masterGain = modded ("master");
+    s.masterGain = modded (masterParam);
     return s;
 }
 

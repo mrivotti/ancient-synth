@@ -154,6 +154,28 @@ inline void applyDrive (float* left, float* right, int numSamples, float mix, fl
         }
 }
 
+// The last stage: a safety clipper. Below the threshold the signal passes untouched; above it the
+// curve bends smoothly toward 1, so the output never goes past full scale, however many voices stack
+// or however hard a resonant filter peaks.
+inline void applyOutputSafety (float* left, float* right, int numSamples) noexcept
+{
+    constexpr float threshold = 0.8f;
+    constexpr float headroom = 1.0f - threshold;
+    float* data[2] { left, right };
+
+    for (int c = 0; c < 2; ++c)
+        for (int i = 0; i < numSamples; ++i)
+        {
+            const float x = data[c][i];
+            const float a = std::abs (x);
+            if (a > threshold)
+            {
+                const float shaped = threshold + headroom * std::tanh ((a - threshold) / headroom);
+                data[c][i] = x < 0.0f ? -shaped : shaped;
+            }
+        }
+}
+
 // Effect presets: each sets the effect's knobs. Their values are the knob values, 0..1 or in ms.
 struct ReverbPreset
 {
