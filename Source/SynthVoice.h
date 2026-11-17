@@ -432,6 +432,14 @@ inline float qFromResonance (float r) noexcept
     return 0.5f + r * 11.5f; // 0.5 .. 12
 }
 
+// The resonance peak adds level at the cutoff, up to +21 dB at the top. Above a Q of 6 the filter's output is
+// scaled back by the square root of how far past that it is, so a high resonance still rings but doesn't
+// jump out (-3 dB at the top). Lower resonances are left alone.
+inline float resonanceMakeup (float q) noexcept
+{
+    return q > 6.0f ? std::sqrt (6.0f / q) : 1.0f;
+}
+
 //==============================================================================
 // One polyphonic voice: three waves, each with unison + detune + its own filter,
 // summed and shaped by a shared amplitude envelope.
@@ -801,6 +809,7 @@ private:
         const float cutoff = os.cutoffHz * std::pow (2.0f, octaves);
         const float resonance = juce::jlimit (0.0f, 1.0f, os.resonance + 0.5f * expression.slide);
         const float q = qFromResonance (resonance);
+        const float makeupGain = resonanceMakeup (q);
 
         // 24 dB is two filters in a row at the same cutoff. The first stays gentle and the second takes the
         // resonance, so the peak is the same as at 12 dB and the slope is twice as steep.
@@ -838,7 +847,7 @@ private:
                 x = filter.process (c, x, os.filterType);
                 if (os.steep)
                     x = second.process (c, x, os.filterType);
-                data[c][i] = x;
+                data[c][i] = x * makeupGain;
             }
     }
 

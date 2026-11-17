@@ -935,6 +935,16 @@ void testPresetLoading()
     }
 }
 
+// Filter gain compensation: a high resonance is scaled back, a low one isn't touched.
+void testResonanceMakeup()
+{
+    std::printf ("Resonance makeup\n");
+
+    check (ancient::resonanceMakeup (ancient::qFromResonance (0.3f)) == 1.0f, "a resonance of 0.3 is left alone");
+    check (std::abs (ancient::resonanceMakeup (ancient::qFromResonance (1.0f)) - 0.7071f) < 0.001f, "at the top the filter is 3 dB quieter");
+    check (ancient::resonanceMakeup (ancient::qFromResonance (0.75f)) < ancient::resonanceMakeup (ancient::qFromResonance (0.6f)), "and it grows smoothly with the resonance");
+}
+
 void testFilter()
 {
     std::printf ("Filter\n");
@@ -1725,7 +1735,15 @@ void testStandardMidi()
         bright.loadPreset (0);
         const auto a = render (quiet, 512, second, { { 0, true, 60 } });
         const auto b = render (bright, 512, second, { { 0, true, 60 }, { 0, true, 1, 127, 1 } });
-        check (rmsOf (b.left, second / 2, second) > 1.05 * rmsOf (a.left, second / 2, second),
+        // Brightness is the energy in the sample-to-sample change, which weights the high frequencies.
+        auto brightness = [&] (const std::vector<float>& x)
+        {
+            double sum = 0.0;
+            for (size_t i = (size_t) second / 2 + 1; i < (size_t) second; ++i)
+                sum += std::pow ((double) x[i] - x[i - 1], 2.0);
+            return std::sqrt (sum / (second / 2));
+        };
+        check (brightness (b.left) > 1.05 * brightness (a.left),
                "mod wheel: the default patch gets brighter");
     }
 }
@@ -1932,6 +1950,7 @@ int main (int argc, char** argv)
     testPerNoteRandom();
     testPresetLoading();
     testFilter();
+    testResonanceMakeup();
     testVoiceModes();
     testVelocity();
     testPresetTable();
