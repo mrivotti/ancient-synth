@@ -1539,6 +1539,52 @@ private:
     ancient::theme::LookAndFeel laf;
     juce::TooltipWindow tooltipWindow { this, 400 };  // shows a knob's automator amounts on hover
 
+    // How notes are played: Poly, Mono or Legato, how long a note glides from the last, and how far velocity
+    // sets the volume and the filter cutoffs. It sits at the right end of the bottom row.
+    struct VoicePanel : juce::Component
+    {
+        explicit VoicePanel (AncientSynthProcessor& processor)
+            : titleBox ("VOICE", ancient::theme::amber, 14.0f),
+              mode (processor.apvts, "voice_mode", "Mode"),
+              glide (processor, "glide", "Glide", ancient::theme::amber, false),
+              velAmp (processor, "vel_amp", "V>Vol", ancient::theme::amber, false),
+              velCutoff (processor, "vel_cutoff", "V>Cut", ancient::theme::amber, false)
+        {
+            addAndMakeVisible (titleBox);
+            addAndMakeVisible (mode);
+            addAndMakeVisible (glide);
+            addAndMakeVisible (velAmp);
+            addAndMakeVisible (velCutoff);
+        }
+
+        void paint (juce::Graphics& g) override
+        {
+            const auto b = getLocalBounds().toFloat().reduced (1.0f);
+            g.setColour (ancient::theme::box.interpolatedWith (ancient::theme::amber, 0.07f));
+            g.fillRect (b);
+            g.setColour (ancient::theme::boxOutline);
+            g.drawRect (b, 1.0f);
+        }
+
+        void resized() override
+        {
+            auto b = getLocalBounds().reduced (8);
+            titleBox.setBounds (b.removeFromTop (26));
+            b.removeFromTop (4);
+            mode.setBounds (b.removeFromTop (42).reduced (2, 0));
+            b.removeFromTop (2);
+
+            const int width = b.getWidth() / 3;
+            glide.setBounds (b.removeFromLeft (width));
+            velAmp.setBounds (b.removeFromLeft (width));
+            velCutoff.setBounds (b);
+        }
+
+        ancient::theme::Box titleBox;
+        Choice mode;
+        Knob glide, velAmp, velCutoff;
+    };
+
     // The MPE zone, at the foot of the modulation column. Its knobs can be modulated.
     struct MpeZone : juce::Component
     {
@@ -1803,6 +1849,7 @@ private:
     int typeSelection[3] { 0, 0, 0 };  // which source of each type is shown, counted within the type
     MpeKeyboard mpeKeyboard;
     MpeZone mpeZone;
+    std::unique_ptr<VoicePanel> voicePanel;
     std::vector<std::unique_ptr<Knob>> bottomKnobs; // amp envelope + master
 
     juce::Label presetLabel;

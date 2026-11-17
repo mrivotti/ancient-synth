@@ -24,8 +24,8 @@ struct Event
     int at;
     bool on;     // note on, note off, or (when `cc` is set) a controller
     int note;    // or the controller number
-    int value = 0;
-    int kind = 0;   // 0 note, 1 controller, 2 pitch wheel
+    int value = 0;   // a controller's or the wheel's value; for a note on, its velocity from 1 to 127 (0 is 0.8)
+    int kind = 0;    // 0 note, 1 controller, 2 pitch wheel
 };
 
 struct Audio
@@ -62,7 +62,7 @@ Audio render (AncientSynthProcessor& proc, int blockSize, int totalSamples, cons
 
             if (e.kind == 1)      midi.addEvent (juce::MidiMessage::controllerEvent (1, e.note, e.value), e.at - start);
             else if (e.kind == 2) midi.addEvent (juce::MidiMessage::pitchWheel (1, e.value), e.at - start);
-            else if (e.on)        midi.addEvent (juce::MidiMessage::noteOn (1, e.note, 0.8f), e.at - start);
+            else if (e.on)        midi.addEvent (juce::MidiMessage::noteOn (1, e.note, e.value > 0 ? (float) e.value / 127.0f : 0.8f), e.at - start);
             else                  midi.addEvent (juce::MidiMessage::noteOff (1, e.note), e.at - start);
         }
 
@@ -760,6 +760,137 @@ void testPerNoteLfo()
     check (second < 0.4 * later, "the second note's own LFO starts from the beginning, quiet then louder");
 }
 
+// The notes sounding after `samples`, lowest first.
+std::vector<int> soundingNotes (AncientSynthProcessor& proc, int samples, const std::vector<Event>& events)
+{
+    render (proc, 512, samples, events);
+    std::vector<int> notes;
+    for (auto& f : proc.fingers)
+        if (f.active.load())
+            notes.push_back (f.note.load());
+    std::sort (notes.begin(), notes.end());
+    return notes;
+}
+
+void testVoiceModes()
+{
+    std::printf ("Voice modes\n");
+    const int second = 48000;
+
+    auto line = [&] (int mode, int endAt)
+    {
+        AncientSynthProcessor proc;
+        makeSine (proc);
+        setParam (proc, "voice_mode", (float) mode);
+        // 60, then 64 and 67 on top of it; then they are let go from the top down.
+        return soundingNotes (proc, endAt, { { 0, true, 60 }, { 4800, true, 64 }, { 9600, true, 67 },
+                                             { 14400, false, 67 }, { 19200, false, 64 }, { 24000, false, 60 } });
+    };
+
+    check (line (0, 12000).size() == 3, "Poly: three notes held, three voices");
+    check (line (1, 12000) == std::vector<int> { 67 }, "Mono: three notes held, one voice, the last one");
+    check (line (1, 16000) == std::vector<int> { 64 }, "Mono: letting go of the top note goes back to the one before");
+    check (line (1, 21000) == std::vector<int> { 60 }, "Mono: and back to the first");
+    check (line (1, 26000).empty(), "Mono: nothing sounds once every key is up");
+
+    // The pedal holds the line.
+    {
+        AncientSynthProcessor proc;
+        makeSine (proc);
+        setParam (proc, "voice_mode", 1);
+        const auto a = render (proc, 512, 3 * second, { { 0, true, 69 }, { 1000, true, 64, 127, 1 }, { 2000, false, 69 }, { 2 * second, true, 64, 0, 1 } });
+        check (rmsOf (a.left, second / 2, second) > 0.05 && rmsOf (a.left, 2 * second + second / 4, 3 * second) < 0.001,
+               "Mono: the sustain pedal holds the note, and lifting it lets go");
+    }
+
+    // Mono starts the envelopes for every note; Legato carries on from the held one.
+    auto swell = [&] (int mode, int what)
+    {
+        AncientSynthProcessor proc;
+        makeSine (proc);
+        setParam (proc, "voice_mode", (float) mode);
+        setParam (proc, "amp_attack", 0.3f);
+        setParam (proc, "amp_sustain", 1.0f);
+        const int b = 28800;   // 0.6 s
+        const auto a = render (proc, 512, 2 * second, { { 0, true, 57 }, { b, true, 69 } });
+        const auto& x = a.left;
+        if (what == 0)
+            return rmsOf (x, (size_t) b + 480, (size_t) b + 2400) / rmsOf (x, (size_t) b - 4800, (size_t) b);
+        return frequencyOf (x, (size_t) b + 24000, (size_t) b + 48000);
+    };
+    const double monoAfter = swell (1, 0), legatoAfter = swell (2, 0);
+    check (monoAfter < 0.5 && legatoAfter > 0.9,
+           "the envelope starts again in Mono (" + std::to_string (monoAfter).substr (0, 4) + " of the level) but not in Legato (" + std::to_string (legatoAfter).substr (0, 4) + ")");
+    check (std::abs (swell (2, 1) - 440.0) < 8.0, "Legato: the new note plays at its own pitch (" + std::to_string (swell (2, 1)).substr (0, 5) + " Hz)");
+
+    // Glide: the pitch slides from the old note to the new one.
+    auto pitchAfter = [&] (double from, double to)
+    {
+        AncientSynthProcessor proc;
+        makeSine (proc);
+        setParam (proc, "voice_mode", 2);
+        setParam (proc, "glide", 0.2f);
+        setParam (proc, "amp_sustain", 1.0f);
+        const int b = 28800;
+        const auto a = render (proc, 512, 2 * second, { { 0, true, 57 }, { b, true, 69 } });
+        return frequencyOf (a.left, (size_t) (b + from * second), (size_t) (b + to * second));
+    };
+    const double early = pitchAfter (0.0, 0.03), late = pitchAfter (0.4, 0.5);
+    check (early > 230.0 && early < 360.0 && std::abs (late - 440.0) < 8.0,
+           "Glide: the pitch starts between the notes (" + std::to_string ((int) early) + " Hz) and arrives (" + std::to_string ((int) late) + " Hz)");
+
+    // Poly ignores Glide.
+    {
+        AncientSynthProcessor proc;
+        makeSine (proc);
+        setParam (proc, "glide", 0.5f);
+        // The first note is let go before the second, so the second sounds alone.
+        const auto a = render (proc, 512, second, { { 0, true, 57 }, { 9600, false, 57 }, { 12000, true, 69 } });
+        check (std::abs (frequencyOf (a.left, 14400, 44000) - 440.0) < 5.0, "Poly: Glide has no effect");
+    }
+}
+
+void testVelocity()
+{
+    std::printf ("Velocity\n");
+    const int second = 48000;
+
+    auto level = [&] (float amount, int velocity)
+    {
+        AncientSynthProcessor proc;
+        makeSine (proc);
+        setParam (proc, "vel_amp", amount);
+        const auto a = render (proc, 512, second, { { 0, true, 57, velocity } });
+        return rmsOf (a.left, second / 2, second);
+    };
+    const double soft = level (1.0f, 25), hard = level (1.0f, 127);
+    check (std::abs (soft / hard - 25.0 / 127.0) < 0.02, "Velocity to Volume at 1: the volume follows velocity, as before (" + std::to_string (soft / hard).substr (0, 5) + ")");
+    check (std::abs (level (0.0f, 25) / level (0.0f, 127) - 1.0) < 0.01, "at 0 every velocity is equally loud");
+
+    auto brightness = [&] (float amount, int velocity)
+    {
+        AncientSynthProcessor proc;
+        proc.loadPreset (0);
+        setParam (proc, "osc1_wave", 0);
+        setParam (proc, "osc1_voices", 1);
+        setParam (proc, "osc1_level", 0.5f);
+        setParam (proc, "osc2_level", 0.0f);
+        setParam (proc, "osc3_level", 0.0f);
+        setParam (proc, "osc1_cutoff", 1000.0f);
+        setParam (proc, "osc1_resonance", 0.1f);
+        setParam (proc, "vel_amp", 0.0f);
+        setParam (proc, "vel_cutoff", amount);
+        setParam (proc, "master", 0.5f);
+        const auto a = render (proc, 512, second, { { 0, true, 57, velocity } });
+        const std::vector<float> tail (a.left.begin() + 24000, a.left.begin() + 40000);
+        return levelAt (tail, 220.0 * 11.0);
+    };
+    const double flat = brightness (0.0f, 127) / brightness (0.0f, 25);
+    const double opened = brightness (1.0f, 127) / brightness (1.0f, 25);
+    check (std::abs (flat - 1.0) < 0.05 && opened > 8.0,
+           "Velocity to Cutoff: harder playing is " + std::to_string (opened).substr (0, 4) + " times brighter (1.0 when off)");
+}
+
 void testStandardMidi()
 {
     std::printf ("Standard MIDI\n");
@@ -889,6 +1020,8 @@ int main (int argc, char** argv)
     testDelaySync();
     testAmpEnvelope();
     testPerNoteLfo();
+    testVoiceModes();
+    testVelocity();
     testStandardMidi();
 
     std::printf ("\n%d check%s failed\n", failures, failures == 1 ? "" : "s");

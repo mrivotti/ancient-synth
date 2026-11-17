@@ -215,6 +215,22 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
     layout.add (std::make_unique<AudioParameterFloat> (pid ("master"), "Master",
                                                        NormalisableRange<float> (0.0f, 1.0f), 0.5f));
 
+    // How notes are played. Poly gives every note a voice. Mono plays one note at a time, the last one held,
+    // and starts its envelopes again for every note. Legato is Mono, but a note played while another is
+    // held carries on from it instead. Glide is how long a note takes to slide from the last one's pitch
+    // (Mono and Legato only).
+    layout.add (std::make_unique<AudioParameterChoice> (pid ("voice_mode"), "Voice Mode",
+                                                        StringArray { "Poly", "Mono", "Legato" }, 0));
+    layout.add (std::make_unique<AudioParameterFloat> (pid ("glide"), "Glide",
+                                                       NormalisableRange<float> (0.0f, 2.0f, 0.0f, 0.4f), 0.0f));
+
+    // How much velocity matters: Vel Amp is how much it sets the volume (1 is fully, as it always was), and
+    // Vel Cutoff how far it moves the filters' cutoffs, up to two octaves up (hard) or down (soft).
+    layout.add (std::make_unique<AudioParameterFloat> (pid ("vel_amp"), "Velocity to Volume",
+                                                       NormalisableRange<float> (0.0f, 1.0f), 1.0f));
+    layout.add (std::make_unique<AudioParameterFloat> (pid ("vel_cutoff"), "Velocity to Cutoff",
+                                                       NormalisableRange<float> (-1.0f, 1.0f), 0.0f));
+
     // One amount parameter per modulation source and modulatable target.
     for (int s = 0; s < numSources; ++s)
         for (const auto& target : modTargets())

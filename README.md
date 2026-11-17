@@ -61,7 +61,18 @@ The synth accepts MPE (MIDI Polyphonic Expression) controllers such as ROLI Seab
 
 Five knobs in the bottom row set how far each input reaches: **Bend**, **Press**, **Slide** and **Morph**, plus **Pitch Lock**, which is described below. Each runs from 0 (off) to 1 (full). They are saved with the project and can be automated. A preset sets them too.
 
-Pressure and slide only affect filters that are on, and morph only affects wavetable waves. ## Standard MIDI
+Pressure and slide only affect filters that are on, and morph only affects wavetable waves. ## Voice modes, glide and velocity
+
+The **VOICE** panel in the bottom row sets how notes are played:
+
+- **Mode:** **Poly** gives every note its own voice (16 in all). **Mono** plays one note at a time, the last one you pressed, and starts its envelopes again for every note. If you let go of it while others are held, it returns to the one before. **Legato** is Mono, but a note played while another is held carries on from it without starting the envelopes again, which is what makes a smooth, connected line. MPE channels always stay polyphonic. The sustain pedal holds the line.
+- **Glide:** how long a note takes to slide from the previous note's pitch to its own, up to 2 seconds. It applies in Mono and Legato; Poly ignores it.
+- **V>Vol:** how far velocity sets the volume. At 1 (the default) the volume follows velocity, as it always has; at 0 every note is equally loud.
+- **V>Cut:** how far velocity moves the filters' cutoffs, up to two octaves up for hard playing and down for soft. At 0 (the default) it does nothing.
+
+Acid Bass, Slide Bass and Legato Swell use Legato with a short glide. Every preset sets all four controls, so a preset sounds the same whatever was loaded before it.
+
+## Standard MIDI
 
 A keyboard without MPE works too, on any channel that isn't an MPE member channel:
 
