@@ -94,9 +94,9 @@ Presets set knob positions, the envelope, the MPE depths, the wave routing and t
 
 ## Effects
 
-The top right has two tabs. **SYNTH** is the sound engine. **EFFECTS** holds the drive, chorus, delay and reverb, which run on the output after the master, in that order:
+The top right has two tabs. **SYNTH** is the sound engine. **EFFECTS** holds the drive, chorus, delay and reverb. The drive runs before the master gain, so the Master knob sets the level without changing how hard it clips. The other three run after the master, in the order chorus, delay, reverb:
 
-- **Drive:** MIX and AMOUNT, with presets such as Warm Tube, Crunch, Fuzz and Tape Saturation. It pushes the signal into a soft clipper, adding warmth at low amounts and grit at high ones.
+- **Drive:** MIX and AMOUNT, with presets such as Warm Tube, Crunch, Fuzz and Tape Saturation. It pushes the signal into a soft clipper, adding warmth at low amounts and grit at high ones. The clipper is anti-aliased, so the harmonics it adds don't fold back down as inharmonic noise.
 - **Chorus:** MIX, RATE and DEPTH, with presets such as Subtle Ensemble, Classic Chorus, Lush Wide and Slow Shimmer. The left and right sides sweep out of step, which widens the sound. It runs first in the chain, before the delay and reverb.
 - **Reverb:** MIX, SIZE and DAMPING, with presets such as Small Room, Plate, Hall, Cathedral and Dark Chamber.
 - **Delay:** MIX, TIME (ms), FEEDBACK and TONE, with presets such as Slapback, Dotted Eighth, Tape Echo and Long Dub. TONE darkens the repeats as they fade.

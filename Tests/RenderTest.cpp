@@ -299,6 +299,59 @@ void makeSine (AncientSynthProcessor& proc)
         setParam (proc, id, 0.0f);
 }
 
+// Level of one frequency in a signal (Goertzel), as a magnitude.
+double levelAt (const std::vector<float>& x, double hz)
+{
+    const double w = 2.0 * juce::MathConstants<double>::pi * hz / sampleRate;
+    double s1 = 0.0, s2 = 0.0;
+    for (float v : x)
+    {
+        const double s = (double) v + 2.0 * std::cos (w) * s1 - s2;
+        s2 = s1;
+        s1 = s;
+    }
+    return std::sqrt (s1 * s1 + s2 * s2 - 2.0 * std::cos (w) * s1 * s2) * 2.0 / (double) x.size();
+}
+
+void testDrive()
+{
+    std::printf ("Drive\n");
+
+    // A hard-driven 7.9 kHz sine. Its 5th harmonic (39.5 kHz) folds back to 8.5 kHz, where nothing belongs.
+    const int n = 48000;
+    const double f = 7900.0, alias = sampleRate - 5.0 * f;
+    std::vector<float> naive ((size_t) n), adaa ((size_t) n), right ((size_t) n);
+    for (int i = 0; i < n; ++i)
+        naive[(size_t) i] = adaa[(size_t) i] = 0.4f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * f * i / sampleRate);
+
+    ancient::Drive drive;
+    right = adaa;
+    drive.process (adaa.data(), right.data(), n, 1.0f, 1.0f);
+    for (auto& v : naive)
+        v = (float) std::tanh (v * 5.0 * 1.0) * 1.6f;   // the same gain and trim, without the anti-aliasing
+
+    const double aliasNaive = levelAt (naive, alias), aliasAdaa = levelAt (adaa, alias);
+    const double reduction = 20.0 * std::log10 (aliasNaive / aliasAdaa);
+    check (reduction > 6.0, "anti-aliased drive: the folded-back harmonic is " + std::to_string ((int) reduction) + " dB lower than plain tanh");
+
+    // Drive is before the master gain: the Master knob scales the driven sound without changing it.
+    auto driven = [&] (float master)
+    {
+        AncientSynthProcessor proc;
+        makeSine (proc);
+        setParam (proc, "osc1_level", 1.0f);
+        setParam (proc, "drive_mix", 1.0f);
+        setParam (proc, "drive_amount", 1.0f);
+        setParam (proc, "master", master);
+        return render (proc, 512, 48000, { { 0, true, 57 } });
+    };
+    const auto loud = driven (0.5f), quiet = driven (0.25f);
+    double maxError = 0.0;
+    for (size_t i = 24000; i < 48000; ++i)
+        maxError = std::max (maxError, (double) std::abs (loud.left[i] * 0.5f - quiet.left[i]));
+    check (maxError < 1.0e-4, "Master scales the driven sound without changing its shape (error " + std::to_string (maxError) + ")");
+}
+
 void testStandardMidi()
 {
     std::printf ("Standard MIDI\n");
@@ -396,6 +449,7 @@ int main (int argc, char** argv)
 
     testPresets();
     testPresetsAreDeterministic();
+    testDrive();
     testStandardMidi();
 
     std::printf ("\n%d check%s failed\n", failures, failures == 1 ? "" : "s");

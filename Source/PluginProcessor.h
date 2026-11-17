@@ -147,7 +147,9 @@ private:
     void renderVoices (juce::AudioBuffer<float>& buffer, int start, int numSamples);
 
     // The effects, run on the output after the master gain: the chorus, the delay, then the reverb.
+    // The drive is not one of them: it runs before the master gain, inside renderVoices.
     void applyEffects (juce::AudioBuffer<float>& buffer);
+    ancient::Drive driveFx;
     ancient::StereoChorus chorusFx;
     ancient::StereoDelay delayFx;
     juce::Reverb reverbFx;
