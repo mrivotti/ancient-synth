@@ -5,6 +5,7 @@
 #include <vector>
 #include "SynthVoice.h"
 #include "Presets.h"
+#include "PresetLibrary.h"
 #include "Effects.h"
 
 class AncientSynthProcessor : public juce::AudioProcessor
@@ -36,6 +37,33 @@ public:
 
     // Sets every parameter to the preset's values and makes it the current program.
     void loadPreset (int index);
+
+    //==========================================================================
+    // The preset library: the factory presets and the player's saved ones. The factory presets are the
+    // host's programs; saved presets are files in the library's folder, and are loaded and saved from the editor.
+    ancient::PresetLibrary library;
+
+    // Which preset is loaded: a factory one, or a saved one by name and type.
+    struct CurrentPreset
+    {
+        bool user = false;
+        juce::String name, category;
+    };
+    CurrentPreset getCurrentPreset() const;
+
+    // Counts up whenever the loaded preset changes or the library is saved to, so the editor knows to refresh.
+    int getPresetRevision() const noexcept { return presetRevision.load(); }
+
+    // The sound as it is now, as a preset file. Everything the synth keeps is in it except the MPE mode, which
+    // belongs to the controller and not to a sound.
+    std::unique_ptr<juce::XmlElement> createPresetXml (const juce::String& name, const juce::String& category) const;
+
+    // Saves the sound as a preset in the library, makes it the current one, and lists it. False, with the reason, if it can't.
+    bool saveUserPreset (const juce::String& name, const juce::String& category, juce::String& error);
+
+    // Loads a preset from the library: a factory one by its index, a saved one from its file. A saved preset sets
+    // every parameter: those it doesn't mention go to their defaults, so it sounds the same whatever was loaded before.
+    bool loadEntry (const ancient::PresetEntry& entry);
 
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
@@ -86,6 +114,12 @@ private:
     // `change` runs once the audio thread says it has, and the output fades back in.
     template <typename Change>
     void changeWhileMuted (Change&& change);
+
+    void applyPresetXml (const juce::XmlElement& xml);
+    mutable juce::CriticalSection presetLock;
+    bool userPresetActive = false;                  // a saved preset is the current one (guarded by presetLock)
+    juce::String userPresetName, userPresetCategory;
+    std::atomic<int> presetRevision { 0 };
 
     std::atomic<bool> muteRequested { false };
     std::atomic<bool> muteAcknowledged { false };
