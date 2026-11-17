@@ -35,14 +35,21 @@ struct SynthSettings
     float masterGain = 0.5f;
 };
 
-// The volume envelope. Attack, decay and sustain work as before. Release fades from wherever the
-// note is, so a low sustain doesn't cut the note off, which is what JUCE's ADSR does.
+// The volume envelope. The attack rises in a straight line. The decay and the release fall
+// exponentially, losing the same fraction of what is left every second, as a plucked string or a
+// struck bell does, which sounds more natural than a straight line. The times are how long the fall
+// takes to cover 40 dB (down to 1%): the decay's distance to the sustain level, and the release's from wherever
+// the note is, so a low sustain doesn't cut the note off, which is what JUCE's ADSR does.
 class AmpEnvelope
 {
 public:
-    void setSampleRate (double sr) noexcept { sampleRate = sr; }
+    void setSampleRate (double sr) noexcept { sampleRate = sr; updateCoefficients(); }
 
-    void setParameters (const juce::ADSR::Parameters& p) noexcept { params = p; }
+    void setParameters (const juce::ADSR::Parameters& p) noexcept
+    {
+        params = p;
+        updateCoefficients();
+    }
 
     void noteOn() noexcept
     {
@@ -115,8 +122,8 @@ private:
                 break;
 
             case Stage::decay:
-                level -= dt * (1.0f - params.sustain) / juce::jmax (params.decay, 0.001f);
-                if (level <= params.sustain)
+                level = params.sustain + (level - params.sustain) * decayCoef;
+                if (level - params.sustain <= 0.001f * (1.0f - params.sustain) + 1.0e-6f)   // within 60 dB of it: settled
                 {
                     level = params.sustain;
                     stage = Stage::sustain;
@@ -128,9 +135,8 @@ private:
                 break;
 
             case Stage::release:
-                // Fades to silence over the release time, from whatever the level is now.
-                level -= dt / juce::jmax (params.release, 0.001f);
-                if (level <= 0.0f)
+                level *= releaseCoef;
+                if (level <= 1.0e-4f)   // 80 dB down: silent
                 {
                     level = 0.0f;
                     stage = Stage::idle;
@@ -153,8 +159,21 @@ private:
         }
     }
 
+    // The multiplier per sample that makes a fall cover 40 dB (a factor of 100) in `seconds`.
+    float fallCoefficient (float seconds) const noexcept
+    {
+        return (float) std::exp (-4.605170 / (juce::jmax (seconds, 0.001f) * sampleRate));
+    }
+
+    void updateCoefficients() noexcept
+    {
+        decayCoef = fallCoefficient (params.decay);
+        releaseCoef = fallCoefficient (params.release);
+    }
+
     double sampleRate = 44100.0;
     float stealStep = 0.0f;
+    float decayCoef = 0.999f, releaseCoef = 0.999f;
     juce::ADSR::Parameters params;
     Stage stage = Stage::idle;
     float level = 0.0f;

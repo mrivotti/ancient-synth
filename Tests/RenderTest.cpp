@@ -657,6 +657,68 @@ void testDelaySync()
            "the echo arrives 250 ms after the note (note " + std::to_string (note).substr (0, 6) + ", gap " + std::to_string (gap).substr (0, 6) + ", echo " + std::to_string (echo).substr (0, 6) + ")");
 }
 
+void testAmpEnvelope()
+{
+    std::printf ("Amp envelope\n");
+
+    ancient::AmpEnvelope env;
+    env.setSampleRate (sampleRate);
+    juce::ADSR::Parameters params;
+    params.attack = 0.01f;
+    params.decay = 0.5f;
+    params.sustain = 0.4f;
+    params.release = 0.5f;
+    env.setParameters (params);
+
+    // The envelope's level, sample by sample, by passing a buffer of ones through it.
+    auto run = [&] (int samples)
+    {
+        juce::AudioBuffer<float> ones (1, samples);
+        for (int i = 0; i < samples; ++i)
+            ones.setSample (0, i, 1.0f);
+        env.applyEnvelopeToBuffer (ones, 0, samples);
+        return std::vector<float> (ones.getReadPointer (0), ones.getReadPointer (0) + samples);
+    };
+
+    env.noteOn();
+    const auto onset = run (48000);   // attack, decay, then sustain
+
+    // Decay: the distance to the sustain level shrinks 40 dB in about the decay time, falling fastest at the start.
+    const int attackEnd = 480;
+    size_t at = 0;
+    for (size_t i = (size_t) attackEnd; i < onset.size(); ++i)
+        if ((onset[i] - 0.4f) < 0.01f * 0.6f)
+        {
+            at = i;
+            break;
+        }
+    const double decaySeconds = (double) (at - attackEnd) / sampleRate;
+    check (decaySeconds > 0.4 && decaySeconds < 0.6, "decay covers 40 dB in about its time (" + std::to_string (decaySeconds).substr (0, 5) + " s for 0.5)");
+    check ((onset[attackEnd + 1000] - onset[attackEnd + 2000]) > (onset[attackEnd + 20000] - onset[attackEnd + 21000]) * 3.0f,
+           "decay is curved: it falls faster at first than later");
+    check (std::abs (onset.back() - 0.4f) < 1.0e-4f, "it settles on the sustain level");
+
+    // Release: 40 dB down in about the release time, from the sustain level.
+    env.noteOff();
+    const auto tail = run (48000);
+    size_t down = 0;
+    for (size_t i = 0; i < tail.size(); ++i)
+        if (tail[i] < 0.4f * 0.01f)
+        {
+            down = i;
+            break;
+        }
+    const double releaseSeconds = (double) down / sampleRate;
+    check (releaseSeconds > 0.4 && releaseSeconds < 0.6, "release covers 40 dB in about its time (" + std::to_string (releaseSeconds).substr (0, 5) + " s for 0.5)");
+    check (! env.isActive(), "the voice frees itself once the release has died away");
+
+    // Release is gentle at the end: no step when the voice goes idle.
+    double largestStep = 0.0;
+    for (size_t i = 1; i < tail.size(); ++i)
+        largestStep = std::max (largestStep, (double) std::abs (tail[i] - tail[i - 1]));
+    check (largestStep < 0.001, "no jump anywhere in the release (largest step " + std::to_string (largestStep).substr (0, 8) + ")");
+}
+
 void testStandardMidi()
 {
     std::printf ("Standard MIDI\n");
@@ -784,6 +846,7 @@ int main (int argc, char** argv)
     testWavetables();
     testReverb();
     testDelaySync();
+    testAmpEnvelope();
     testStandardMidi();
 
     std::printf ("\n%d check%s failed\n", failures, failures == 1 ? "" : "s");

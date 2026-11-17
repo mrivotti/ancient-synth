@@ -105,7 +105,7 @@ inline const Preset presetList[] {
       { { 2, 1,  0.0f, 0.0f, 0.9f, 0, 900.0f, 0.3f },
         { 0, 1,  0.0f, 0.0f, 0.0f, 0, 900.0f, 0.3f },
         { 0, 1,  0.0f, 0.0f, 0.0f, 0, 900.0f, 0.3f } },
-      0.005f, 0.1f, 0.9f, 0.15f, 0.49f },
+      0.005f, 0.1f, 0.9f, 0.15f, 0.50f },
 
     // Two stacked detuned saws, a dark low pass with resonance for the growl.
     // A slow random detune drift makes the stacks beat and move like a real Reese.
@@ -124,7 +124,7 @@ inline const Preset presetList[] {
       { { 0, 1,  0.0f, -12.0f, 0.6f, 1,  500.0f, 0.75f },
         { 1, 1,  0.0f, -12.0f, 0.3f, 1,  900.0f, 0.5f },
         { 2, 1,  0.0f, -24.0f, 0.0f, 0,  900.0f, 0.3f } },
-      0.001f, 0.25f, 0.2f, 0.12f, 0.41f,
+      0.001f, 0.25f, 0.2f, 0.12f, 0.60f,
       {}, {}, { 0, 1, 2 },
       {},
       { { true, 0.0f, 0.001f, 0.25f, 0.2f, 0.12f, { { "osc1_resonance", 0.3f } } } } },
@@ -134,7 +134,7 @@ inline const Preset presetList[] {
       { { 1, 1,  0.0f, -12.0f, 0.5f, 1, 700.0f, 0.35f },
         { 0, 2,  6.0f, -12.0f, 0.3f, 1, 700.0f, 0.35f },
         { 2, 1,  0.0f, -12.0f, 0.3f, 0, 900.0f, 0.3f } },
-      0.005f, 0.6f, 0.5f, 0.25f, 0.42f },
+      0.005f, 0.6f, 0.5f, 0.25f, 0.49f },
 
     // Two wide saw stacks behind a resonant band-pass: a vocal, growling bass.
     // A fast random nudge on the fold position makes the growl wobble.
@@ -152,7 +152,7 @@ inline const Preset presetList[] {
       { { 1, 1,  0.0f, -12.0f, 0.4f, 1, 300.0f, 0.2f },
         { 2, 1,  0.0f, -12.0f, 0.6f, 0, 900.0f, 0.3f },
         { 2, 1,  0.0f,   0.0f, 0.0f, 0, 900.0f, 0.3f } },
-      0.003f, 0.4f, 0.8f, 0.3f, 0.61f },
+      0.003f, 0.4f, 0.8f, 0.3f, 0.65f },
 
     // Punchy bass with no sustain: each note is a short, tight hit. The envelope
     // opens the filter for the click.
@@ -160,10 +160,10 @@ inline const Preset presetList[] {
       { { 0, 1,  0.0f, -12.0f, 1.0f, 1, 600.0f, 0.4f },
         { 2, 1,  0.0f, -12.0f, 1.0f, 0, 900.0f, 0.3f },
         { 2, 1,  0.0f,   0.0f, 0.0f, 0, 900.0f, 0.3f } },
-      0.001f, 0.15f, 0.0f, 0.1f, 0.88f,
+      0.001f, 0.4f, 0.0f, 0.1f, 0.98f,
       {}, {}, { 0, 1, 2 },
       {},
-      { { true, 0.0f, 0.001f, 0.15f, 0.0f, 0.1f, { { "osc1_cutoff", 0.4f } } } } },
+      { { true, 0.0f, 0.001f, 0.4f, 0.0f, 0.1f, { { "osc1_cutoff", 0.4f } } } } },
 
     // Mono-style bass. Slide sweeps a resonant low pass for a squelch; a sine sub stays closed.
     // Each note sets the resonance with a quick envelope.
@@ -171,7 +171,7 @@ inline const Preset presetList[] {
       { { 0, 1,  0.0f, -12.0f, 0.60f, 1, 350.0f, 0.45f },
         { 1, 1,  0.0f, -12.0f, 0.30f, 1, 350.0f, 0.45f },
         { 2, 1,  0.0f, -24.0f, 0.25f, 0, 900.0f, 0.30f } },
-      0.005f, 0.25f, 0.7f, 0.12f, 0.35f,
+      0.005f, 0.25f, 0.7f, 0.12f, 0.39f,
       { 0.15f, 0.50f, 0.90f, 0.0f, 0.3f }, {}, { 0, 1, 2 },
       {},
       { { true, 0.0f, 0.005f, 0.3f, 0.6f, 0.12f, { { "osc1_resonance", 0.2f } } } } },
@@ -378,7 +378,7 @@ inline const Preset presetList[] {
       { { 1, 1,  0.0f,  0.0f, 0.5f,  3, 1800.0f, 0.7f },
         { 0, 3, 15.0f, 12.0f, 0.3f,  1, 5000.0f, 0.3f },
         { 2, 1,  0.0f, 24.0f, 0.15f, 0, 5000.0f, 0.3f } },
-      0.005f, 0.4f, 0.6f, 0.25f, 0.17f,
+      0.005f, 0.4f, 0.6f, 0.25f, 0.19f,
       {}, {}, { 0, 1, 2 },
       {},
       { { true, 0.0f, 0.005f, 0.4f, 0.6f, 0.25f, { { "osc1_resonance", 0.2f } } } } },
@@ -443,7 +443,7 @@ inline const Preset presetList[] {
       { { 0, 2,  4.0f,  0.0f, 0.45f, 1, 3500.0f, 0.35f },
         { 1, 1,  0.0f, 12.0f, 0.3f,  1, 3500.0f, 0.35f },
         { 2, 1,  0.0f,  0.0f, 0.0f,  0, 3500.0f, 0.35f } },
-      0.01f, 0.3f, 0.7f, 0.3f, 0.20f,
+      0.01f, 0.3f, 0.7f, 0.3f, 0.21f,
       {}, {}, { 0, 1, 2 },
       {},
       { { true, 0.0f, 0.01f, 0.3f, 0.7f, 0.3f, { { "osc2_cutoff", 0.3f } } } } },
@@ -537,7 +537,7 @@ inline const Preset presetList[] {
       { { 0, 1,  0.0f,  0.0f, 0.6f,  1, 3500.0f, 0.35f },
         { 1, 1,  0.0f, 12.0f, 0.25f, 1, 4000.0f, 0.3f },
         { 3, 1,  0.0f, 24.0f, 0.1f,  0, 4000.0f, 0.3f } },
-      0.001f, 0.3f, 0.0f, 0.2f, 0.46f },
+      0.001f, 0.3f, 0.0f, 0.2f, 0.75f },
 
     // A sine with a triangle octave: the glassy tone of a kalimba. A tiny random
     // level flutter gives the tone its shimmer.
@@ -562,7 +562,7 @@ inline const Preset presetList[] {
       { { 0, 1,  0.0f,   0.0f, 0.6f,  1,  800.0f, 0.75f },
         { 1, 1,  0.0f, -12.0f, 0.3f,  1, 1500.0f, 0.5f },
         { 2, 1,  0.0f,   0.0f, 0.0f,  0,  800.0f, 0.5f } },
-      0.001f, 0.18f, 0.05f, 0.12f, 0.16f,
+      0.001f, 0.18f, 0.05f, 0.12f, 0.23f,
       {}, {}, { 0, 1, 2 },
       {},
       { { true, 0.0f, 0.001f, 0.18f, 0.05f, 0.12f, { { "osc1_resonance", 0.2f } } } } },

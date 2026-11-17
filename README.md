@@ -75,7 +75,7 @@ The strip above the keys at the bottom shows them live: PITCH (centred), MOD, AF
 
 - **Wave graph:** one period of each wave as it will sound, with the unison stack, detune and level applied. A wavetable shows the frame at its Position.
 - **Filter graph:** the filter's frequency response, on a log scale, with the cutoff marked.
-- **Envelope graph:** the ADSR shape. Segment widths use the square root of their times so short attacks and releases stay visible.
+- **Envelope graph:** the ADSR shape. The attack rises in a straight line; the decay and the release fall exponentially, so each time is how long the fall takes to cover 40 dB (down to 1%). Segment widths use the square root of their times so short attacks and releases stay visible.
 
 ## Presets
 
