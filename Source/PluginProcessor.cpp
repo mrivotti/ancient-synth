@@ -6,10 +6,16 @@ using namespace ancient;
 
 namespace
 {
+// Sets a parameter, if it isn't already there: a preset only touches what it changes, so the host
+// isn't sent hundreds of notifications for values that stay the same.
 void setParam (juce::AudioProcessorValueTreeState& apvts, const juce::String& id, float value)
 {
     if (auto* param = apvts.getParameter (id))
-        param->setValueNotifyingHost (param->convertTo0to1 (value));
+    {
+        const float normalised = param->convertTo0to1 (value);
+        if (std::abs (param->getValue() - normalised) > 1.0e-6f)
+            param->setValueNotifyingHost (normalised);
+    }
 }
 
 void applyPreset (juce::AudioProcessorValueTreeState& apvts, const ancient::Preset& preset)
@@ -38,12 +44,25 @@ void applyPreset (juce::AudioProcessorValueTreeState& apvts, const ancient::Pres
     for (int o = 0; o < numOscs; ++o)
         setParam (apvts, oscRouteId (o), (float) preset.routes[o]);
 
-    // Every automation is cleared on each preset, so a preset's assignments are the only ones on it.
-    for (int s = 0; s < numSources; ++s)
-        for (const auto& target : modTargets())
-            setParam (apvts, modId (target.paramId, s), 0.0f);
+    // Every automation is cleared on each preset, so a preset's assignments are the only ones on it. The
+    // final amount of every source on every knob is worked out first and set once, so an assigned amount
+    // isn't set to 0 and then to its value.
+    const auto targets = modTargets();
+    std::vector<float> amounts ((size_t) numSources * targets.size(), 0.0f);
 
-    // An LFO the preset uses gets its speed and shape, and its assignments reset to exactly the preset's.
+    auto assignAll = [&] (int source, const LfoAssign* assigns, int count)
+    {
+        for (int a = 0; a < count; ++a)
+        {
+            if (assigns[a].param == nullptr)
+                break;
+            for (size_t t = 0; t < targets.size(); ++t)
+                if (targets[t].paramId == assigns[a].param)
+                    amounts[(size_t) source * targets.size() + t] = assigns[a].amount;
+        }
+    };
+
+    // An LFO the preset uses gets its speed and shape.
     for (int l = 0; l < numLfos; ++l)
     {
         const auto& lfo = preset.lfos[l];
@@ -55,19 +74,10 @@ void applyPreset (juce::AudioProcessorValueTreeState& apvts, const ancient::Pres
         setParam (apvts, lfoRateId (l),     lfo.rate);
         setParam (apvts, lfoDivisionId (l), (float) lfo.division);
         setParam (apvts, lfoKeyId (l),      lfo.perNote ? 1.0f : 0.0f);
-
-        for (const auto& target : modTargets())
-            setParam (apvts, modId (target.paramId, l), 0.0f);
-
-        for (const auto& assign : lfo.assigns)
-        {
-            if (assign.param == nullptr)
-                break;
-            setParam (apvts, modId (assign.param, l), assign.amount);
-        }
+        assignAll (l, lfo.assigns, 3);
     }
 
-    // Random and ADSR sources the preset uses: their settings, and their assignments reset to the preset's.
+    // Random and ADSR sources the preset uses: their settings.
     for (int i = 0; i < numRandoms; ++i)
     {
         const auto& r = preset.randoms[i];
@@ -76,16 +86,7 @@ void applyPreset (juce::AudioProcessorValueTreeState& apvts, const ancient::Pres
 
         setParam (apvts, randomRateId (i),   r.rate);
         setParam (apvts, randomSmoothId (i), r.smooth);
-
-        const int s = randomSource (i);
-        for (const auto& target : modTargets())
-            setParam (apvts, modId (target.paramId, s), 0.0f);
-        for (const auto& assign : r.assigns)
-        {
-            if (assign.param == nullptr)
-                break;
-            setParam (apvts, modId (assign.param, s), assign.amount);
-        }
+        assignAll (randomSource (i), r.assigns, 4);
     }
 
     for (int i = 0; i < numAdsrs; ++i)
@@ -99,17 +100,12 @@ void applyPreset (juce::AudioProcessorValueTreeState& apvts, const ancient::Pres
         setParam (apvts, adsrDecayId (i),   a.decay);
         setParam (apvts, adsrSustainId (i), a.sustain);
         setParam (apvts, adsrReleaseId (i), a.release);
-
-        const int s = adsrSource (i);
-        for (const auto& target : modTargets())
-            setParam (apvts, modId (target.paramId, s), 0.0f);
-        for (const auto& assign : a.assigns)
-        {
-            if (assign.param == nullptr)
-                break;
-            setParam (apvts, modId (assign.param, s), assign.amount);
-        }
+        assignAll (adsrSource (i), a.assigns, 4);
     }
+
+    for (int s = 0; s < numSources; ++s)
+        for (size_t t = 0; t < targets.size(); ++t)
+            setParam (apvts, modId (targets[t].paramId, s), amounts[(size_t) s * targets.size() + t]);
 
     setParam (apvts, "mpe_bend",     preset.depth.bend);
     setParam (apvts, "mpe_pressure", preset.depth.pressure);
@@ -227,6 +223,9 @@ void AncientSynthProcessor::prepareToPlay (double sr, int /*samplesPerBlock*/)
     // The Random sources start from the same seed each time, so a bounce repeats exactly.
     random.setSeed (0x5eed);
 
+    outputGate = 1.0f;
+    muteRequested = false;
+
     driveFx.reset();
     chorusFx.prepare (sr);
     delayFx.prepare (sr);
@@ -273,6 +272,8 @@ void AncientSynthProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
     buffer.clear();
 
     const int numSamples = buffer.getNumSamples();
+    lastBlockMs.store (juce::Time::getMillisecondCounter());
+    audioThread.store (juce::Thread::getCurrentThreadId());
 
     // The sources and the settings are updated in short steps inside renderVoices.
     readHost();
@@ -305,6 +306,22 @@ void AncientSynthProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
 
     if (buffer.getNumChannels() >= 2)
         applyOutputSafety (buffer.getWritePointer (0), buffer.getWritePointer (1), numSamples);
+
+    // A preset or state is being loaded: fade out over a few ms, stay silent until it is done, then fade back in.
+    {
+        const float target = muteRequested.load (std::memory_order_acquire) ? 0.0f : 1.0f;
+        if (outputGate != 1.0f || target != 1.0f)
+        {
+            const int ramp = std::min (numSamples, 128);
+            buffer.applyGainRamp (0, ramp, outputGate, target);
+            if (ramp < numSamples)
+                buffer.applyGain (ramp, numSamples - ramp, target);
+            outputGate = target;
+
+            if (target == 0.0f)
+                muteAcknowledged.store (true, std::memory_order_release);
+        }
+    }
 
     publishFingers();
 }
@@ -981,13 +998,41 @@ const juce::String AncientSynthProcessor::getProgramName (int index)
                               : category + ": " + preset.name;
 }
 
+template <typename Change>
+void AncientSynthProcessor::changeWhileMuted (Change&& change)
+{
+    // Only wait when the audio thread is running, and it is some other thread than this one. If this is
+    // the audio thread (or a host that renders on the thread it calls from), nothing could answer.
+    const bool audioRunning = juce::Time::getMillisecondCounter() - lastBlockMs.load() < 250;
+    const bool otherThread = audioThread.load() != juce::Thread::getCurrentThreadId();
+
+    if (audioRunning && otherThread)
+    {
+        muteAcknowledged.store (false);
+        muteRequested.store (true, std::memory_order_release);
+
+        const auto start = juce::Time::getMillisecondCounter();
+        while (! muteAcknowledged.load (std::memory_order_acquire) && juce::Time::getMillisecondCounter() - start < 60)
+            juce::Thread::sleep (1);
+
+        if (! muteAcknowledged.load())
+            ++loadTimeouts;
+    }
+
+    change();
+    muteRequested.store (false, std::memory_order_release);
+}
+
 void AncientSynthProcessor::loadPreset (int index)
 {
     if (index < 0 || index >= numPresets)
         return;
 
-    applyPreset (apvts, presetList[index]);
-    currentPreset.store (index);
+    changeWhileMuted ([this, index]
+    {
+        applyPreset (apvts, presetList[index]);
+        currentPreset.store (index);
+    });
 }
 
 void AncientSynthProcessor::getStateInformation (juce::MemoryBlock& destData)
@@ -1004,11 +1049,15 @@ void AncientSynthProcessor::setStateInformation (const void* data, int sizeInByt
     if (xml != nullptr && xml->hasTagName (apvts.state.getType()))
     {
         const auto state = juce::ValueTree::fromXml (*xml);
-        apvts.replaceState (state);
 
-        // Sessions saved before presets were stored have no index, so they open on "Default".
-        const int saved = (int) state.getProperty ("preset", 0);
-        currentPreset.store (juce::jlimit (0, numPresets - 1, saved));
+        changeWhileMuted ([this, &state]
+        {
+            apvts.replaceState (state);
+
+            // Sessions saved before presets were stored have no index, so they open on "Default".
+            const int saved = (int) state.getProperty ("preset", 0);
+            currentPreset.store (juce::jlimit (0, numPresets - 1, saved));
+        });
     }
 }
 

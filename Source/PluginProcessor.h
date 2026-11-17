@@ -43,6 +43,10 @@ public:
     juce::AudioProcessorValueTreeState apvts;
     std::atomic<int> currentPreset { 0 };  // index into ancient::presetList; 0 is "Default"
 
+    // How many times a preset or state load gave up waiting for the audio thread to fall silent. It stays
+    // at 0 while the audio thread is running normally; the tests check it.
+    std::atomic<int> loadTimeouts { 0 };
+
     // One entry per voice, written by the audio thread and read by the editor's
     // MPE display. Values are raw controller data, before the depth knobs.
     struct FingerView
@@ -72,6 +76,19 @@ public:
     float displayNormalised (const juce::String& paramId) const;
 
 private:
+    // Runs `change` (which sets many parameters) while the output is silent. A preset sets hundreds of
+    // parameters one at a time; without this the audio thread could render a block in the middle of it
+    // and play half of the old sound with half of the new. The output fades out over a few milliseconds,
+    // `change` runs once the audio thread says it has, and the output fades back in.
+    template <typename Change>
+    void changeWhileMuted (Change&& change);
+
+    std::atomic<bool> muteRequested { false };
+    std::atomic<bool> muteAcknowledged { false };
+    std::atomic<juce::uint32> lastBlockMs { 0 };           // when the audio thread last ran, to tell if it is running
+    std::atomic<juce::Thread::ThreadID> audioThread { nullptr };
+    float outputGate = 1.0f;                                // the fade, 1 open and 0 silent. Audio thread only.
+
     // A knob the sources can modulate, with everything the audio thread needs looked up once, in the
     // constructor: the parameter, its raw value, and the amount of every source on it.
     struct ModulatedParam
