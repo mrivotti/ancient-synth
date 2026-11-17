@@ -994,6 +994,52 @@ void testNoiseWave()
     check (noiseAt (0.3f, 60, 512).left == noiseAt (0.3f, 60, 512).left, "a render repeats exactly");
 }
 
+// Removing an assignment: a right click on a knob's chip clears it, also on the knobs a Noise wave dims.
+void testRemoveAssignment()
+{
+    std::printf ("Removing assignments\n");
+
+    auto clicksToClear = [&] (int wave, const char* target)
+    {
+        AncientSynthProcessor proc;
+        proc.loadPreset (0);
+        setParam (proc, "osc1_wave", (float) wave);
+        const auto amountId = ancient::modId (target, 0);
+
+        std::unique_ptr<juce::AudioProcessorEditor> editor (proc.createEditor());
+        editor->setVisible (true);
+        setParam (proc, amountId, 0.5f);
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (400);   // the knobs notice the assignment on a timer
+
+        auto source = juce::Desktop::getInstance().getMainMouseSource();
+        for (int y = 0; y < editor->getHeight(); y += 4)
+            for (int x = 0; x < editor->getWidth(); x += 4)
+            {
+                auto* hit = editor->getComponentAt (juce::Point<int> (x, y));
+                // Not the components that open a popup (the search box's copy and paste menu, the dropdowns), which would
+                // block the test waiting for a click.
+                if (hit == nullptr || hit == editor.get()
+                    || dynamic_cast<juce::TextEditor*> (hit) != nullptr || dynamic_cast<juce::ComboBox*> (hit) != nullptr
+                    || dynamic_cast<juce::Button*> (hit) != nullptr || dynamic_cast<juce::TreeView*> (hit) != nullptr
+                    || hit->findParentComponentOfClass<juce::TextEditor>() != nullptr
+                    || hit->findParentComponentOfClass<juce::TreeView>() != nullptr)
+                    continue;
+
+                const auto local = hit->getLocalPoint (editor.get(), juce::Point<int> (x, y)).toFloat();
+                const juce::MouseEvent event (source, local, juce::ModifierKeys (juce::ModifierKeys::rightButtonModifier), 1.0f,
+                                              0.0f, 0.0f, 0.0f, 0.0f, hit, hit, juce::Time::getCurrentTime(), local,
+                                              juce::Time::getCurrentTime(), 1, false);
+                hit->mouseDown (event);
+                if (proc.apvts.getRawParameterValue (amountId)->load() == 0.0f)
+                    return true;
+            }
+        return false;
+    };
+
+    check (clicksToClear (2, "osc1_pitch"), "a right click clears an assignment on a knob of a Sine wave");
+    check (clicksToClear (5, "osc1_pitch"), "and on a knob a Noise wave dims");
+}
+
 // Filter gain compensation: a high resonance is scaled back, a low one isn't touched.
 void testResonanceMakeup()
 {
@@ -2011,6 +2057,7 @@ int main (int argc, char** argv)
     testFilter();
     testResonanceMakeup();
     testNoiseWave();
+    testRemoveAssignment();
     testVoiceModes();
     testVelocity();
     testPresetTable();
