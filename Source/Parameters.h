@@ -220,7 +220,10 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
         for (const auto& target : modTargets())
             layout.add (std::make_unique<AudioParameterFloat> (pid (modId (target.paramId, s)),
                                                                sourceName (s) + " Mod " + target.name,
-                                                               NormalisableRange<float> (-1.0f, 1.0f), 0.0f));
+                                                               NormalisableRange<float> (-1.0f, 1.0f), 0.0f,
+                                                               // The amounts belong to the synth's own modulation: they are
+                                                               // saved with the project but kept out of the host's automation.
+                                                               AudioParameterFloatAttributes().withAutomatable (false)));
 
     // The Random sources: how often each picks a value, and how far it glides toward it.
     for (int i = 0; i < numRandoms; ++i)

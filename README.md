@@ -94,6 +94,10 @@ The dropdown at the top lists every preset, grouped by category and labelled wit
 
 Presets set knob positions, the envelope, the MPE depths, the wave routing and the wavetable choice and Position. Most leave the LFOs alone; a preset that uses an LFO sets its shape, speed and assignments, and clears that LFO's old assignments.
 
+### Loading and automation
+
+Loading a preset (or a saved state) fades the output out over a few milliseconds, sets every parameter while it is silent, and fades back in, so the audio never plays half of the old sound with half of the new. A preset only changes the parameters whose values differ, so the host isn't sent a change for values that stay the same. The 279 modulation amounts (how much each source moves each knob) are saved with the project but are not offered to the host for automation; the synth's controls are.
+
 ## Effects
 
 The top right has two tabs. **SYNTH** is the sound engine. **EFFECTS** holds the drive, chorus, delay and reverb. The drive runs before the master gain, so the Master knob sets the level without changing how hard it clips. The other three run after the master, in the order chorus, delay, reverb:

@@ -760,6 +760,147 @@ void testPerNoteLfo()
     check (second < 0.4 * later, "the second note's own LFO starts from the beginning, quiet then louder");
 }
 
+// Runs the processor's audio callback on its own thread, the way a host does, and notes what it hears.
+struct AudioLoop : juce::Thread
+{
+    explicit AudioLoop (AncientSynthProcessor& p) : juce::Thread ("audio"), proc (p) {}
+
+    void run() override
+    {
+        juce::AudioBuffer<float> buffer (2, 256);
+        bool first = true;
+        while (! threadShouldExit())
+        {
+            buffer.clear();
+            juce::MidiBuffer midi;
+            if (first)
+            {
+                midi.addEvent (juce::MidiMessage::noteOn (1, 57, 0.8f), 0);
+                midi.addEvent (juce::MidiMessage::noteOn (1, 64, 0.8f), 0);
+                first = false;
+            }
+            proc.processBlock (buffer, midi);
+
+            float peak = 0.0f;
+            for (int ch = 0; ch < 2; ++ch)
+                for (int i = 0; i < buffer.getNumSamples(); ++i)
+                {
+                    const float v = buffer.getSample (ch, i);
+                    if (! std::isfinite (v))
+                        ++nonFinite;
+                    peak = std::max (peak, std::abs (v));
+                }
+            if (peak > 1.0001f)
+                ++tooLoud;
+            // A block that ends in silence while the notes still sound is the fade for a load.
+            bool silentTail = true;
+            for (int i = buffer.getNumSamples() - 32; i < buffer.getNumSamples(); ++i)
+                silentTail = silentTail && buffer.getSample (0, i) == 0.0f && buffer.getSample (1, i) == 0.0f;
+            if (silentTail)
+                ++silentBlocks;
+            ++blocks;
+            juce::Thread::sleep (5);   // 256 samples at 48 kHz
+        }
+    }
+
+    AncientSynthProcessor& proc;
+    std::atomic<int> blocks { 0 }, silentBlocks { 0 }, nonFinite { 0 }, tooLoud { 0 };
+};
+
+// A preset is a few hundred parameters set one after another. With the audio thread running, it must
+// not hear a half-loaded preset: the output goes silent for the change, then comes back.
+void testPresetLoading()
+{
+    std::printf ("Preset loading\n");
+
+    // The modulation amounts are kept out of the host's automation; the real controls are not.
+    {
+        AncientSynthProcessor proc;
+        int hidden = 0, automatable = 0;
+        for (auto* parameter : proc.getParameters())
+            (parameter->isAutomatable() ? automatable : hidden)++;
+        check (hidden == 9 * 31, "the " + std::to_string (hidden) + " modulation amounts are not automatable (" + std::to_string (automatable) + " controls are)");
+    }
+
+    // Loading a preset that is already loaded changes nothing, so the host isn't sent a thing.
+    {
+        struct Counter : juce::AudioProcessorParameter::Listener
+        {
+            void parameterValueChanged (int, float) override { ++changes; }
+            void parameterGestureChanged (int, bool) override {}
+            int changes = 0;
+        } counter;
+
+        AncientSynthProcessor proc;
+        proc.loadPreset (20);
+        for (auto* parameter : proc.getParameters())
+            parameter->addListener (&counter);
+        proc.loadPreset (20);
+        const int same = counter.changes;
+        proc.loadPreset (21);
+        check (same == 0 && counter.changes > 0, "reloading a preset sends the host no changes (" + std::to_string (counter.changes) + " for a different one)");
+        for (auto* parameter : proc.getParameters())
+            parameter->removeListener (&counter);
+    }
+
+    // Under a running audio thread: no timeouts, nothing odd in the output, and a silent gap for each load.
+    {
+        AncientSynthProcessor proc;
+        proc.loadPreset (0);
+        proc.prepareToPlay (sampleRate, 256);
+
+        AudioLoop audio (proc);
+        audio.startThread();
+        juce::Thread::sleep (100);
+
+        // Two presets that hold their notes, so every silence we hear is a load's, not a decayed note.
+        int held[2] { 0, 0 };
+        for (int p = 0; p < ancient::numPresets; ++p)
+            if (juce::String (ancient::presetList[p].name) == "Organ")
+                held[1] = p;
+
+        const int silentBefore = audio.silentBlocks.load();
+        const int loads = 40;
+        double slowest = 0.0;
+        for (int i = 0; i < loads; ++i)
+        {
+            const auto start = juce::Time::getMillisecondCounterHiRes();
+            proc.loadPreset (held[i % 2]);
+            slowest = std::max (slowest, juce::Time::getMillisecondCounterHiRes() - start);
+            juce::Thread::sleep (30);
+        }
+        juce::Thread::sleep (50);
+        audio.stopThread (2000);
+
+        check (proc.loadTimeouts.load() == 0, "no load waited out the audio thread (slowest load " + std::to_string ((int) slowest) + " ms)");
+        check (audio.nonFinite.load() == 0 && audio.tooLoud.load() == 0, "nothing odd in the output while loading (" + std::to_string (audio.blocks.load()) + " blocks)");
+        check (silentBefore == 0 && audio.silentBlocks.load() >= loads * 9 / 10,
+               "the output goes quiet for each load (" + std::to_string (audio.silentBlocks.load()) + " fades for " + std::to_string (loads) + " loads, none before)");
+    }
+
+    // The loaded preset is complete: loading it while audio runs sets every parameter to what loading it quietly does.
+    {
+        AncientSynthProcessor quiet, busy;
+        quiet.loadPreset (33);
+
+        busy.prepareToPlay (sampleRate, 256);
+        AudioLoop audio (busy);
+        audio.startThread();
+        juce::Thread::sleep (60);
+        busy.loadPreset (33);
+        audio.stopThread (2000);
+
+        int different = 0;
+        const auto& p = quiet.getParameters();
+        const auto& q = busy.getParameters();
+        for (int i = 0; i < p.size(); ++i)
+            if (std::abs (p[i]->getValue() - q[i]->getValue()) > 1.0e-6f)
+                ++different;
+        check (different == 0 && quiet.currentPreset.load() == busy.currentPreset.load(),
+               "a preset loaded while audio runs sets every parameter (" + std::to_string (different) + " differ)");
+    }
+}
+
 void testStandardMidi()
 {
     std::printf ("Standard MIDI\n");
@@ -889,6 +1030,7 @@ int main (int argc, char** argv)
     testDelaySync();
     testAmpEnvelope();
     testPerNoteLfo();
+    testPresetLoading();
     testStandardMidi();
 
     std::printf ("\n%d check%s failed\n", failures, failures == 1 ? "" : "s");
