@@ -222,6 +222,9 @@ void AncientSynthProcessor::prepareToPlay (double sr, int /*samplesPerBlock*/)
     for (auto& v : voices)
         v.prepare (sr);
 
+    // The Random sources start from the same seed each time, so a bounce repeats exactly.
+    random.setSeed (0x5eed);
+
     chorusFx.prepare (sr);
     delayFx.prepare (sr);
     reverbFx.setSampleRate (sr);
@@ -262,18 +265,9 @@ void AncientSynthProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
 
     const int numSamples = buffer.getNumSamples();
 
-    // The LFO advances once per block; the modulated settings below use its value.
+    // The sources and the settings are updated in short steps inside renderVoices.
     readHost();
-    updateLfo (numSamples);
-    updateRandoms (numSamples);
-    updateAdsrs (numSamples);
-
-    // Snapshot the parameters once per block; voices render from this copy.
-    const auto settings = readSettings();
-    for (auto& v : voices)
-        v.setSettings (settings);
-    for (int o = 0; o < ancient::numOscs; ++o)
-        blockPosition[(size_t) o] = settings.osc[(size_t) o].position;
+    samplesIntoBlock = 0;
 
     mpeDepth.bend     = mpeParams.bend->load();
     mpeDepth.pressure = mpeParams.pressure->load();
@@ -298,7 +292,6 @@ void AncientSynthProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
     if (pos < numSamples)
         renderVoices (buffer, pos, numSamples - pos);
 
-    buffer.applyGain (settings.masterGain);
     applyEffects (buffer);
 
     if (buffer.getNumChannels() >= 2)
@@ -388,7 +381,7 @@ void AncientSynthProcessor::updateLfo (int numSamples)
             const double beatsPerCycle = lfoDivisionBeats[division];
 
             if (hostHasPpq)
-                phase = hostPpq / beatsPerCycle;
+                phase = (hostPpq + (double) samplesIntoBlock / sampleRate * hostBpm / 60.0) / beatsPerCycle;
             else
                 phase += (hostBpm / 60.0) * secondsPerBlock / beatsPerCycle;
         }
@@ -526,9 +519,8 @@ void AncientSynthProcessor::updateAdsrs (int numSamples)
                 break;
         }
 
-        const int s = ancient::adsrSource (i);
-        sourceValue[(size_t) s] = level;
-        sourceOut[(size_t) s].store (level);
+        // This one only follows the notes and the HOLD button, to show on the tile when no note sounds.
+        // The sound uses each voice's own envelope.
     }
 }
 
@@ -570,14 +562,68 @@ void AncientSynthProcessor::applyEffects (juce::AudioBuffer<float>& buffer)
 
 void AncientSynthProcessor::renderVoices (juce::AudioBuffer<float>& buffer, int start, int numSamples)
 {
-    for (auto& v : voices)
+    for (int done = 0; done < numSamples;)
     {
-        // A held note follows its channel's expression. A released note keeps the
-        // expression it had at release, because its channel may already be reused.
-        if (v.isHeld())
-            v.setExpression (expressionFor (v.getMidiChannel()));
+        const int n = std::min (modStepSamples, numSamples - done);
 
-        v.render (buffer, start, numSamples);
+        // The shared sources move on first: the LFOs and Random, and the ADSR that shows on the tile.
+        updateLfo (n);
+        updateRandoms (n);
+        updateAdsrs (n);
+
+        std::array<ancient::AdsrShape, numAdsrs> shapes {};
+        std::array<bool, numAdsrs> gates {};
+        for (int i = 0; i < numAdsrs; ++i)
+        {
+            const auto& ap = adsrParams[(size_t) i];
+            shapes[(size_t) i] = { ap.delay->load(), ap.attack->load(), ap.decay->load(), ap.sustain->load(), ap.release->load() };
+            gates[(size_t) i] = adsrGate[(size_t) i].load();
+        }
+
+        // The ADSR value to show is the newest sounding note's, or the preview when nothing sounds.
+        const SynthVoice* newest = nullptr;
+
+        for (auto& v : voices)
+        {
+            // A held note follows its channel's expression. A released note keeps the
+            // expression it had at release, because its channel may already be reused.
+            if (v.isHeld())
+                v.setExpression (expressionFor (v.getMidiChannel()));
+
+            if (! v.isActive())
+                continue;
+
+            // Each voice reads its settings with its own ADSR values, so every note has its own envelopes.
+            v.advanceMod (n, shapes, gates);
+
+            auto values = sourceValue;
+            for (int i = 0; i < numAdsrs; ++i)
+                values[(size_t) adsrSource (i)] = v.getModValue (i);
+
+            v.setSettings (readSettings (values));
+            v.render (buffer, start + done, n);
+
+            if (newest == nullptr || v.getStartStamp() > newest->getStartStamp())
+                newest = &v;
+        }
+
+        for (int i = 0; i < numAdsrs; ++i)
+        {
+            const size_t s = (size_t) adsrSource (i);
+            sourceValue[s] = newest != nullptr ? newest->getModValue (i) : adsrLevel[(size_t) i];
+            sourceOut[s].store (sourceValue[s]);
+        }
+
+        // The settings without a voice's own envelopes: the master gain, and the Position to show.
+        const auto base = readSettings (sourceValue);
+        for (int o = 0; o < numOscs; ++o)
+            blockPosition[(size_t) o] = base.osc[(size_t) o].position;
+
+        buffer.applyGainRamp (start + done, n, masterPrevious, base.masterGain);
+        masterPrevious = base.masterGain;
+
+        samplesIntoBlock += n;
+        done += n;
     }
 }
 
@@ -732,9 +778,9 @@ float AncientSynthProcessor::modulatedNorm (const ModulatedParam& p,
 }
 
 // The knob's value, with the sources applied.
-float AncientSynthProcessor::modded (const ModulatedParam& p) const
+float AncientSynthProcessor::modded (const ModulatedParam& p, const std::array<float, numSources>& values) const
 {
-    return p.param->convertFrom0to1 (modulatedNorm (p, sourceValue));
+    return p.param->convertFrom0to1 (modulatedNorm (p, values));
 }
 
 // For the editor, on the message thread, so it can look the parameter up by name.
@@ -753,7 +799,7 @@ float AncientSynthProcessor::displayNormalised (const juce::String& paramId) con
     return modulatedNorm (makeModulated (paramId), values);
 }
 
-SynthSettings AncientSynthProcessor::readSettings() const
+SynthSettings AncientSynthProcessor::readSettings (const std::array<float, numSources>& values) const
 {
     SynthSettings s;
 
@@ -762,24 +808,24 @@ SynthSettings AncientSynthProcessor::readSettings() const
         const auto& p = oscParams[(size_t) o];
         auto& os = s.osc[(size_t) o];
         os.wave           = static_cast<Wave> (juce::roundToInt (p.wave->load()));
-        os.voices         = juce::roundToInt (modded (p.voices));
-        os.detuneCents    = modded (p.detune);
-        os.pitchSemitones = modded (p.pitch);
-        os.level          = modded (p.level);
+        os.voices         = juce::roundToInt (modded (p.voices, values));
+        os.detuneCents    = modded (p.detune, values);
+        os.pitchSemitones = modded (p.pitch, values);
+        os.level          = modded (p.level, values);
         os.route          = juce::jlimit (0, numOscs - 1, juce::roundToInt (p.route->load()));
         os.filterType     = static_cast<FilterType> (juce::roundToInt (p.filterType->load()));
-        os.cutoffHz       = modded (p.cutoff);
-        os.resonance      = modded (p.resonance);
+        os.cutoffHz       = modded (p.cutoff, values);
+        os.resonance      = modded (p.resonance, values);
         os.table          = juce::roundToInt (p.table->load());
-        os.position       = modded (p.position);
+        os.position       = modded (p.position, values);
     }
 
-    s.amp.attack  = modded (ampAttack);
-    s.amp.decay   = modded (ampDecay);
-    s.amp.sustain = modded (ampSustain);
-    s.amp.release = modded (ampRelease);
+    s.amp.attack  = modded (ampAttack, values);
+    s.amp.decay   = modded (ampDecay, values);
+    s.amp.sustain = modded (ampSustain, values);
+    s.amp.release = modded (ampRelease, values);
 
-    s.masterGain = modded (masterParam);
+    s.masterGain = modded (masterParam, values);
     return s;
 }
 

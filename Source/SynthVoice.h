@@ -160,6 +160,88 @@ private:
     float level = 0.0f;
 };
 
+// The shape of one ADSR modulation source, in seconds and 0..1.
+struct AdsrShape
+{
+    float delay = 0.0f, attack = 0.05f, decay = 0.3f, sustain = 0.6f, release = 0.5f;
+};
+
+// A modulation ADSR that belongs to one voice, so every note has its own envelope: overlapping
+// or legato notes each start theirs from the beginning. The output runs 0 to 1.
+class ModEnvelope
+{
+public:
+    void trigger() noexcept { stage = Stage::delay; elapsed = 0.0f; level = 0.0f; }
+    void reset() noexcept { stage = Stage::idle; level = 0.0f; }
+    float value() const noexcept { return level; }
+
+    // Moves the envelope on by `dt` seconds. `held` is whether the note, or the HOLD button, is down.
+    void advance (double dt, const AdsrShape& shape, bool held) noexcept
+    {
+        const float step = (float) dt;
+
+        if (held && (stage == Stage::idle || stage == Stage::release))
+        {
+            stage = Stage::delay;
+            elapsed = 0.0f;
+        }
+        else if (! held && stage != Stage::idle && stage != Stage::release)
+        {
+            stage = Stage::release;
+        }
+
+        switch (stage)
+        {
+            case Stage::delay:
+                elapsed += step;
+                if (elapsed >= shape.delay)
+                    stage = Stage::attack;
+                break;
+
+            case Stage::attack:
+                level += step / juce::jmax (shape.attack, 0.001f);
+                if (level >= 1.0f)
+                {
+                    level = 1.0f;
+                    stage = Stage::decay;
+                }
+                break;
+
+            case Stage::decay:
+                level -= step * (1.0f - shape.sustain) / juce::jmax (shape.decay, 0.001f);
+                if (level <= shape.sustain)
+                {
+                    level = shape.sustain;
+                    stage = Stage::sustain;
+                }
+                break;
+
+            case Stage::sustain:
+                level = shape.sustain;
+                break;
+
+            case Stage::release:
+                level -= step / juce::jmax (shape.release, 0.001f);
+                if (level <= 0.0f)
+                {
+                    level = 0.0f;
+                    stage = Stage::idle;
+                }
+                break;
+
+            case Stage::idle:
+            default:
+                level = 0.0f;
+                break;
+        }
+    }
+
+private:
+    enum class Stage { idle, delay, attack, decay, sustain, release };
+    Stage stage = Stage::idle;
+    float level = 0.0f, elapsed = 0.0f;
+};
+
 // Per-note expression from an MPE controller. All-zero means "no expression".
 struct MpeExpression
 {
@@ -332,6 +414,9 @@ public:
         for (auto& f : filters)
             f.reset();
 
+        for (auto& m : modEnvs)
+            m.trigger();
+
         env.noteOn();
     }
 
@@ -351,6 +436,8 @@ public:
         held = false;
         hasPending = false;
         env.reset();
+        for (auto& m : modEnvs)
+            m.reset();
     }
 
     bool isActive() const noexcept { return env.isActive(); }
@@ -360,6 +447,16 @@ public:
     uint64_t getStartStamp() const noexcept { return startStamp; }
 
     void setExpression (const MpeExpression& e) noexcept { expression = e; }
+
+    // Moves this voice's modulation envelopes on by `n` samples. A gate (the HOLD button) holds an envelope too.
+    void advanceMod (int n, const std::array<AdsrShape, numAdsrs>& shapes, const std::array<bool, numAdsrs>& gates) noexcept
+    {
+        const double dt = (double) n / sampleRate;
+        for (size_t i = 0; i < (size_t) numAdsrs; ++i)
+            modEnvs[i].advance (dt, shapes[i], held || gates[i]);
+    }
+
+    float getModValue (int i) const noexcept { return modEnvs[(size_t) i].value(); }
 
     // The wavetable Position this voice is playing now, 0..1 before the morph is added.
     double getPosition (int o) const noexcept { return positionSmoothed[(size_t) o]; }
@@ -616,6 +713,8 @@ private:
     PendingNote pending;
     bool hasPending = false;   // a new note is waiting for the old one to fade out
     bool pendingOff = false;   // and was released before it could start
+
+    std::array<ModEnvelope, numAdsrs> modEnvs;
 
     SynthSettings settings;
     MpeExpression expression;

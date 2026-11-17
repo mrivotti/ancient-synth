@@ -52,3 +52,26 @@ target_link_libraries(AncientSynth PRIVATE
     juce::juce_recommended_config_flags
     juce::juce_recommended_warning_flags
 )
+
+# Offline render test: renders every preset through the processor and checks the output.
+# Not part of the normal build; run it with: cmake --build build --target AncientSynthTests
+juce_add_console_app(AncientSynthTests PRODUCT_NAME "AncientSynthTests")
+set_target_properties(AncientSynthTests PROPERTIES EXCLUDE_FROM_ALL TRUE)
+juce_generate_juce_header(AncientSynthTests)
+target_sources(AncientSynthTests PRIVATE
+    Tests/RenderTest.cpp
+    Source/PluginProcessor.cpp
+    Source/PluginEditor.cpp
+)
+target_compile_definitions(AncientSynthTests PRIVATE
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0
+    JUCE_STANDALONE_APPLICATION=1
+)
+target_link_libraries(AncientSynthTests PRIVATE
+    juce::juce_audio_basics
+    juce::juce_audio_processors
+    juce::juce_audio_utils
+    juce::juce_gui_basics
+    juce::juce_recommended_config_flags
+)

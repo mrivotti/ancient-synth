@@ -41,7 +41,7 @@ The three start at different rates and shapes.
 - **Stacking:** a knob can have more than one LFO. Their contributions add up, and the total is clamped to the knob's range.
 - **Live position:** every knob moves to show where it's actually playing, including the LFO movement. Drag a knob to set its stored value.
 - **Random:** picks a new value from -1 to 1 at its RATE. SMOOTH glides toward each value; at 0 the value steps.
-- **ADSR:** a shape that runs while a note is held, or while you hold its HOLD button. It waits through DELAY, rises through ATTACK, falls to SUSTAIN over DECAY, and releases when you let go. Each trigger starts the delay again. Its output runs from 0 to 1, so an amount on it moves a knob by up to that much, in the direction of the amount.
+- **ADSR:** a shape that runs while a note is held, or while you hold its HOLD button. Every note has its own copy, so overlapping and legato notes each start their envelope from the beginning, and chords don't share one. The tile shows the newest note's. It waits through DELAY, rises through ATTACK, falls to SUSTAIN over DECAY, and releases when you let go. Each trigger starts the delay again. Its output runs from 0 to 1, so an amount on it moves a knob by up to that much, in the direction of the amount.
 - **Non-destructive:** the sources are added when the synth reads its settings. A knob's stored value never changes, so removing an assignment returns the knob to where you left it.
 
 Knobs that can be modulated are the voices, detune, pitch, level and Position of each wave, the cutoff and resonance of each filter, the volume ADSR and master, and the MPE knobs. The sources' own rates, shapes and times, and the dropdowns, can't be modulated.

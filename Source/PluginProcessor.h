@@ -123,8 +123,8 @@ private:
         int rpnMsb = 127, rpnLsb = 127;  // 127/127 means no RPN selected
     };
 
-    ancient::SynthSettings readSettings() const;
-    float modded (const ModulatedParam& p) const;
+    ancient::SynthSettings readSettings (const std::array<float, ancient::numSources>& values) const;
+    float modded (const ModulatedParam& p, const std::array<float, ancient::numSources>& values) const;
     void updateLfo (int numSamples);
     void updateRandoms (int numSamples);
     void updateAdsrs (int numSamples);
@@ -182,7 +182,12 @@ private:
     double hostBpm = 120.0;      // the host's tempo, or 120 without one
     double hostPpq = 0.0;        // the host's position in quarter notes
     bool hostHasPpq = false;     // true when the host reports a position
-    std::array<float, ancient::numSources> sourceValue {};   // each source's value this block, for the modulation
+    std::array<float, ancient::numSources> sourceValue {};   // each source's value now. The ADSRs show the newest note's; each voice uses its own.
+
+    // Modulation moves in steps of this many samples, so it stays smooth and doesn't depend on the host's buffer size.
+    static constexpr int modStepSamples = 32;
+    int samplesIntoBlock = 0;     // samples of this block already rendered, for the tempo-synced LFOs
+    float masterPrevious = 0.5f;  // the master gain at the end of the last step, to ramp from
 
     float modulatedNorm (const ModulatedParam& p, const std::array<float, ancient::numSources>& values) const;
 
