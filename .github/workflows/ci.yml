@@ -8,6 +8,7 @@ on:
 jobs:
   build-and-test:
     runs-on: macos-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -24,3 +25,24 @@ jobs:
         run: |
           TESTS=$(find build -name AncientSynthTests -type f | head -1)
           "$TESTS"
+
+      # pluginval loads the VST3 the way a DAW does and tries to break it. The GUI tests are skipped
+      # because the runner has no display; run Tests/run-pluginval.sh locally for the full set.
+      - name: Validate the VST3 with pluginval
+        env:
+          SKIP_GUI_TESTS: "1"
+          SEEDS: "1 42"
+        run: Tests/run-pluginval.sh
+
+      - name: Keep the pluginval logs if validation failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pluginval-logs
+          path: build/pluginval-logs
+
+      - name: Keep the built VST3
+        uses: actions/upload-artifact@v4
+        with:
+          name: AncientSynth-VST3-macOS
+          path: build/AncientSynth_artefacts/Release/VST3/Ancient Synth.vst3

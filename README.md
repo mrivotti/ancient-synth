@@ -153,3 +153,11 @@ Every preset's master is set so the loudest 200 ms of a typical performance sits
     build/AncientSynthTests_artefacts/AncientSynthTests
 
 Add `--loudness --target=-16` to print each preset's loudness and the master that would reach the target. Run it after adding or changing a preset, and copy the master values it prints into `Presets.h`.
+
+### Plugin validation
+
+`Tests/run-pluginval.sh` validates the built VST3 with [pluginval](https://github.com/Tracktion/pluginval), which loads it the way a DAW does: it opens and closes the editor, sets every parameter to extremes, saves and restores state, and plays audio at several sample rates and buffer sizes. It downloads a pinned pluginval into `build/` the first time. Build the VST3 first, then run:
+
+    Tests/run-pluginval.sh
+
+It runs at the highest strictness (10) with three random seeds, since the parameter fuzzing is random, and takes about a minute. Set `STRICTNESS`, `SEEDS` or `SKIP_GUI_TESTS=1` to change that. The plugin passes at strictness 10 on macOS. CI runs the same script on every push and pull request, without the GUI tests, and keeps the built VST3 as a download.
