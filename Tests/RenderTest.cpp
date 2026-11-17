@@ -299,6 +299,70 @@ void makeSine (AncientSynthProcessor& proc)
         setParam (proc, id, 0.0f);
 }
 
+// Level of one frequency in a signal (Goertzel), as a magnitude.
+double levelAt (const std::vector<float>& x, double hz)
+{
+    const double w = 2.0 * juce::MathConstants<double>::pi * hz / sampleRate;
+    double s1 = 0.0, s2 = 0.0;
+    for (float v : x)
+    {
+        const double s = (double) v + 2.0 * std::cos (w) * s1 - s2;
+        s2 = s1;
+        s1 = s;
+    }
+    return std::sqrt (s1 * s1 + s2 * s2 - 2.0 * std::cos (w) * s1 * s2) * 2.0 / (double) x.size();
+}
+
+// The triangle is band-limited: the harmonics above Nyquist that fold back are much weaker than in a plain triangle.
+void testTriangle()
+{
+    std::printf ("Oscillators\n");
+
+    const int n = 96000;
+    for (double f : { 3517.3, 7901.3 })
+    {
+        std::vector<float> plain ((size_t) n), blamp ((size_t) n);
+        double phase = 0.123;
+        const double dt = f / sampleRate;
+        for (int i = 0; i < n; ++i)
+        {
+            plain[(size_t) i] = (float) (2.0 * std::abs (2.0 * phase - 1.0) - 1.0);
+            blamp[(size_t) i] = ancient::oscSample (ancient::Wave::Triangle, phase, dt);
+            phase += dt;
+            if (phase >= 1.0)
+                phase -= 1.0;
+        }
+
+        // The odd harmonics above Nyquist, where they fold back to.
+        double plainEnergy = 0.0, blampEnergy = 0.0;
+        for (int k = 1; k < 400; k += 2)
+        {
+            const double h = k * f;
+            if (h <= sampleRate / 2.0)
+                continue;
+            const double folded = std::abs (h - std::round (h / sampleRate) * sampleRate);
+            plainEnergy += std::pow (levelAt (plain, folded), 2.0);
+            blampEnergy += std::pow (levelAt (blamp, folded), 2.0);
+        }
+
+        const double reduction = 10.0 * std::log10 (plainEnergy / blampEnergy);
+        check (reduction > 6.0, "triangle at " + std::to_string ((int) f) + " Hz: folded-back harmonics " + std::to_string ((int) reduction) + " dB lower");
+    }
+
+    // The level of the fundamental is unchanged, so loudness doesn't shift.
+    std::vector<float> wave ((size_t) 48000);
+    double phase = 0.0;
+    for (auto& v : wave)
+    {
+        v = ancient::oscSample (ancient::Wave::Triangle, phase, 440.0 / sampleRate);
+        phase += 440.0 / sampleRate;
+        if (phase >= 1.0)
+            phase -= 1.0;
+    }
+    const double expected = 8.0 / (juce::MathConstants<double>::pi * juce::MathConstants<double>::pi);
+    check (std::abs (levelAt (wave, 440.0) - expected) < 0.01, "triangle fundamental keeps its level (" + std::to_string (levelAt (wave, 440.0)) + ")");
+}
+
 void testStandardMidi()
 {
     std::printf ("Standard MIDI\n");
@@ -396,6 +460,7 @@ int main (int argc, char** argv)
 
     testPresets();
     testPresetsAreDeterministic();
+    testTriangle();
     testStandardMidi();
 
     std::printf ("\n%d check%s failed\n", failures, failures == 1 ? "" : "s");
