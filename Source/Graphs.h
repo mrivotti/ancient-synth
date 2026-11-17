@@ -272,8 +272,22 @@ public:
         juce::Path shape;
         shape.startNewSubPath (X (0.0f), Y (0.0f));
         shape.lineTo (X (wa), Y (1.0f));
+
+        // The decay and the release fall exponentially, as the amp envelope does: 40 dB (down to 1%)
+        // over the segment, which is the time on its knob.
+        constexpr int steps = 24;
+        for (int i = 1; i <= steps; ++i)
+        {
+            const float u = (float) i / (float) steps;
+            shape.lineTo (X (wa + wd * u), Y (s + (1.0f - s) * std::pow (0.01f, u)));
+        }
         shape.lineTo (X (wa + wd), Y (s));
         shape.lineTo (X (wa + wd + wh), Y (s));
+        for (int i = 1; i <= steps; ++i)
+        {
+            const float u = (float) i / (float) steps;
+            shape.lineTo (X (wa + wd + wh + wr * u), Y (s * std::pow (0.01f, u)));
+        }
         shape.lineTo (X (total), Y (0.0f));
 
         juce::Path fill (shape);
