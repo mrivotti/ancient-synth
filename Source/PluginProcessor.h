@@ -97,7 +97,7 @@ private:
     {
         std::atomic<float>* driveMix; std::atomic<float>* driveAmount;
         std::atomic<float>* chorusMix; std::atomic<float>* chorusRate; std::atomic<float>* chorusDepth;
-        std::atomic<float>* delayMix; std::atomic<float>* delayTime; std::atomic<float>* delayFeedback; std::atomic<float>* delayTone;
+        std::atomic<float>* delayMix; std::atomic<float>* delayTime; std::atomic<float>* delaySync; std::atomic<float>* delayFeedback; std::atomic<float>* delayTone;
         std::atomic<float>* reverbMix; std::atomic<float>* reverbSize; std::atomic<float>* reverbDamping;
     };
     struct MpeParams { std::atomic<float>* bend; std::atomic<float>* pressure; std::atomic<float>* slide;
@@ -149,6 +149,7 @@ private:
     // The effects, run on the output after the master gain: the chorus, the delay, then the reverb.
     // The drive is not one of them: it runs before the master gain, inside renderVoices.
     void applyEffects (juce::AudioBuffer<float>& buffer);
+    float delayTimeNow() const;
     ancient::Drive driveFx;
     ancient::StereoChorus chorusFx;
     ancient::StereoDelay delayFx;

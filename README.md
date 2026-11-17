@@ -99,7 +99,7 @@ The top right has two tabs. **SYNTH** is the sound engine. **EFFECTS** holds the
 - **Drive:** MIX and AMOUNT, with presets such as Warm Tube, Crunch, Fuzz and Tape Saturation. It pushes the signal into a soft clipper, adding warmth at low amounts and grit at high ones. The clipper is anti-aliased, so the harmonics it adds don't fold back down as inharmonic noise.
 - **Chorus:** MIX, RATE and DEPTH, with presets such as Subtle Ensemble, Classic Chorus, Lush Wide and Slow Shimmer. The left and right sides sweep out of step, which widens the sound. It runs first in the chain, before the delay and reverb.
 - **Reverb:** MIX, SIZE and DAMPING, with presets such as Small Room, Plate, Hall, Cathedral and Dark Chamber.
-- **Delay:** MIX, TIME (ms), FEEDBACK and TONE, with presets such as Slapback, Dotted Eighth, Tape Echo and Long Dub. TONE darkens the repeats as they fade.
+- **Delay:** MIX, TIME (ms), FEEDBACK and TONE, with presets such as Slapback, Dotted Eighth, Tape Echo and Long Dub. TONE darkens the repeats as they fade. SYNC replaces TIME with a note length at the host's tempo (1/4, 1/4 dotted, 1/8, 1/8 dotted, 1/8 triplet, 1/16 or 1/16 dotted; 120 BPM without a host), and the delay follows tempo changes smoothly. Dotted Eighth uses it.
 
 All effects start off (MIX at 0), and their settings are saved with the project. Choosing an effect preset sets its knobs. Each synth preset sets all four effects, with Off for the ones it doesn't use, so a preset sounds the same whatever you loaded before it. The effect dropdowns show what the preset chose. You can still change the effects after loading.
 
