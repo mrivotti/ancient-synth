@@ -2,6 +2,7 @@
 //
 //   AncientSynthTests              run every check
 //   AncientSynthTests --snapshot=file.png [--tab=EFFECTS]   draw the editor, with the wheels moved, to a PNG
+//   AncientSynthTests --dump-presets=file   write every preset's parameter values to a file, to compare versions
 //   AncientSynthTests --loudness   print each preset's loudness, and the master that would hit the target
 //                                  (add --target=-18 to set the target, in LUFS)
 //
@@ -1237,9 +1238,36 @@ int runSnapshot (const juce::File& file, const juce::String& tab)
     return stream.openedOk() && png.writeImageToStream (image, stream) ? 0 : 1;
 }
 
+// Writes every preset's parameter values to a file, one block per preset, so two versions of the preset
+// table can be compared: restructuring it must change no value.
+int runDumpPresets (const juce::File& file)
+{
+    juce::String out;
+    for (int p = 0; p < ancient::numPresets; ++p)
+    {
+        AncientSynthProcessor proc;
+        proc.loadPreset (p);
+
+        std::vector<std::pair<juce::String, float>> values;
+        for (auto* parameter : proc.getParameters())
+            if (auto* withId = dynamic_cast<juce::AudioProcessorParameterWithID*> (parameter))
+                values.emplace_back (withId->paramID, parameter->getValue());
+        std::sort (values.begin(), values.end());
+
+        out << "## " << ancient::presetList[p].name << "\n";
+        for (const auto& v : values)
+            out << v.first << "=" << juce::String (v.second, 5) << "\n";
+    }
+    return file.replaceWithText (out) ? 0 : 1;
+}
+
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI juceInit;
+
+    for (int i = 1; i < argc; ++i)
+        if (juce::String (argv[i]).startsWith ("--dump-presets="))
+            return runDumpPresets (juce::File (juce::String (argv[i]).fromFirstOccurrenceOf ("=", false, false)));
 
     // --snapshot=file.png draws the editor; add --tab=EFFECTS to show that tab.
     juce::String tab;

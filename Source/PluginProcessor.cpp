@@ -121,38 +121,28 @@ void applyPreset (juce::AudioProcessorValueTreeState& apvts, const ancient::Pres
     setParam (apvts, "mpe_morph",    preset.depth.morph);
     setParam (apvts, "pitch_lock",   preset.depth.lock);
 
-    // The effects the preset lists. -1 leaves an effect as the player set it.
-    if (const auto* fx = presetEffectsFor (preset.name))
+    // The effects: each preset sets all four.
     {
-        if (fx->reverb >= 0)
-        {
-            const auto& reverb = reverbPresets[fx->reverb];
-            setParam (apvts, "reverb_mix",     reverb.mix);
-            setParam (apvts, "reverb_size",    reverb.size);
-            setParam (apvts, "reverb_damping", reverb.damping);
-        }
-        if (fx->delay >= 0)
-        {
-            const auto& delay = delayPresets[fx->delay];
-            setParam (apvts, "delay_mix",      delay.mix);
-            setParam (apvts, "delay_time",     delay.timeMs);
-            setParam (apvts, "delay_sync",     (float) delay.sync);
-            setParam (apvts, "delay_feedback", delay.feedback);
-            setParam (apvts, "delay_tone",     delay.tone);
-        }
-        if (fx->chorus >= 0)
-        {
-            const auto& chorus = chorusPresets[fx->chorus];
-            setParam (apvts, "chorus_mix",     chorus.mix);
-            setParam (apvts, "chorus_rate",    chorus.rate);
-            setParam (apvts, "chorus_depth",   chorus.depth);
-        }
-        if (fx->drive >= 0)
-        {
-            const auto& drive = drivePresets[fx->drive];
-            setParam (apvts, "drive_mix",      drive.mix);
-            setParam (apvts, "drive_amount",   drive.amount);
-        }
+        const auto& reverb = reverbPresets[preset.fx.reverb];
+        setParam (apvts, "reverb_mix",     reverb.mix);
+        setParam (apvts, "reverb_size",    reverb.size);
+        setParam (apvts, "reverb_damping", reverb.damping);
+
+        const auto& delay = delayPresets[preset.fx.delay];
+        setParam (apvts, "delay_mix",      delay.mix);
+        setParam (apvts, "delay_time",     delay.timeMs);
+        setParam (apvts, "delay_sync",     (float) delay.sync);
+        setParam (apvts, "delay_feedback", delay.feedback);
+        setParam (apvts, "delay_tone",     delay.tone);
+
+        const auto& chorus = chorusPresets[preset.fx.chorus];
+        setParam (apvts, "chorus_mix",     chorus.mix);
+        setParam (apvts, "chorus_rate",    chorus.rate);
+        setParam (apvts, "chorus_depth",   chorus.depth);
+
+        const auto& drive = drivePresets[preset.fx.drive];
+        setParam (apvts, "drive_mix",      drive.mix);
+        setParam (apvts, "drive_amount",   drive.amount);
     }
 }
 }

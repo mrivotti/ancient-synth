@@ -69,6 +69,13 @@ struct AdsrSetup
     LfoAssign assigns[4] {};
 };
 
+// The effects a preset uses, as indexes into the effect presets in Effects.h (reverbPresets, delayPresets,
+// chorusPresets, drivePresets). 0 is Off. Every preset sets all four, so it sounds the same whatever was loaded before.
+struct PresetFx
+{
+    int reverb = 0, delay = 0, chorus = 0, drive = 0;
+};
+
 // How a preset's notes are played: 0 Poly, 1 Mono, 2 Legato; the glide in seconds (Mono and Legato); and how far
 // velocity sets the volume (1 fully) and moves the filter cutoffs (-1..1).
 struct VoiceSetup
@@ -83,6 +90,7 @@ struct Preset
 {
     const char* category;   // "" for the default patch; otherwise Bass, Pad, Lead, Pluck, Other or MPE
     const char* name;
+    PresetFx fx;
     OscPreset osc[numOscs];
     float attack, decay, sustain, release, master;
     MpeDepth depth {};
@@ -97,7 +105,7 @@ struct Preset
 inline const Preset presetList[] {
     // Every preset works with an MPE controller: pressure, slide and bend reach each one through
     // its MPE depths. Without a controller it plays normally.
-    { "", "Default",
+    { "", "Default", { 0, 0, 0, 0 },
       { { 0, 3, 10.0f,   0.0f, 0.5f, 1,  900.0f, 0.3f },
         { 1, 1,  0.0f, -12.0f, 0.3f, 0,  900.0f, 0.3f },
         { 2, 1,  0.0f,   0.0f, 0.4f, 0,  900.0f, 0.3f } },
@@ -107,7 +115,7 @@ inline const Preset presetList[] {
 
     // Long, heavy bass: a low saw with a dark filter, a sine underneath, and a
     // slow decay and long release so notes ring out. The envelope opens the filter on each note.
-    { "Bass", "Deep Bass (Long)",
+    { "Bass", "Deep Bass (Long)", { 0, 0, 0, 1 },
       { { 0, 3,  8.0f, -12.0f, 0.6f,  1, 450.0f, 0.35f },
         { 2, 1,  0.0f, -12.0f, 0.45f, 0, 900.0f, 0.3f },
         { 1, 1,  0.0f, -24.0f, 0.0f,  0, 900.0f, 0.3f } },
@@ -116,7 +124,7 @@ inline const Preset presetList[] {
       {},
       { { true, 0.0f, 0.02f, 1.5f, 0.3f, 1.8f, { { "osc1_cutoff", 0.35f } } } } },
 
-    { "Bass", "Sub Bass",
+    { "Bass", "Sub Bass", { 0, 0, 0, 0 },
       { { 2, 1,  0.0f, 0.0f, 0.9f, 0, 900.0f, 0.3f },
         { 0, 1,  0.0f, 0.0f, 0.0f, 0, 900.0f, 0.3f },
         { 0, 1,  0.0f, 0.0f, 0.0f, 0, 900.0f, 0.3f } },
@@ -124,7 +132,7 @@ inline const Preset presetList[] {
 
     // Two stacked detuned saws, a dark low pass with resonance for the growl.
     // A slow random detune drift makes the stacks beat and move like a real Reese.
-    { "Bass", "Reese Bass",
+    { "Bass", "Reese Bass", { 1, 0, 1, 2 },
       { { 0, 5, 30.0f, -12.0f, 0.45f, 1, 600.0f, 0.4f, 0, 0.0f, 0, 0.0f, 0.3f },
         { 0, 5, 30.0f, -12.0f, 0.45f, 1, 600.0f, 0.4f, 0, 0.0f, 0, 0.0f, 0.3f },
         { 2, 1,  0.0f, -12.0f, 0.3f,  0, 900.0f, 0.3f } },
@@ -135,7 +143,7 @@ inline const Preset presetList[] {
 
     // Short, squelchy resonant low-pass saw: the classic acid bassline. Each note
     // snaps the resonance up and lets it fall away, for the squelch.
-    { "Bass", "Acid Bass",
+    { "Bass", "Acid Bass", { 0, 2, 0, 2 },
       { { 0, 1,  0.0f, -12.0f, 0.6f, 1,  500.0f, 0.75f, 0, 0.0f, 1 },
         { 1, 1,  0.0f, -12.0f, 0.3f, 1,  900.0f, 0.5f },
         { 2, 1,  0.0f, -24.0f, 0.0f, 0,  900.0f, 0.3f } },
@@ -145,7 +153,7 @@ inline const Preset presetList[] {
       { { true, 0.0f, 0.001f, 0.25f, 0.2f, 0.12f, { { "osc1_resonance", 0.3f } } } }, { 2, 0.07f } },
 
     // Square with a detuned triangle: round and rubbery, good for funk.
-    { "Bass", "Rubber Bass",
+    { "Bass", "Rubber Bass", { 0, 0, 0, 1 },
       { { 1, 1,  0.0f, -12.0f, 0.5f, 1, 700.0f, 0.35f },
         { 0, 2,  6.0f, -12.0f, 0.3f, 1, 700.0f, 0.35f },
         { 2, 1,  0.0f, -12.0f, 0.3f, 0, 900.0f, 0.3f } },
@@ -153,7 +161,7 @@ inline const Preset presetList[] {
 
     // Two wide saw stacks behind a resonant band-pass: a vocal, growling bass.
     // A fast random nudge on the fold position makes the growl wobble.
-    { "Bass", "Growl Bass",
+    { "Bass", "Growl Bass", { 1, 0, 0, 2 },
       { { 4, 3, 18.0f, -12.0f, 0.45f, 3, 400.0f, 0.6f, 4, 0.35f },
         { 0, 3, 18.0f, -12.0f, 0.4f,  1, 500.0f, 0.5f },
         { 2, 1,  0.0f, -24.0f, 0.3f,  0, 900.0f, 0.3f } },
@@ -163,7 +171,7 @@ inline const Preset presetList[] {
       {} },
 
     // Square and sine sub with a closed filter: a hollow, round bass.
-    { "Bass", "Hollow Sub",
+    { "Bass", "Hollow Sub", { 0, 0, 0, 0 },
       { { 1, 1,  0.0f, -12.0f, 0.4f, 1, 300.0f, 0.2f },
         { 2, 1,  0.0f, -12.0f, 0.6f, 0, 900.0f, 0.3f },
         { 2, 1,  0.0f,   0.0f, 0.0f, 0, 900.0f, 0.3f } },
@@ -171,7 +179,7 @@ inline const Preset presetList[] {
 
     // Punchy bass with no sustain: each note is a short, tight hit. The envelope
     // opens the filter for the click.
-    { "Bass", "Pluck Bass",
+    { "Bass", "Pluck Bass", { 0, 1, 0, 1 },
       { { 0, 1,  0.0f, -12.0f, 1.0f, 1, 600.0f, 0.4f },
         { 2, 1,  0.0f, -12.0f, 1.0f, 0, 900.0f, 0.3f },
         { 2, 1,  0.0f,   0.0f, 0.0f, 0, 900.0f, 0.3f } },
@@ -182,7 +190,7 @@ inline const Preset presetList[] {
 
     // Mono-style bass. Slide sweeps a resonant low pass for a squelch; a sine sub stays closed.
     // Each note sets the resonance with a quick envelope.
-    { "Bass", "Slide Bass",
+    { "Bass", "Slide Bass", { 0, 0, 0, 1 },
       { { 0, 1,  0.0f, -12.0f, 0.60f, 1, 350.0f, 0.45f },
         { 1, 1,  0.0f, -12.0f, 0.30f, 1, 350.0f, 0.45f },
         { 2, 1,  0.0f, -24.0f, 0.25f, 0, 900.0f, 0.30f } },
@@ -194,7 +202,7 @@ inline const Preset presetList[] {
     // ---- Pad ---------------------------------------------------------------------
 
     // The filter waits 0.4 s, then opens slowly: the pad blooms after the note starts.
-    { "Pad", "Warm Pad",
+    { "Pad", "Warm Pad", { 2, 0, 2, 0 },
       { { 3, 5, 25.0f,   0.0f, 0.5f,  1, 1800.0f, 0.15f },
         { 2, 1,  0.0f,  12.0f, 0.25f, 0, 1800.0f, 0.15f },
         { 0, 3, 20.0f, -12.0f, 0.2f,  1,  900.0f, 0.1f } },
@@ -205,7 +213,7 @@ inline const Preset presetList[] {
 
     // Breathy triangles with a sine shimmer an octave up, slow to open. The wavetable
     // morphs slowly after a short delay, and a slow random drift keeps it moving.
-    { "Pad", "Air Pad",
+    { "Pad", "Air Pad", { 3, 0, 4, 0 },
       { { 4, 3, 10.0f,  0.0f, 0.5f, 0, 8000.0f, 0.1f, 5, 0.20f },
         { 2, 1,  0.0f, 12.0f, 0.2f, 0, 8000.0f, 0.1f },
         { 2, 1,  0.0f,  0.0f, 0.0f, 0, 8000.0f, 0.1f } },
@@ -215,7 +223,7 @@ inline const Preset presetList[] {
       { { true, 0.8f, 1.2f, 1.5f, 0.85f, 2.5f, { { "osc1_position", 0.3f } } } } },
 
     // Dark, detuned saws behind a low pass: moody and deep. A slow random filter drift.
-    { "Pad", "Dark Pad",
+    { "Pad", "Dark Pad", { 5, 0, 1, 1 },
       { { 0, 5, 18.0f,  0.0f, 0.45f, 1, 700.0f, 0.2f },
         { 1, 3, 12.0f, -12.0f, 0.25f, 1, 700.0f, 0.2f },
         { 2, 1,  0.0f, -12.0f, 0.3f,  0, 900.0f, 0.2f } },
@@ -226,7 +234,7 @@ inline const Preset presetList[] {
 
     // Sine pad with a glassy triangle octave, high-passed for shine. A slow detune
     // shimmer on the sine stack.
-    { "Pad", "Glass Pad",
+    { "Pad", "Glass Pad", { 3, 2, 3, 0 },
       { { 2, 3, 15.0f,  0.0f, 0.45f, 0, 8000.0f, 0.2f },
         { 3, 3, 15.0f, 12.0f, 0.3f,  2, 1500.0f, 0.2f },
         { 2, 1,  0.0f,  0.0f, 0.0f,  0, 8000.0f, 0.2f } },
@@ -237,7 +245,7 @@ inline const Preset presetList[] {
 
     // Seven detuned saws, slow attack: a wide string section. A delayed swell
     // opens the filter for each note.
-    { "Pad", "String Ensemble",
+    { "Pad", "String Ensemble", { 2, 0, 2, 0 },
       { { 0, 7, 12.0f, 0.0f, 0.4f,  1, 2500.0f, 0.1f },
         { 0, 5, 15.0f, 0.0f, 0.25f, 1, 2500.0f, 0.1f },
         { 2, 1,  0.0f, 0.0f, 0.0f,  0, 2500.0f, 0.1f } },
@@ -248,7 +256,7 @@ inline const Preset presetList[] {
 
     // Soft triangles and a detuned saw. Pressure opens the pad slowly, the bend stays subtle.
     // A delayed morph after the note starts, so the pad changes as it settles.
-    { "Pad", "Breathing Pad",
+    { "Pad", "Breathing Pad", { 3, 0, 1, 0 },
       { { 4, 5, 18.0f,   0.0f, 0.45f, 1,  500.0f, 0.20f, 0, 0.20f },
         { 0, 3, 14.0f, -12.0f, 0.25f, 1,  400.0f, 0.25f },
         { 2, 1,  0.0f,  12.0f, 0.12f, 1, 1200.0f, 0.10f } },
@@ -259,7 +267,7 @@ inline const Preset presetList[] {
 
     // Slow sine drone with a glassy octave. Pressure opens it; slide adds a little colour.
     // The level swells in after a one-second delay.
-    { "Pad", "Glass Drone",
+    { "Pad", "Glass Drone", { 4, 4, 4, 0 },
       { { 2, 3,  8.0f,   0.0f, 0.50f, 1, 1200.0f, 0.20f },
         { 3, 1,  0.0f,  12.0f, 0.20f, 1, 1600.0f, 0.20f },
         { 2, 1,  0.0f, -12.0f, 0.20f, 1,  900.0f, 0.20f } },
@@ -269,7 +277,7 @@ inline const Preset presetList[] {
       { { true, 1.0f, 2.0f, 2.0f, 1.0f, 3.0f, { { "osc1_level", 0.2f } } } } },
 
     // Seven detuned saws that swell with pressure. Slide moves the resonance gently.
-    { "Pad", "Ribbon Strings",
+    { "Pad", "Ribbon Strings", { 2, 0, 1, 0 },
       { { 0, 7, 14.0f,   0.0f, 0.35f, 1,  600.0f, 0.15f },
         { 0, 5, 20.0f,  12.0f, 0.20f, 1,  500.0f, 0.15f },
         { 1, 1,  0.0f, -12.0f, 0.12f, 1,  400.0f, 0.20f } },
@@ -280,7 +288,7 @@ inline const Preset presetList[] {
 
     // Tempo-synced wobble: a triangle LFO on 1/8 notes sweeps the shared filter. All three waves feed it.
     // A slow random drift moves the wavetable as well.
-    { "Pad", "Tempo Wobble Pad",
+    { "Pad", "Tempo Wobble Pad", { 1, 2, 2, 0 },
       { { 3, 5, 18.0f,   0.0f, 0.45f, 1,  600.0f, 0.25f },
         { 0, 3, 14.0f, -12.0f, 0.25f, 1,  600.0f, 0.25f },
         { 2, 1,  0.0f,  12.0f, 0.12f, 1, 1200.0f, 0.10f } },
@@ -293,7 +301,7 @@ inline const Preset presetList[] {
 
     // Tremolo: a sine LFO pulses the level of the second saw stack. Pressure opens the filter.
     // The strings bloom after a short delay.
-    { "Pad", "Tremolo Strings",
+    { "Pad", "Tremolo Strings", { 2, 3, 1, 0 },
       { { 0, 7, 14.0f,   0.0f, 0.35f, 1, 2500.0f, 0.15f },
         { 0, 5, 20.0f,  12.0f, 0.20f, 1, 2500.0f, 0.15f },
         { 1, 1,  0.0f, -12.0f, 0.12f, 1, 2500.0f, 0.20f } },
@@ -306,7 +314,7 @@ inline const Preset presetList[] {
 
     // Slow air: a sine LFO with a twelve-second cycle breathes the resonance of the high-passed triangle.
     // A random wavetable drift keeps the air moving.
-    { "Pad", "Slow Air",
+    { "Pad", "Slow Air", { 4, 0, 4, 0 },
       { { 3, 3, 10.0f,  0.0f, 1.00f, 2, 1500.0f, 0.10f },
         { 2, 1,  0.0f, 12.0f, 0.50f, 2, 3000.0f, 0.10f },
         { 2, 1,  0.0f, 24.0f, 0.15f, 0, 6000.0f, 0.10f } },
@@ -320,7 +328,7 @@ inline const Preset presetList[] {
     // A soft pad that brightens as you press. Pressure moves the Morph table from its
     // round frames toward the buzzy ones, while the slide draws the filter.
     // The morph arrives half a second after each note starts.
-    { "Pad", "Velvet Morph",
+    { "Pad", "Velvet Morph", { 3, 3, 1, 0 },
       { { 4, 5, 12.0f,   0.0f, 0.45f, 1, 1400.0f, 0.15f, 0, 0.15f },
         { 2, 1,  0.0f,  12.0f, 0.15f, 0, 1800.0f, 0.10f },
         { 4, 1,  0.0f,   0.0f, 0.12f, 1,  900.0f, 0.20f, 1, 0.00f } },
@@ -331,7 +339,7 @@ inline const Preset presetList[] {
 
     // A vowel that glides from A toward U as you press, over a soft triangle octave.
     // A slow random drift moves the vowel between presses.
-    { "Pad", "Moon Vowel",
+    { "Pad", "Moon Vowel", { 3, 0, 3, 0 },
       { { 4, 3,  8.0f,   0.0f, 0.50f, 1, 1600.0f, 0.25f, 1, 0.00f },
         { 3, 1,  0.0f,  12.0f, 0.12f, 0, 1600.0f, 0.10f },
         { 2, 1,  0.0f,   0.0f, 0.00f, 0, 1600.0f, 0.10f } },
@@ -342,7 +350,7 @@ inline const Preset presetList[] {
 
     // A slow ambient swell. Ghost grain on top, a Morph table underneath, and the
     // slide draws the filter. The morph arrives after a slow delay.
-    { "Pad", "Glass Tide",
+    { "Pad", "Glass Tide", { 4, 4, 4, 0 },
       { { 4, 5, 14.0f,   0.0f, 0.40f, 1, 2600.0f, 0.20f, 5, 0.10f },
         { 4, 3, 10.0f,  12.0f, 0.20f, 1, 1800.0f, 0.15f, 0, 0.50f },
         { 2, 1,  0.0f,   0.0f, 0.00f, 0, 1800.0f, 0.10f } },
@@ -353,7 +361,7 @@ inline const Preset presetList[] {
 
     // Grainy ghost voices that stutter. A triangle LFO on 1/8 notes jumps the table
     // position, so each note flutters like a choir breathing in time.
-    { "Pad", "Ghost Choir",
+    { "Pad", "Ghost Choir", { 3, 3, 0, 4 },
       { { 4, 5, 25.0f,   0.0f, 0.45f, 3, 1100.0f, 0.55f, 5, 0.00f },
         { 4, 1,  0.0f,  12.0f, 0.30f, 1, 2400.0f, 0.30f, 1, 0.30f },
         { 2, 1,  0.0f, -12.0f, 0.20f, 0,  900.0f, 0.10f } },
@@ -367,7 +375,7 @@ inline const Preset presetList[] {
 
     // ---- Lead --------------------------------------------------------------------
 
-    { "Lead", "Saw Lead",
+    { "Lead", "Saw Lead", { 1, 0, 0, 1 },
       { { 0, 3, 15.0f,  0.0f, 0.5f,  1, 4000.0f, 0.3f, 0, 0.0f, 0, 0.5f },
         { 0, 1,  0.0f, 12.0f, 0.25f, 0, 4000.0f, 0.3f },
         { 1, 1,  0.0f,  0.0f, 0.0f,  0, 4000.0f, 0.3f } },
@@ -378,7 +386,7 @@ inline const Preset presetList[] {
 
     // Seven-voice saw stack with a wide detune, an octave-up layer for sparkle. The
     // detune drifts slowly, so the stack breathes.
-    { "Lead", "Supersaw Lead",
+    { "Lead", "Supersaw Lead", { 2, 0, 2, 0 },
       { { 0, 7, 35.0f,   0.0f, 0.45f, 1, 6000.0f, 0.2f },
         { 0, 5, 20.0f,  12.0f, 0.2f,  0, 6000.0f, 0.2f },
         { 1, 1,  0.0f,   0.0f, 0.0f,  0, 6000.0f, 0.2f } },
@@ -389,7 +397,7 @@ inline const Preset presetList[] {
 
     // A resonant band-pass square with a bright saw octave on top: vocal and nasal.
     // Each note rings with a resonance spike that settles fast.
-    { "Lead", "Screamer",
+    { "Lead", "Screamer", { 0, 1, 0, 2 },
       { { 1, 1,  0.0f,  0.0f, 0.5f,  3, 1800.0f, 0.7f },
         { 0, 3, 15.0f, 12.0f, 0.3f,  1, 5000.0f, 0.3f },
         { 2, 1,  0.0f, 24.0f, 0.15f, 0, 5000.0f, 0.3f } },
@@ -400,7 +408,7 @@ inline const Preset presetList[] {
 
     // Slow attack so notes swell into each other, like a legato synth lead. A short
     // delay lets the swell start just after the note.
-    { "Lead", "Legato Swell",
+    { "Lead", "Legato Swell", { 3, 0, 1, 0 },
       { { 0, 2,  6.0f,  0.0f, 0.5f,  1, 3000.0f, 0.25f },
         { 3, 1,  0.0f, 12.0f, 0.3f,  0, 3000.0f, 0.25f },
         { 2, 1,  0.0f,  0.0f, 0.0f,  0, 3000.0f, 0.25f } },
@@ -411,7 +419,7 @@ inline const Preset presetList[] {
 
     // A square with a high-pass sweep feel: thin, pitchy, sci-fi. A fast random
     // jump on the wavefold position gives the zap.
-    { "Lead", "Laser Lead",
+    { "Lead", "Laser Lead", { 0, 3, 0, 3 },
       { { 4, 1,  0.0f,  0.0f, 0.5f, 2,  800.0f, 0.5f, 4, 0.70f },
         { 0, 1,  0.0f, 12.0f, 0.3f, 0, 4000.0f, 0.3f },
         { 2, 1,  0.0f,  0.0f, 0.0f, 0,  800.0f, 0.3f } },
@@ -421,7 +429,7 @@ inline const Preset presetList[] {
       {} },
 
     // Detuned saws behind a low-pass with resonance. A triangle LFO on the cutoff gives the wobble.
-    { "Lead", "Wobble Lead",
+    { "Lead", "Wobble Lead", { 1, 2, 0, 2 },
       { { 0, 3, 20.0f,  0.0f, 0.5f,  1, 1200.0f, 0.5f },
         { 1, 1,  0.0f, 12.0f, 0.25f, 1, 1200.0f, 0.5f },
         { 2, 1,  0.0f,  0.0f, 0.0f,  0, 1200.0f, 0.5f } },
@@ -432,7 +440,7 @@ inline const Preset presetList[] {
 
     // Soft, airy triangle stack that opens up. Good for melodies over pads.
     // A slow random drift on the cutoff keeps it alive.
-    { "Lead", "Air Lead",
+    { "Lead", "Air Lead", { 3, 3, 3, 0 },
       { { 3, 3, 12.0f,  0.0f, 0.5f,  1, 6000.0f, 0.1f },
         { 2, 1,  0.0f, 12.0f, 0.3f,  0, 6000.0f, 0.1f },
         { 2, 1,  0.0f,  0.0f, 0.0f,  0, 6000.0f, 0.1f } },
@@ -443,7 +451,7 @@ inline const Preset presetList[] {
 
     // Breathy sine with a triangle octave: soft and flute-like. The wavetable
     // position rises a little after the note starts.
-    { "Lead", "Flute Lead",
+    { "Lead", "Flute Lead", { 2, 0, 1, 0 },
       { { 4, 1,  0.0f,  0.0f, 0.6f, 0, 8000.0f, 0.1f, 3, 0.00f },
         { 3, 1,  0.0f, 12.0f, 0.2f, 0, 8000.0f, 0.1f },
         { 2, 1,  0.0f,  0.0f, 0.0f, 0, 8000.0f, 0.1f } },
@@ -454,7 +462,7 @@ inline const Preset presetList[] {
 
     // Two saws with a square an octave up, the tone reset on each note: a sync-style lead.
     // The second oscillator's cutoff sweeps on each note.
-    { "Lead", "Sync Lead",
+    { "Lead", "Sync Lead", { 0, 1, 0, 2 },
       { { 0, 2,  4.0f,  0.0f, 0.45f, 1, 3500.0f, 0.35f },
         { 1, 1,  0.0f, 12.0f, 0.3f,  1, 3500.0f, 0.35f },
         { 2, 1,  0.0f,  0.0f, 0.0f,  0, 3500.0f, 0.35f } },
@@ -465,7 +473,7 @@ inline const Preset presetList[] {
 
     // Saw stack behind a dark low pass. Pressure brightens it, slide adds growl.
     // The envelope opens the filter a touch on each note.
-    { "Lead", "Expressive Lead",
+    { "Lead", "Expressive Lead", { 2, 3, 1, 1 },
       { { 0, 3, 10.0f,   0.0f, 0.50f, 1,  700.0f, 0.35f },
         { 1, 1,  0.0f,  12.0f, 0.20f, 1,  700.0f, 0.35f },
         { 2, 1,  0.0f,   0.0f, 0.00f, 0, 1200.0f, 0.20f } },
@@ -476,7 +484,7 @@ inline const Preset presetList[] {
 
     // Band-pass sine and triangle, a vocal tone. Pressure moves the formant brighter.
     // A fast random shift in the vowel gives the voice some life.
-    { "Lead", "Vox Lead",
+    { "Lead", "Vox Lead", { 2, 0, 1, 0 },
       { { 4, 1,  0.0f,  0.0f, 0.50f, 3,  900.0f, 0.55f, 1, 0.00f },
         { 3, 2,  8.0f, 12.0f, 0.25f, 3, 1100.0f, 0.50f },
         { 0, 1,  0.0f, -12.0f, 0.12f, 1,  800.0f, 0.30f } },
@@ -486,7 +494,7 @@ inline const Preset presetList[] {
       {} },
 
     // Vibrato: a sine LFO moves the saw lead's pitch a few tenths of a semitone.
-    { "Lead", "Vibrato Lead",
+    { "Lead", "Vibrato Lead", { 1, 0, 0, 1 },
       { { 0, 3, 10.0f,   0.0f, 0.50f, 1,  800.0f, 0.35f },
         { 1, 1,  0.0f,  12.0f, 0.20f, 1,  800.0f, 0.35f },
         { 2, 1,  0.0f,   0.0f, 0.00f, 0, 1200.0f, 0.20f } },
@@ -499,7 +507,7 @@ inline const Preset presetList[] {
 
     // Wah: a slow triangle LFO on the band-pass filter that the saw and square feed. Pressure gives the bite.
     // A random resonance flutter adds a second layer of movement.
-    { "Lead", "Pressure Wah",
+    { "Lead", "Pressure Wah", { 0, 2, 0, 2 },
       { { 0, 3, 12.0f,   0.0f, 0.45f, 3,  700.0f, 0.60f },
         { 1, 1,  0.0f, -12.0f, 0.30f, 3,  700.0f, 0.60f },
         { 2, 1,  0.0f,  12.0f, 0.15f, 0,  900.0f, 0.20f } },
@@ -513,7 +521,7 @@ inline const Preset presetList[] {
 
     // Sweep: the slide gesture sweeps a high-pass filter with strong resonance.
     // The envelope sweeps the cutoff open on each note.
-    { "Lead", "Sweep Lead",
+    { "Lead", "Sweep Lead", { 0, 3, 0, 3 },
       { { 0, 3, 15.0f,  0.0f, 0.40f, 0,  400.0f, 0.50f },
         { 1, 1,  0.0f,  0.0f, 0.30f, 0,  400.0f, 0.50f },
         { 0, 1,  0.0f, 12.0f, 0.00f, 2,  600.0f, 0.50f } },
@@ -526,7 +534,7 @@ inline const Preset presetList[] {
 
     // A wavefolder lead. Pressure folds it harder, slide sweeps the resonant band-pass,
     // and a 5.5 Hz LFO wobbles the fold position. The envelope adds a quick fold snap.
-    { "Lead", "Fold Shriek",
+    { "Lead", "Fold Shriek", { 0, 3, 0, 3 },
       { { 4, 3, 20.0f,   0.0f, 0.50f, 3, 1600.0f, 0.60f, 4, 0.20f },
         { 4, 1,  0.0f,  12.0f, 0.25f, 1, 3000.0f, 0.40f, 2, 0.40f },
         { 2, 1,  0.0f, -12.0f, 0.00f, 0,  900.0f, 0.10f } },
@@ -539,7 +547,7 @@ inline const Preset presetList[] {
 
     // ---- Pluck -------------------------------------------------------------------
 
-    { "Pluck", "Pluck",
+    { "Pluck", "Pluck", { 1, 0, 0, 1 },
       { { 0, 1,  0.0f,  0.0f, 0.6f,  1, 2200.0f, 0.4f, 0, 0.0f, 0, 0.5f },
         { 1, 1,  0.0f, 12.0f, 0.3f,  0, 2200.0f, 0.4f },
         { 2, 1,  0.0f,  0.0f, 0.0f,  0, 2200.0f, 0.4f } },
@@ -548,7 +556,7 @@ inline const Preset presetList[] {
       {},
       { { true, 0.0f, 0.002f, 0.25f, 0.0f, 0.15f, { { "osc1_cutoff", 0.35f } } } } },
 
-    { "Pluck", "Bright Pluck",
+    { "Pluck", "Bright Pluck", { 0, 1, 0, 0 },
       { { 0, 1,  0.0f,  0.0f, 0.6f,  1, 3500.0f, 0.35f },
         { 1, 1,  0.0f, 12.0f, 0.25f, 1, 4000.0f, 0.3f },
         { 3, 1,  0.0f, 24.0f, 0.1f,  0, 4000.0f, 0.3f } },
@@ -556,7 +564,7 @@ inline const Preset presetList[] {
 
     // A sine with a triangle octave: the glassy tone of a kalimba. A tiny random
     // level flutter gives the tone its shimmer.
-    { "Pluck", "Kalimba",
+    { "Pluck", "Kalimba", { 2, 2, 1, 0 },
       { { 2, 1,  0.0f, 12.0f, 0.6f,  0, 4000.0f, 0.2f },
         { 3, 1,  0.0f, 24.0f, 0.25f, 0, 4000.0f, 0.2f },
         { 2, 1,  0.0f,  0.0f, 0.0f,  0, 4000.0f, 0.2f } },
@@ -566,14 +574,14 @@ inline const Preset presetList[] {
       {} },
 
     // Triangle plus a sine an octave up: a woody, hollow marimba.
-    { "Pluck", "Marimba",
+    { "Pluck", "Marimba", { 1, 0, 0, 0 },
       { { 3, 1,  0.0f,  0.0f, 0.6f,  0, 4000.0f, 0.2f },
         { 2, 1,  0.0f, 12.0f, 0.3f,  0, 4000.0f, 0.2f },
         { 2, 1,  0.0f,  0.0f, 0.0f,  0, 4000.0f, 0.2f } },
       0.001f, 0.35f, 0.0f, 0.25f, 0.84f },
 
     // Short, squelchy resonant low-pass saw: the acid stab. The resonance spikes on each note.
-    { "Pluck", "Acid Pluck",
+    { "Pluck", "Acid Pluck", { 0, 2, 0, 2 },
       { { 0, 1,  0.0f,   0.0f, 0.6f,  1,  800.0f, 0.75f },
         { 1, 1,  0.0f, -12.0f, 0.3f,  1, 1500.0f, 0.5f },
         { 2, 1,  0.0f,   0.0f, 0.0f,  0,  800.0f, 0.5f } },
@@ -584,7 +592,7 @@ inline const Preset presetList[] {
 
     // Band-pass saw and a square an octave up: a twangy, sitar-like buzz. A fast
     // random resonance flutter gives the buzz.
-    { "Pluck", "Sitar Buzz",
+    { "Pluck", "Sitar Buzz", { 1, 0, 2, 0 },
       { { 0, 1,  0.0f,  0.0f, 0.55f, 3, 1200.0f, 0.6f },
         { 1, 1,  0.0f, 12.0f, 0.25f, 1, 2500.0f, 0.4f },
         { 2, 1,  0.0f,  0.0f, 0.0f,  0, 2500.0f, 0.4f } },
@@ -595,7 +603,7 @@ inline const Preset presetList[] {
 
     // Two detuned squares an octave apart with a sine sub: a plucked, hollow stab.
     // The wavetable morphs on each hit.
-    { "Pluck", "Hollow Stab",
+    { "Pluck", "Hollow Stab", { 1, 1, 0, 1 },
       { { 4, 3,  8.0f,  0.0f, 0.45f, 1, 2000.0f, 0.3f, 2, 0.40f },
         { 1, 1,  0.0f, 12.0f, 0.25f, 0, 2000.0f, 0.3f },
         { 2, 1,  0.0f, -12.0f, 0.3f, 0, 2000.0f, 0.3f } },
@@ -605,14 +613,14 @@ inline const Preset presetList[] {
       { { true, 0.0f, 0.001f, 0.25f, 0.2f, 0.3f, { { "osc1_position", 0.3f } } } } },
 
     // A saw with a slow-moving sine octave: a plucked harp string that rings.
-    { "Pluck", "Harp Pluck",
+    { "Pluck", "Harp Pluck", { 2, 0, 1, 0 },
       { { 0, 3,  6.0f,  0.0f, 0.45f, 1, 2500.0f, 0.15f },
         { 3, 1,  0.0f, 12.0f, 0.25f, 0, 2500.0f, 0.15f },
         { 2, 1,  0.0f,  0.0f, 0.0f,  0, 2500.0f, 0.15f } },
       0.001f, 0.9f, 0.0f, 0.9f, 0.91f },
 
     // Short, bright and dry: a pizzicato string.
-    { "Pluck", "Pizzicato",
+    { "Pluck", "Pizzicato", { 1, 0, 0, 0 },
       { { 0, 1,  0.0f,  0.0f, 1.0f, 1, 1800.0f, 0.3f },
         { 1, 1,  0.0f, 12.0f, 0.35f, 1, 1800.0f, 0.3f },
         { 2, 1,  0.0f,  0.0f, 0.0f, 0, 1800.0f, 0.3f } },
@@ -623,7 +631,7 @@ inline const Preset presetList[] {
 
     // Triangle pluck with a square octave. Bend and pressure work hardest on this one.
     // The filter snaps open on each note, then closes.
-    { "Pluck", "Bend Pluck",
+    { "Pluck", "Bend Pluck", { 1, 1, 0, 1 },
       { { 3, 1,  0.0f,  0.0f, 0.60f, 1, 1400.0f, 0.30f },
         { 1, 1,  0.0f, 12.0f, 0.20f, 1, 2200.0f, 0.30f },
         { 2, 1,  0.0f,  0.0f, 0.00f, 0, 1200.0f, 0.30f } },
@@ -633,7 +641,7 @@ inline const Preset presetList[] {
       { { true, 0.0f, 0.001f, 0.4f, 0.0f, 0.3f, { { "osc1_cutoff", 0.3f } } } } },
 
     // Sine and triangle keys with a quick decay. Pressure brightens the note as it sounds.
-    { "Pluck", "Soft Keys",
+    { "Pluck", "Soft Keys", { 2, 0, 1, 0 },
       { { 2, 1,  0.0f,  0.0f, 0.60f, 1,  900.0f, 0.15f },
         { 3, 1,  0.0f, 12.0f, 0.20f, 1, 1800.0f, 0.15f },
         { 2, 1,  0.0f, 24.0f, 0.08f, 0, 1800.0f, 0.15f } },
@@ -646,7 +654,7 @@ inline const Preset presetList[] {
 
     // Pure sine with a high-passed triangle shimmer on top: bell-like and clear. The
     // shimmer fades in a moment after the strike.
-    { "Other", "Glass Bell",
+    { "Other", "Glass Bell", { 4, 2, 4, 0 },
       { { 2, 1,  0.0f, 12.0f, 0.5f,  0, 2000.0f, 0.2f },
         { 2, 1,  0.0f, 24.0f, 0.25f, 0, 2000.0f, 0.2f },
         { 3, 1,  0.0f,  0.0f, 0.15f, 2, 2000.0f, 0.2f } },
@@ -657,7 +665,7 @@ inline const Preset presetList[] {
 
     // Square and sine drawbars with a sustained, unmoving envelope. A fast random
     // flicker on the level gives it the Leslie-speaker feel.
-    { "Other", "Organ",
+    { "Other", "Organ", { 2, 0, 0, 4 },
       { { 4, 1,  0.0f,  0.0f, 0.4f,  0, 8000.0f, 0.1f, 3, 0.25f },
         { 2, 1,  0.0f, 12.0f, 0.35f, 0, 8000.0f, 0.1f },
         { 2, 1,  0.0f, -12.0f, 0.3f, 0, 8000.0f, 0.1f } },
@@ -667,7 +675,7 @@ inline const Preset presetList[] {
       {} },
 
     // Two detuned saws with a fast swell and a low-pass that opens: a brass hit.
-    { "Other", "Brass Stab",
+    { "Other", "Brass Stab", { 1, 1, 0, 2 },
       { { 0, 3,  8.0f,  0.0f, 0.5f,  1, 1500.0f, 0.25f, 0, 0.0f, 0, 0.5f },
         { 0, 3,  8.0f, -12.0f, 0.4f, 1,  900.0f, 0.2f },
         { 2, 1,  0.0f,  0.0f, 0.0f,  0,  900.0f, 0.2f } },
@@ -679,7 +687,7 @@ inline const Preset presetList[] {
     // A high-passed saw stack with a long swell: a rising sweep for transitions.
     // A triangle LFO on the cutoff adds an extra sweep, and the envelope rises
     // over three seconds.
-    { "Other", "Riser FX",
+    { "Other", "Riser FX", { 3, 4, 4, 0 },
       { { 4, 5, 40.0f,  0.0f, 0.4f, 2,  300.0f, 0.5f, 5, 0.00f },
         { 3, 3, 30.0f, 12.0f, 0.3f, 2,  400.0f, 0.5f },
         { 2, 1,  0.0f,  0.0f, 0.0f, 0,  400.0f, 0.5f } },
@@ -690,7 +698,7 @@ inline const Preset presetList[] {
 
     // Slow, wide, dark drone for ambient textures. The wavetable position drifts
     // slowly, so the drone keeps evolving.
-    { "Other", "Sci-fi Drone",
+    { "Other", "Sci-fi Drone", { 5, 4, 4, 0 },
       { { 4, 3, 25.0f, -12.0f, 0.5f,  1, 600.0f, 0.45f, 0, 0.60f },
         { 1, 1,  0.0f, -24.0f, 0.35f, 1, 600.0f, 0.45f },
         { 2, 1,  0.0f,  12.0f, 0.2f,  0, 600.0f, 0.45f } },
@@ -701,7 +709,7 @@ inline const Preset presetList[] {
 
     // Two square waves and a tiny sine: 8-bit, no filtering. A quick random level
     // flip makes the blips.
-    { "Other", "Chiptune",
+    { "Other", "Chiptune", { 0, 1, 0, 0 },
       { { 1, 1,  0.0f,  0.0f, 0.5f, 0, 8000.0f, 0.1f },
         { 1, 1,  0.0f, 12.0f, 0.3f, 0, 8000.0f, 0.1f },
         { 2, 1,  0.0f,  0.0f, 0.0f, 0, 8000.0f, 0.1f } },
@@ -713,7 +721,7 @@ inline const Preset presetList[] {
     // A drawbar organ that starts as a flute. Press to move from the flute stop
     // toward the full and reed mixes, like pulling more drawbars. A random flicker on
     // the level keeps the organ alive.
-    { "Other", "Candle Organ",
+    { "Other", "Candle Organ", { 2, 0, 1, 0 },
       { { 4, 3,  6.0f,   0.0f, 0.50f, 1, 2200.0f, 0.20f, 3, 0.05f },
         { 2, 1,  0.0f,  12.0f, 0.15f, 0,  900.0f, 0.10f },
         { 2, 1,  0.0f, -12.0f, 0.20f, 0,  900.0f, 0.10f } },
@@ -725,7 +733,7 @@ inline const Preset presetList[] {
     // Two vowel and fold stacks at full morph. Pressure takes the vowel from A to U
     // and the folded band-pass from calm to shrill. A random sweep on the vowel keeps
     // it restless.
-    { "Other", "Vowel Storm",
+    { "Other", "Vowel Storm", { 4, 3, 0, 3 },
       { { 4, 5, 30.0f,   0.0f, 0.45f, 1, 2000.0f, 0.50f, 1, 0.00f },
         { 4, 3, 15.0f, -12.0f, 0.35f, 3,  900.0f, 0.70f, 4, 0.50f },
         { 2, 1,  0.0f,   0.0f, 0.00f, 0,  900.0f, 0.10f } },
@@ -737,7 +745,7 @@ inline const Preset presetList[] {
     // Seven detuned pulses that thin out as you press, under a sub organ that stays
     // close to full. Slide gives the thick, unstable wobble. A fast random detune
     // makes the stack chatter.
-    { "Other", "Pulse Meltdown",
+    { "Other", "Pulse Meltdown", { 0, 3, 0, 3 },
       { { 4, 7, 35.0f,   0.0f, 0.35f, 1, 2800.0f, 0.30f, 2, 0.00f },
         { 4, 1,  0.0f, -12.0f, 0.35f, 0,  900.0f, 0.10f, 3, 0.80f },
         { 2, 1,  0.0f,  24.0f, 0.10f, 0,  900.0f, 0.10f } },
