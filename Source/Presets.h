@@ -46,6 +46,7 @@ struct LfoSetup
     float rate = 1.0f;            // Hz, or seconds per cycle in Seconds mode
     int division = 4;             // Tempo mode: index into the division list (4 is 1/4)
     LfoAssign assigns[3] {};
+    bool perNote = false;         // true: every note has its own LFO, starting from the beginning
 };
 
 // How a preset sets one Random source: how often it picks a value, how much it glides, and its knobs.
@@ -284,7 +285,7 @@ inline const Preset presetList[] {
         { 1, 1,  0.0f, -12.0f, 0.12f, 1, 2500.0f, 0.20f } },
       0.5f, 0.8f, 0.9f, 1.0f, 0.69f,
       { 0.12f, 0.90f, 0.35f, 0.0f, 0.5f },
-      { { true, 0, 0, 4.5f, 4, { { "osc2_level", 0.25f } } } },
+      { { true, 0, 0, 4.5f, 4, { { "osc2_level", 0.25f } }, true } },
       { 0, 1, 2 },
       {},
       { { true, 0.4f, 0.8f, 0.5f, 0.9f, 1.0f, { { "osc1_cutoff", 0.2f } } } } },
@@ -477,7 +478,7 @@ inline const Preset presetList[] {
         { 2, 1,  0.0f,   0.0f, 0.00f, 0, 1200.0f, 0.20f } },
       0.01f, 0.25f, 0.8f, 0.3f, 0.22f,
       { 0.25f, 1.00f, 0.60f, 0.0f, 0.5f },
-      { { true, 0, 0, 5.5f, 4, { { "osc1_pitch", 0.015f } } } },
+      { { true, 0, 0, 5.5f, 4, { { "osc1_pitch", 0.015f } }, true } },
       { 0, 1, 2 },
       {},
       { { true, 0.6f, 0.2f, 0.25f, 1.0f, 0.3f, { { "osc1_cutoff", 0.15f } } } } },
@@ -517,7 +518,7 @@ inline const Preset presetList[] {
         { 2, 1,  0.0f, -12.0f, 0.00f, 0,  900.0f, 0.10f } },
       0.005f, 0.3f, 0.75f, 0.25f, 0.10f,
       { 0.35f, 1.00f, 0.90f, 1.00f, 0.2f },
-      { { true, 0, 0, 5.5f, 4, { { "osc1_position", 0.25f } } } },
+      { { true, 0, 0, 5.5f, 4, { { "osc1_position", 0.25f } }, true } },
       { 0, 1, 2 },
       {},
       { { true, 0.0f, 0.005f, 0.3f, 0.4f, 0.25f, { { "osc2_cutoff", 0.3f } } } } },
@@ -669,7 +670,7 @@ inline const Preset presetList[] {
         { 3, 3, 30.0f, 12.0f, 0.3f, 2,  400.0f, 0.5f },
         { 2, 1,  0.0f,  0.0f, 0.0f, 0,  400.0f, 0.5f } },
       3.0f, 2.0f, 1.0f, 0.5f, 0.28f,
-      {}, { { true, 0, 0, 0.2f, 4, { { "osc1_position", 0.5f } } } }, { 0, 1, 2 },
+      {}, { { true, 0, 0, 0.2f, 4, { { "osc1_position", 0.5f } }, true } }, { 0, 1, 2 },
       {},
       { { true, 0.0f, 3.0f, 2.0f, 1.0f, 0.5f, { { "osc1_cutoff", 0.5f } } } } },
 
