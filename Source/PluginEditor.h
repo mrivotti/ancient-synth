@@ -659,11 +659,9 @@ private:
             if (noise == shownNoise)
                 return;
             shownNoise = noise;
+            // Only dimmed: they still take clicks, so assignments can be removed and nothing is stuck.
             for (auto* knob : { &voices, &detune, &pitch })
-            {
                 knob->setAlpha (noise ? 0.3f : 1.0f);
-                knob->setInterceptsMouseClicks (! noise, ! noise);
-            }
         }
 
         void timerCallback() override { refreshNoise(); }
