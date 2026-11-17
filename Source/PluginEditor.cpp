@@ -232,6 +232,25 @@ AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
         canvas.addAndMakeVisible (tab);
     }
     showSource (0);
+
+    // The effects page, and the tabs in the top right that choose between the synth and the effects.
+    effectsPage = std::make_unique<EffectsPage> (p);
+    canvas.addChildComponent (*effectsPage);
+
+    synthTab.setButtonText ("SYNTH");
+    effectsTab.setButtonText ("EFFECTS");
+    for (auto* tab : { &synthTab, &effectsTab })
+    {
+        tab->setColour (juce::TextButton::buttonColourId, ancient::theme::box.brighter (0.05f));
+        tab->setColour (juce::TextButton::buttonOnColourId, ancient::theme::phosphor.darker (0.55f));
+        tab->setColour (juce::TextButton::textColourOffId, ancient::theme::text);
+        tab->setColour (juce::TextButton::textColourOnId, ancient::theme::text);
+    }
+    synthTab.onClick = [this] { showPage (0); };
+    effectsTab.onClick = [this] { showPage (1); };
+    canvas.addAndMakeVisible (synthTab);
+    canvas.addAndMakeVisible (effectsTab);
+    showPage (0);
     canvas.addAndMakeVisible (mpeKeyboard);
     canvas.addAndMakeVisible (mpeZone);
 
@@ -282,6 +301,36 @@ AncientSynthEditor::~AncientSynthEditor()
 }
 
 // Follows the LFO tile's pointer: highlights the knob under it, and assigns the LFO on release.
+// Shows the synth (0) or the effects (1). Every synth control hides with the synth page.
+void AncientSynthEditor::showPage (int pageIndex)
+{
+    page = pageIndex;
+    const bool synthOn = pageIndex == 0;
+
+    for (auto& panel : oscPanels)
+        panel->setVisible (synthOn);
+    for (auto& panel : filterPanels)
+        panel->setVisible (synthOn);
+    envGraph.setVisible (synthOn);
+    for (auto& knob : bottomKnobs)
+        knob->setVisible (synthOn);
+    mpeKeyboard.setVisible (synthOn);
+    mpeZone.setVisible (synthOn);
+    for (auto& tab : sourceTabs)
+        tab.setVisible (synthOn);
+
+    // The automator panels keep their own selection, so the synth page shows the selected ones.
+    if (synthOn)
+        showSource (firstOfType (0) + typeSelection[0]);
+    else
+        for (auto* panel : sourcePanels)
+            panel->setVisible (false);
+
+    effectsPage->setVisible (! synthOn);
+    synthTab.setToggleState (synthOn, juce::dontSendNotification);
+    effectsTab.setToggleState (! synthOn, juce::dontSendNotification);
+}
+
 // Selects a source within its type. Each type keeps its own selection, so every group shows one panel.
 void AncientSynthEditor::showSource (int sourceIndex)
 {
@@ -351,6 +400,17 @@ void AncientSynthEditor::refreshPresetList()
     shownProgram = current;
 }
 
+// A preset was loaded, from the dropdown, the buttons, the arrow keys or the host.
+void AncientSynthEditor::programChanged()
+{
+    refreshPresetList();
+
+    const int current = synth.getCurrentProgram();
+    if (effectsPage)
+        if (const auto* fx = ancient::presetEffectsFor (ancient::presetList[current].name))
+            effectsPage->selectPresets (fx->reverb, fx->delay, fx->chorus, fx->drive);
+}
+
 // Steps to the previous or next preset in the visible list.
 void AncientSynthEditor::stepPreset (bool forward)
 {
@@ -369,7 +429,7 @@ void AncientSynthEditor::stepPreset (bool forward)
     next = juce::jlimit (0, (int) visiblePresets.size() - 1, next);
 
     synth.loadPreset (visiblePresets[(size_t) next]);
-    refreshPresetList();
+    programChanged();
 }
 
 // The left and right arrow keys do the same as the < and > buttons.
@@ -396,7 +456,7 @@ void AncientSynthEditor::timerCallback()
     if (current == shownProgram)
         return;
 
-    refreshPresetList();
+    programChanged();
 }
 
 void AncientSynthEditor::paint (juce::Graphics& g)
@@ -412,6 +472,10 @@ void AncientSynthEditor::resized()
 
     // Top row: glitching title on the left, preset dropdown on the right.
     auto top = area.removeFromTop (44);
+    auto pageTabs = top.removeFromRight (250).reduced (0, 6);
+    synthTab.setBounds (pageTabs.removeFromLeft (120).reduced (2, 0));
+    effectsTab.setBounds (pageTabs.reduced (2, 0));
+
     title.setBounds (top.removeFromLeft (330));
     top.removeFromLeft (16);
     presetLabel.setBounds (top.removeFromLeft (80));
@@ -421,6 +485,8 @@ void AncientSynthEditor::resized()
     top.removeFromLeft (8);
     presetSearch.setBounds (top.removeFromLeft (160).reduced (0, 6));
     area.removeFromTop (8);
+    if (effectsPage)
+        effectsPage->setBounds (area);
 
     // The MPE display spans the full width along the bottom.
     mpeKeyboard.setBounds (area.removeFromBottom (120));

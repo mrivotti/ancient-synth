@@ -35,6 +35,99 @@ struct SynthSettings
     float masterGain = 0.5f;
 };
 
+// The volume envelope. Attack, decay and sustain work as before. Release fades from wherever the
+// note is, so a low sustain doesn't cut the note off, which is what JUCE's ADSR does.
+class AmpEnvelope
+{
+public:
+    void setSampleRate (double sr) noexcept { sampleRate = sr; }
+
+    void setParameters (const juce::ADSR::Parameters& p) noexcept { params = p; }
+
+    void noteOn() noexcept
+    {
+        stage = Stage::attack;
+        level = 0.0f;
+    }
+
+    void noteOff() noexcept
+    {
+        if (stage != Stage::idle)
+            stage = Stage::release;
+    }
+
+    void reset() noexcept
+    {
+        stage = Stage::idle;
+        level = 0.0f;
+    }
+
+    bool isActive() const noexcept { return stage != Stage::idle; }
+
+    void applyEnvelopeToBuffer (juce::AudioBuffer<float>& buffer, int start, int numSamples) noexcept
+    {
+        for (int i = 0; i < numSamples; ++i)
+        {
+            advance();
+            for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+                buffer.setSample (ch, start + i, buffer.getSample (ch, start + i) * level);
+        }
+    }
+
+private:
+    enum class Stage { idle, attack, decay, sustain, release };
+
+    void advance() noexcept
+    {
+        const float dt = 1.0f / (float) sampleRate;
+
+        switch (stage)
+        {
+            case Stage::attack:
+                level += dt / juce::jmax (params.attack, 0.001f);
+                if (level >= 1.0f)
+                {
+                    level = 1.0f;
+                    stage = Stage::decay;
+                }
+                break;
+
+            case Stage::decay:
+                level -= dt * (1.0f - params.sustain) / juce::jmax (params.decay, 0.001f);
+                if (level <= params.sustain)
+                {
+                    level = params.sustain;
+                    stage = Stage::sustain;
+                }
+                break;
+
+            case Stage::sustain:
+                level = params.sustain;
+                break;
+
+            case Stage::release:
+                // Fades to silence over the release time, from whatever the level is now.
+                level -= dt / juce::jmax (params.release, 0.001f);
+                if (level <= 0.0f)
+                {
+                    level = 0.0f;
+                    stage = Stage::idle;
+                }
+                break;
+
+            case Stage::idle:
+            default:
+                level = 0.0f;
+                break;
+        }
+    }
+
+    double sampleRate = 44100.0;
+    juce::ADSR::Parameters params;
+    Stage stage = Stage::idle;
+    float level = 0.0f;
+};
+
 // Per-note expression from an MPE controller. All-zero means "no expression".
 struct MpeExpression
 {
@@ -162,6 +255,9 @@ public:
 
     void noteOn (int newNote, float velocity, uint64_t stamp, int channel)
     {
+        for (int o = 0; o < numOscs; ++o)
+            levelCurrent[(size_t) o] = settings.osc[(size_t) o].level;
+
         note = newNote;
         vel = velocity;
         startStamp = stamp;
@@ -260,9 +356,11 @@ private:
 
     // Wavetable Position, moved toward its target over about 20 ms. The first call snaps to
     // the target, so a new note starts at the right frame.
+    // The Position moves toward its target over about 20 ms. It is smoothed for every sample, so the
+    // wavetable changes gradually; a per-chunk step would click at each chunk boundary.
     void updatePositions (int n) noexcept
     {
-        const double coeff = 1.0 - std::exp (-(double) n / (0.02 * sampleRate));
+        const double coeff = 1.0 - std::exp (-1.0 / (0.02 * sampleRate));
 
         for (int o = 0; o < numOscs; ++o)
         {
@@ -270,8 +368,12 @@ private:
 
             if (! positionReady)
                 positionSmoothed[(size_t) o] = target;
-            else
+
+            for (int i = 0; i < n; ++i)
+            {
                 positionSmoothed[(size_t) o] += (target - positionSmoothed[(size_t) o]) * coeff;
+                positionRamp[(size_t) o][(size_t) i] = positionSmoothed[(size_t) o];
+            }
         }
 
         positionReady = true;
@@ -283,6 +385,16 @@ private:
         updatePositions (n);
         mixBuffer.clear (0, n);
 
+        // Each wave's level moves from its last value to the new one across this chunk, so a level
+        // that changes between chunks (from an LFO, say) doesn't click.
+        std::array<float, numOscs> levelFrom {}, levelTo {};
+        for (int o = 0; o < numOscs; ++o)
+        {
+            levelFrom[(size_t) o] = levelCurrent[(size_t) o];
+            levelTo[(size_t) o] = settings.osc[(size_t) o].level;
+            levelCurrent[(size_t) o] = levelTo[(size_t) o];
+        }
+
         // Each filter takes the waves routed to it, summed, then filters them together.
         for (int f = 0; f < numOscs; ++f)
         {
@@ -292,13 +404,19 @@ private:
             for (int o = 0; o < numOscs; ++o)
             {
                 const auto& os = settings.osc[(size_t) o];
-                if (os.level <= 0.0f || os.route != f)
+                const float from = levelFrom[(size_t) o], to = levelTo[(size_t) o];
+                if ((from <= 0.0f && to <= 0.0f) || os.route != f)
                     continue;
 
                 renderOscillator (o, n);
 
                 for (int ch = 0; ch < 2; ++ch)
-                    filterBuffer.addFrom (ch, 0, oscBuffers[(size_t) o], ch, 0, n, os.level);
+                {
+                    float* dest = filterBuffer.getWritePointer (ch);
+                    const float* source = oscBuffers[(size_t) o].getReadPointer (ch);
+                    for (int i = 0; i < n; ++i)
+                        dest[i] += source[i] * (from + (to - from) * (float) (i + 1) / (float) n);
+                }
                 routed = true;
             }
 
@@ -370,7 +488,6 @@ private:
 
         const bool useTable = os.wave == Wave::Wavetable;
         const auto& table = wt::tables()[(size_t) juce::jlimit (0, wt::numTables - 1, os.table)];
-        const auto frames = wt::Table::framesAt ((float) positionSmoothed[(size_t) o]);
 
         for (int u = 0; u < numUnison; ++u)
         {
@@ -394,7 +511,10 @@ private:
             for (int i = 0; i < n; ++i)
             {
                 const double inc = baseInc * freqMul[(size_t) i];
-                const float s = useTable ? table.read (level, frames, ph) : oscSample (os.wave, ph, inc);
+                // The frames follow the Position sample by sample, so the wavetable glides.
+                const float s = useTable
+                                  ? table.read (level, wt::Table::framesAt ((float) positionRamp[(size_t) o][(size_t) i]), ph)
+                                  : oscSample (os.wave, ph, inc);
                 left[i]  += s * gainL;
                 right[i] += s * gainR;
 
@@ -411,13 +531,15 @@ private:
 
     SynthSettings settings;
     MpeExpression expression;
-    juce::ADSR env;
+    AmpEnvelope env;
 
     double bendSmoothed = 0.0;                                // bend in use now, semitones
     double bendFrom = 0.0, bendTarget = 0.0;                  // the current ramp's start and end
     double rampPos = 0.0, rampLength = 1.0;                   // position and length of the ramp, samples
     double samplesSinceBendChange = 0.0;
     std::array<double, numOscs> positionSmoothed {};          // wavetable Position in use, 0..1
+    std::array<std::array<double, maxChunkSize>, numOscs> positionRamp {};  // the Position for each sample
+    std::array<float, numOscs> levelCurrent {};  // each wave's level at the end of the last chunk
     bool positionReady = false;
     std::array<double, maxChunkSize> bendRamp {};             // smoothed bend per sample
     std::array<double, maxChunkSize> freqMul {};              // frequency multiplier per sample

@@ -1,0 +1,297 @@
+#pragma once
+
+#include <JuceHeader.h>
+#include <vector>
+
+namespace ancient
+{
+// A stereo delay with feedback. The feedback passes through a one-pole low pass, so the
+// repeats get darker as they fade. Mix blends the delayed signal with the dry one.
+class StereoDelay
+{
+public:
+    void prepare (double sr)
+    {
+        sampleRate = sr;
+        size = (int) (2.1 * sr);  // room for the longest delay time, 2 seconds
+        for (auto& ch : channels)
+        {
+            ch.buffer.assign ((size_t) size, 0.0f);
+            ch.write = 0;
+            ch.lowpass = 0.0f;
+        }
+    }
+
+    void process (float* left, float* right, int numSamples, float mix, float timeMs, float feedback, float tone)
+    {
+        if (size == 0)
+            return;
+
+        const double delaySamples = juce::jlimit (1.0, (double) size - 2.0, timeMs * 0.001 * sampleRate);
+        const float damping = 0.15f + 0.85f * juce::jlimit (0.0f, 1.0f, tone);  // lower tone darkens the repeats
+        float* data[2] { left, right };
+
+        for (int i = 0; i < numSamples; ++i)
+        {
+            for (int c = 0; c < 2; ++c)
+            {
+                auto& ch = channels[c];
+                const float in = data[c][i];
+
+                // The delayed sample, read between the two nearest stored samples.
+                double readPos = (double) ch.write - delaySamples;
+                if (readPos < 0.0)
+                    readPos += size;
+                const int i0 = (int) readPos;
+                const int i1 = (i0 + 1) % size;
+                const float frac = (float) (readPos - (double) i0);
+                const float wet = ch.buffer[(size_t) i0] + (ch.buffer[(size_t) i1] - ch.buffer[(size_t) i0]) * frac;
+
+                ch.lowpass += damping * (wet - ch.lowpass);
+                ch.buffer[(size_t) ch.write] = in + ch.lowpass * feedback;
+                ch.write = (ch.write + 1) % size;
+
+                data[c][i] = in * (1.0f - mix) + wet * mix;
+            }
+        }
+    }
+
+private:
+    struct Channel
+    {
+        std::vector<float> buffer;
+        int write = 0;
+        float lowpass = 0.0f;
+    };
+
+    double sampleRate = 44100.0;
+    int size = 0;
+    Channel channels[2];
+};
+
+// A stereo chorus: two short delays, each swept by a slow sine. The two sweeps are a quarter
+// cycle apart, so the left and right sides move differently and the sound widens.
+class StereoChorus
+{
+public:
+    void prepare (double sr)
+    {
+        sampleRate = sr;
+        size = (int) (0.05 * sr);  // room for the longest sweep
+        for (auto& ch : channels)
+        {
+            ch.buffer.assign ((size_t) size, 0.0f);
+            ch.write = 0;
+        }
+        phase = 0.0;
+    }
+
+    void process (float* left, float* right, int numSamples, float mix, float rateHz, float depth)
+    {
+        if (size == 0)
+            return;
+
+        const double baseMs = 15.0;
+        const double sweepMs = 0.5 + 5.0 * juce::jlimit (0.0f, 1.0f, depth);
+        float* data[2] { left, right };
+
+        for (int i = 0; i < numSamples; ++i)
+        {
+            phase += rateHz / sampleRate;
+            if (phase >= 1.0)
+                phase -= 1.0;
+
+            for (int c = 0; c < 2; ++c)
+            {
+                auto& ch = channels[c];
+                const double lfo = std::sin (2.0 * juce::MathConstants<double>::pi * (phase + 0.25 * c));
+                const double delaySamples = (baseMs + sweepMs * lfo) * 0.001 * sampleRate;
+                const float in = data[c][i];
+
+                double readPos = (double) ch.write - delaySamples;
+                if (readPos < 0.0)
+                    readPos += size;
+                const int i0 = (int) readPos;
+                const int i1 = (i0 + 1) % size;
+                const float frac = (float) (readPos - (double) i0);
+                const float wet = ch.buffer[(size_t) i0] + (ch.buffer[(size_t) i1] - ch.buffer[(size_t) i0]) * frac;
+
+                ch.buffer[(size_t) ch.write] = in;
+                ch.write = (ch.write + 1) % size;
+
+                data[c][i] = in * (1.0f - mix) + wet * mix;
+            }
+        }
+    }
+
+private:
+    struct Channel
+    {
+        std::vector<float> buffer;
+        int write = 0;
+    };
+
+    double sampleRate = 44100.0;
+    int size = 0;
+    double phase = 0.0;
+    Channel channels[2];
+};
+
+// Drive: pushes the signal into a soft clipper, which adds warmth, then harder grit. Mix blends it
+// with the dry signal, and the output is trimmed so louder drive doesn't just get louder.
+inline void applyDrive (float* left, float* right, int numSamples, float mix, float amount)
+{
+    const float gain = 1.0f + 9.0f * juce::jlimit (0.0f, 1.0f, amount);
+    const float trim = 0.8f;
+    float* data[2] { left, right };
+
+    for (int c = 0; c < 2; ++c)
+        for (int i = 0; i < numSamples; ++i)
+        {
+            const float in = data[c][i];
+            const float shaped = std::tanh (in * gain) * trim;
+            data[c][i] = in * (1.0f - mix) + shaped * mix;
+        }
+}
+
+// Effect presets: each sets the effect's knobs. Their values are the knob values, 0..1 or in ms.
+struct ReverbPreset
+{
+    const char* name;
+    float mix, size, damping;
+};
+
+struct DelayPreset
+{
+    const char* name;
+    float mix, timeMs, feedback, tone;
+};
+
+inline const ReverbPreset reverbPresets[] {
+    { "Off",           0.00f, 0.50f, 0.50f },
+    { "Small Room",    0.25f, 0.25f, 0.60f },
+    { "Plate",         0.30f, 0.55f, 0.30f },
+    { "Hall",          0.35f, 0.80f, 0.40f },
+    { "Cathedral",     0.45f, 0.95f, 0.20f },
+    { "Dark Chamber",  0.40f, 0.60f, 0.90f },
+};
+
+struct ChorusPreset
+{
+    const char* name;
+    float mix, rate, depth;
+};
+
+inline const ChorusPreset chorusPresets[] {
+    { "Off",              0.00f, 0.80f, 0.50f },
+    { "Subtle Ensemble",  0.35f, 0.50f, 0.30f },
+    { "Classic Chorus",   0.50f, 0.90f, 0.60f },
+    { "Lush Wide",        0.60f, 0.40f, 0.80f },
+    { "Slow Shimmer",     0.45f, 0.15f, 0.70f },
+};
+
+struct DrivePreset
+{
+    const char* name;
+    float mix, amount;
+};
+
+inline const DrivePreset drivePresets[] {
+    { "Off",              0.00f, 0.50f },
+    { "Warm Tube",        0.50f, 0.25f },
+    { "Crunch",           0.70f, 0.50f },
+    { "Fuzz",             0.90f, 0.85f },
+    { "Tape Saturation",  0.60f, 0.40f },
+};
+
+inline const DelayPreset delayPresets[] {
+    { "Off",             0.00f,   350.0f, 0.00f, 0.50f },
+    { "Slapback",        0.25f,   110.0f, 0.10f, 0.70f },
+    { "Dotted Eighth",   0.30f,   375.0f, 0.40f, 0.60f },
+    { "Tape Echo",       0.35f,   300.0f, 0.55f, 0.35f },
+    { "Long Dub",        0.40f,   620.0f, 0.70f, 0.25f },
+};
+
+// The effects each synth preset uses, as indexes into the effect presets. 0 is Off, and -1 leaves
+// that effect as the player set it. A preset loads only the effects it lists.
+struct PresetEffects
+{
+    const char* preset;
+    int reverb;
+    int delay;
+    int chorus;
+    int drive;
+};
+
+inline const PresetEffects presetEffects[] {
+    { "Default",           0, 0, -1, -1 },
+    { "Deep Bass (Long)",  0, 0, -1, 1 },
+    { "Sub Bass",          0, 0, -1, -1 },
+    { "Reese Bass",        1, 0, 1, 2 },
+    { "Acid Bass",         0, 2, -1, 2 },
+    { "Rubber Bass",       0, 0, -1, 1 },
+    { "Growl Bass",        1, 0, -1, 2 },
+    { "Hollow Sub",        0, 0, -1, -1 },
+    { "Pluck Bass",        0, 1, -1, 1 },
+    { "Slide Bass",        0, 0, -1, 1 },
+    { "Warm Pad",          2, 0, 2, -1 },
+    { "Air Pad",           3, 0, 4, -1 },
+    { "Dark Pad",          5, 0, 1, 1 },
+    { "Glass Pad",         3, 2, 3, -1 },
+    { "String Ensemble",   2, 0, 2, -1 },
+    { "Breathing Pad",     3, 0, 1, -1 },
+    { "Glass Drone",       4, 4, 4, -1 },
+    { "Ribbon Strings",    2, 0, 1, -1 },
+    { "Tempo Wobble Pad",  1, 2, 2, -1 },
+    { "Tremolo Strings",   2, 3, 1, -1 },
+    { "Slow Air",          4, 0, 4, -1 },
+    { "Velvet Morph",      3, 3, 1, -1 },
+    { "Moon Vowel",        3, 0, 3, -1 },
+    { "Glass Tide",        4, 4, 4, -1 },
+    { "Ghost Choir",       3, 3, -1, 4 },
+    { "Saw Lead",          1, 0, -1, 1 },
+    { "Supersaw Lead",     2, 0, 2, -1 },
+    { "Screamer",          0, 1, -1, 2 },
+    { "Legato Swell",      3, 0, 1, -1 },
+    { "Laser Lead",        0, 3, -1, 3 },
+    { "Wobble Lead",       1, 2, -1, 2 },
+    { "Air Lead",          3, 3, 3, -1 },
+    { "Flute Lead",        2, 0, 1, -1 },
+    { "Sync Lead",         0, 1, -1, 2 },
+    { "Expressive Lead",   2, 3, 1, 1 },
+    { "Vox Lead",          2, 0, 1, -1 },
+    { "Vibrato Lead",      1, 0, -1, 1 },
+    { "Pressure Wah",      0, 2, -1, 2 },
+    { "Sweep Lead",        0, 3, -1, 3 },
+    { "Fold Shriek",       0, 3, -1, 3 },
+    { "Pluck",             1, 0, -1, 1 },
+    { "Bright Pluck",      0, 1, -1, -1 },
+    { "Kalimba",           2, 2, 1, -1 },
+    { "Marimba",           1, 0, -1, -1 },
+    { "Acid Pluck",        0, 2, -1, 2 },
+    { "Sitar Buzz",        1, 0, 2, -1 },
+    { "Hollow Stab",       1, 1, -1, 1 },
+    { "Harp Pluck",        2, 0, 1, -1 },
+    { "Pizzicato",         1, 0, -1, -1 },
+    { "Bend Pluck",        1, 1, -1, 1 },
+    { "Soft Keys",         2, 0, 1, -1 },
+    { "Glass Bell",        4, 2, 4, -1 },
+    { "Organ",             2, 0, -1, 4 },
+    { "Brass Stab",        1, 1, -1, 2 },
+    { "Riser FX",          3, 4, 4, -1 },
+    { "Sci-fi Drone",      5, 4, 4, -1 },
+    { "Chiptune",          0, 1, -1, -1 },
+    { "Candle Organ",      2, 0, 1, -1 },
+    { "Vowel Storm",       4, 3, -1, 3 },
+    { "Pulse Meltdown",    0, 3, -1, 3 },
+};
+
+// The effects for a synth preset, by its name. Null if the table doesn't list it.
+inline const PresetEffects* presetEffectsFor (const char* name)
+{
+    for (const auto& entry : presetEffects)
+        if (juce::String (entry.preset) == juce::String (name))
+            return &entry;
+    return nullptr;
+}
+}

@@ -5,6 +5,7 @@
 #include <vector>
 #include "SynthVoice.h"
 #include "Presets.h"
+#include "Effects.h"
 
 class AncientSynthProcessor : public juce::AudioProcessor
 {
@@ -91,6 +92,12 @@ private:
     void noteOff (int note, int channel);
 
     void renderVoices (juce::AudioBuffer<float>& buffer, int start, int numSamples);
+
+    // The effects, run on the output after the master gain: the chorus, the delay, then the reverb.
+    void applyEffects (juce::AudioBuffer<float>& buffer);
+    ancient::StereoChorus chorusFx;
+    ancient::StereoDelay delayFx;
+    juce::Reverb reverbFx;
 
     bool mpeActive() const noexcept { return lowerMembers() > 0 || upperMembers() > 0; }
     bool isMpeMember (int channel) const noexcept;

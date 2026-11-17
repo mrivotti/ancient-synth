@@ -38,6 +38,11 @@ void applyPreset (juce::AudioProcessorValueTreeState& apvts, const ancient::Pres
     for (int o = 0; o < numOscs; ++o)
         setParam (apvts, oscRouteId (o), (float) preset.routes[o]);
 
+    // Every automation is cleared on each preset, so a preset's assignments are the only ones on it.
+    for (int s = 0; s < numSources; ++s)
+        for (const auto& target : modTargets())
+            setParam (apvts, modId (target.paramId, s), 0.0f);
+
     // An LFO the preset uses gets its speed and shape, and its assignments reset to exactly the preset's.
     for (int l = 0; l < numLfos; ++l)
     {
@@ -110,6 +115,39 @@ void applyPreset (juce::AudioProcessorValueTreeState& apvts, const ancient::Pres
     setParam (apvts, "mpe_slide",    preset.depth.slide);
     setParam (apvts, "mpe_morph",    preset.depth.morph);
     setParam (apvts, "pitch_lock",   preset.depth.lock);
+
+    // The effects the preset lists. -1 leaves an effect as the player set it.
+    if (const auto* fx = presetEffectsFor (preset.name))
+    {
+        if (fx->reverb >= 0)
+        {
+            const auto& reverb = reverbPresets[fx->reverb];
+            setParam (apvts, "reverb_mix",     reverb.mix);
+            setParam (apvts, "reverb_size",    reverb.size);
+            setParam (apvts, "reverb_damping", reverb.damping);
+        }
+        if (fx->delay >= 0)
+        {
+            const auto& delay = delayPresets[fx->delay];
+            setParam (apvts, "delay_mix",      delay.mix);
+            setParam (apvts, "delay_time",     delay.timeMs);
+            setParam (apvts, "delay_feedback", delay.feedback);
+            setParam (apvts, "delay_tone",     delay.tone);
+        }
+        if (fx->chorus >= 0)
+        {
+            const auto& chorus = chorusPresets[fx->chorus];
+            setParam (apvts, "chorus_mix",     chorus.mix);
+            setParam (apvts, "chorus_rate",    chorus.rate);
+            setParam (apvts, "chorus_depth",   chorus.depth);
+        }
+        if (fx->drive >= 0)
+        {
+            const auto& drive = drivePresets[fx->drive];
+            setParam (apvts, "drive_mix",      drive.mix);
+            setParam (apvts, "drive_amount",   drive.amount);
+        }
+    }
 }
 }
 
@@ -126,6 +164,10 @@ void AncientSynthProcessor::prepareToPlay (double sr, int /*samplesPerBlock*/)
     sampleRate = sr;
     for (auto& v : voices)
         v.prepare (sr);
+
+    chorusFx.prepare (sr);
+    delayFx.prepare (sr);
+    reverbFx.setSampleRate (sr);
 
 }
 
@@ -178,6 +220,7 @@ void AncientSynthProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
         renderVoices (buffer, pos, numSamples - pos);
 
     buffer.applyGain (settings.masterGain);
+    applyEffects (buffer);
 
     publishFingers();
 }
@@ -402,6 +445,42 @@ void AncientSynthProcessor::updateAdsrs (int numSamples)
         const int s = ancient::adsrSource (i);
         sourceValue[(size_t) s] = level;
         sourceOut[(size_t) s].store (level);
+    }
+}
+
+void AncientSynthProcessor::applyEffects (juce::AudioBuffer<float>& buffer)
+{
+    if (buffer.getNumChannels() < 2)
+        return;
+
+    auto value = [this] (const juce::String& id) { return apvts.getRawParameterValue (id)->load(); };
+    float* left = buffer.getWritePointer (0);
+    float* right = buffer.getWritePointer (1);
+    const int n = buffer.getNumSamples();
+
+    const float driveMix = value ("drive_mix");
+    if (driveMix > 0.0f)
+        applyDrive (left, right, n, driveMix, value ("drive_amount"));
+
+    const float chorusMix = value ("chorus_mix");
+    if (chorusMix > 0.0f)
+        chorusFx.process (left, right, n, chorusMix, value ("chorus_rate"), value ("chorus_depth"));
+
+    const float delayMix = value ("delay_mix");
+    if (delayMix > 0.0f)
+        delayFx.process (left, right, n, delayMix, value ("delay_time"), value ("delay_feedback"), value ("delay_tone"));
+
+    const float reverbMix = value ("reverb_mix");
+    if (reverbMix > 0.0f)
+    {
+        juce::Reverb::Parameters params;
+        params.roomSize = value ("reverb_size");
+        params.damping = value ("reverb_damping");
+        params.wetLevel = reverbMix;
+        params.dryLevel = 1.0f - 0.5f * reverbMix;
+        params.width = 1.0f;
+        reverbFx.setParameters (params);
+        reverbFx.processStereo (left, right, n);
     }
 }
 

@@ -1324,6 +1324,183 @@ private:
         std::vector<bool> shownState;
     };
 
+    // One effect on the effects tab: its title, a preset dropdown, and its knobs in a row.
+    struct EffectPanel : juce::Component
+    {
+        EffectPanel (AncientSynthProcessor& processor, const juce::String& title, juce::Colour colour,
+                     const juce::StringArray& presetNames, std::function<void (int)> applyPreset,
+                     const std::vector<std::pair<juce::String, juce::String>>& knobSpecs)
+            : accent (colour), titleBox (title, colour, 14.0f), apply (std::move (applyPreset))
+        {
+            presetLabel.setText ("PRESET", juce::dontSendNotification);
+            presetLabel.setFont (ancient::theme::mono (11.0f));
+            presetLabel.setColour (juce::Label::textColourId, ancient::theme::text);
+
+            presetBox.addItemList (presetNames, 1);
+            presetBox.setSelectedId (1, juce::dontSendNotification);
+            presetBox.setColour (juce::ComboBox::backgroundColourId, ancient::theme::box.brighter (0.05f));
+            presetBox.setColour (juce::ComboBox::textColourId, ancient::theme::text);
+            presetBox.setColour (juce::ComboBox::outlineColourId, ancient::theme::boxOutline.brighter (0.2f));
+            presetBox.setColour (juce::ComboBox::arrowColourId, colour);
+            presetBox.onChange = [this] { apply (presetBox.getSelectedItemIndex()); };
+
+            addAndMakeVisible (titleBox);
+            addAndMakeVisible (presetLabel);
+            addAndMakeVisible (presetBox);
+
+            for (const auto& spec : knobSpecs)
+            {
+                knobs.push_back (std::make_unique<Knob> (processor, spec.first, spec.second, colour, false));
+                addAndMakeVisible (*knobs.back());
+            }
+        }
+
+        void paint (juce::Graphics& g) override
+        {
+            const auto b = getLocalBounds().toFloat().reduced (1.0f);
+            g.setColour (ancient::theme::box.interpolatedWith (accent, 0.07f));
+            g.fillRect (b);
+            g.setColour (ancient::theme::boxOutline);
+            g.drawRect (b, 1.0f);
+        }
+
+        void resized() override
+        {
+            auto b = getLocalBounds().reduced (12);
+            titleBox.setBounds (b.removeFromTop (30));
+            b.removeFromTop (8);
+
+            auto presetRow = b.removeFromTop (26);
+            presetLabel.setBounds (presetRow.removeFromLeft (70));
+            presetBox.setBounds (presetRow.reduced (4, 0));
+            b.removeFromTop (12);
+
+            const int width = knobs.empty() ? 0 : b.getWidth() / (int) knobs.size();
+            for (auto& knob : knobs)
+                knob->setBounds (b.removeFromLeft (width));
+        }
+
+    void selectPreset (int index)
+    {
+        if (index >= 0)
+            presetBox.setSelectedId (index + 1, juce::dontSendNotification);
+    }
+
+    private:
+        juce::Colour accent;
+        ancient::theme::Box titleBox;
+        std::function<void (int)> apply;
+        juce::Label presetLabel;
+        juce::ComboBox presetBox;
+        std::vector<std::unique_ptr<Knob>> knobs;
+    };
+
+    // The effects tab: the reverb and the delay, side by side. Each has its own presets.
+    struct EffectsPage : juce::Component
+    {
+        explicit EffectsPage (AncientSynthProcessor& processor)
+        {
+            AncientSynthProcessor* proc = &processor;
+
+            juce::StringArray reverbNames, delayNames;
+            for (const auto& preset : ancient::reverbPresets)
+                reverbNames.add (preset.name);
+            for (const auto& preset : ancient::delayPresets)
+                delayNames.add (preset.name);
+
+            const std::vector<std::pair<juce::String, juce::String>> reverbKnobs {
+                { "reverb_mix", "MIX" }, { "reverb_size", "SIZE" }, { "reverb_damping", "DAMPING" } };
+            reverbPanel = std::make_unique<EffectPanel> (processor, "REVERB", ancient::theme::blue, reverbNames,
+                [proc] (int index)
+                {
+                    const auto& preset = ancient::reverbPresets[index];
+                    setValue (*proc, "reverb_mix", preset.mix);
+                    setValue (*proc, "reverb_size", preset.size);
+                    setValue (*proc, "reverb_damping", preset.damping);
+                },
+                reverbKnobs);
+
+            const std::vector<std::pair<juce::String, juce::String>> delayKnobs {
+                { "delay_mix", "MIX" }, { "delay_time", "TIME" }, { "delay_feedback", "FEEDBACK" }, { "delay_tone", "TONE" } };
+            delayPanel = std::make_unique<EffectPanel> (processor, "DELAY", ancient::theme::amber, delayNames,
+                [proc] (int index)
+                {
+                    const auto& preset = ancient::delayPresets[index];
+                    setValue (*proc, "delay_mix", preset.mix);
+                    setValue (*proc, "delay_time", preset.timeMs);
+                    setValue (*proc, "delay_feedback", preset.feedback);
+                    setValue (*proc, "delay_tone", preset.tone);
+                },
+                delayKnobs);
+
+            juce::StringArray chorusNames;
+            for (const auto& preset : ancient::chorusPresets)
+                chorusNames.add (preset.name);
+
+            const std::vector<std::pair<juce::String, juce::String>> chorusKnobs {
+                { "chorus_mix", "MIX" }, { "chorus_rate", "RATE" }, { "chorus_depth", "DEPTH" } };
+            chorusPanel = std::make_unique<EffectPanel> (processor, "CHORUS", ancient::theme::purple, chorusNames,
+                [proc] (int index)
+                {
+                    const auto& preset = ancient::chorusPresets[index];
+                    setValue (*proc, "chorus_mix", preset.mix);
+                    setValue (*proc, "chorus_rate", preset.rate);
+                    setValue (*proc, "chorus_depth", preset.depth);
+                },
+                chorusKnobs);
+
+            juce::StringArray driveNames;
+            for (const auto& preset : ancient::drivePresets)
+                driveNames.add (preset.name);
+
+            const std::vector<std::pair<juce::String, juce::String>> driveKnobs {
+                { "drive_mix", "MIX" }, { "drive_amount", "AMOUNT" } };
+            drivePanel = std::make_unique<EffectPanel> (processor, "DRIVE", ancient::theme::glitch, driveNames,
+                [proc] (int index)
+                {
+                    const auto& preset = ancient::drivePresets[index];
+                    setValue (*proc, "drive_mix", preset.mix);
+                    setValue (*proc, "drive_amount", preset.amount);
+                },
+                driveKnobs);
+
+            addAndMakeVisible (*reverbPanel);
+            addAndMakeVisible (*delayPanel);
+            addAndMakeVisible (*chorusPanel);
+            addAndMakeVisible (*drivePanel);
+        }
+
+        void resized() override
+        {
+            // Four columns in signal order: drive, chorus, delay, reverb.
+            // The panels sit at the top at a fixed height, rather than stretching down the whole tab.
+            auto b = getLocalBounds().reduced (6);
+            b = b.removeFromTop (juce::jmin (b.getHeight(), 260));
+            const int quarter = b.getWidth() / 4;
+            drivePanel->setBounds (b.removeFromLeft (quarter).reduced (6, 0));
+            chorusPanel->setBounds (b.removeFromLeft (quarter).reduced (6, 0));
+            delayPanel->setBounds (b.removeFromLeft (quarter).reduced (6, 0));
+            reverbPanel->setBounds (b.reduced (6, 0));
+        }
+
+    void selectPresets (int reverbIndex, int delayIndex, int chorusIndex, int driveIndex)
+    {
+        reverbPanel->selectPreset (reverbIndex);
+        delayPanel->selectPreset (delayIndex);
+        chorusPanel->selectPreset (chorusIndex);
+        drivePanel->selectPreset (driveIndex);
+    }
+
+    private:
+        static void setValue (AncientSynthProcessor& processor, const char* id, float value)
+        {
+            if (auto* param = processor.apvts.getParameter (id))
+                param->setValueNotifyingHost (param->convertTo0to1 (value));
+        }
+
+        std::unique_ptr<EffectPanel> reverbPanel, delayPanel, chorusPanel, drivePanel;
+    };
+
     ancient::theme::LookAndFeel laf;
     juce::TooltipWindow tooltipWindow { this, 400 };  // shows a knob's automator amounts on hover
 
@@ -1530,6 +1707,10 @@ private:
     std::vector<std::unique_ptr<SourcePanel>> adsrPanels;
     std::vector<juce::Component*> sourcePanels;  // every source's panel, by source index
     juce::TextButton sourceTabs[ancient::numSources];
+    juce::TextButton synthTab, effectsTab;  // the top-right tabs: the synth, or the effects
+    std::unique_ptr<EffectsPage> effectsPage;
+    int page = 0;  // 0 synth, 1 effects
+    void showPage (int pageIndex);
     std::function<void (const juce::String& paramId)> highlightPanel[ancient::numSources];  // highlights a knob's row
     int typeSelection[3] { 0, 0, 0 };  // which source of each type is shown, counted within the type
     MpeKeyboard mpeKeyboard;
@@ -1546,6 +1727,7 @@ private:
 
     // Refills the dropdown with the presets that pass the current filter.
     void refreshPresetList();
+    void programChanged();  // the program changed: refresh the dropdown and show its effects
 
     ancient::theme::ScanlineOverlay overlay; // drawn over everything, ignores the mouse
 

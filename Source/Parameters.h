@@ -279,6 +279,34 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
     layout.add (std::make_unique<AudioParameterChoice> (pid ("mpe_mode"), "MPE Mode",
                                                         StringArray { "Auto", "On" }, 1));
 
+    // Effects, after the synth: the reverb and the delay, each with a wet mix. Off by default.
+    layout.add (std::make_unique<AudioParameterFloat> (pid ("reverb_mix"), "Reverb Mix",
+                                                       NormalisableRange<float> (0.0f, 1.0f), 0.0f));
+    layout.add (std::make_unique<AudioParameterFloat> (pid ("reverb_size"), "Reverb Size",
+                                                       NormalisableRange<float> (0.0f, 1.0f), 0.5f));
+    layout.add (std::make_unique<AudioParameterFloat> (pid ("reverb_damping"), "Reverb Damping",
+                                                       NormalisableRange<float> (0.0f, 1.0f), 0.5f));
+    layout.add (std::make_unique<AudioParameterFloat> (pid ("delay_mix"), "Delay Mix",
+                                                       NormalisableRange<float> (0.0f, 1.0f), 0.0f));
+    layout.add (std::make_unique<AudioParameterFloat> (pid ("delay_time"), "Delay Time",
+                                                       NormalisableRange<float> (1.0f, 2000.0f, 0.0f, 0.4f), 350.0f));
+    layout.add (std::make_unique<AudioParameterFloat> (pid ("delay_feedback"), "Delay Feedback",
+                                                       NormalisableRange<float> (0.0f, 0.95f), 0.4f));
+    layout.add (std::make_unique<AudioParameterFloat> (pid ("delay_tone"), "Delay Tone",
+                                                       NormalisableRange<float> (0.0f, 1.0f), 0.6f));
+
+    layout.add (std::make_unique<AudioParameterFloat> (pid ("chorus_mix"), "Chorus Mix",
+                                                       NormalisableRange<float> (0.0f, 1.0f), 0.0f));
+    layout.add (std::make_unique<AudioParameterFloat> (pid ("chorus_rate"), "Chorus Rate",
+                                                       NormalisableRange<float> (0.05f, 5.0f, 0.0f, 0.5f), 0.8f));
+    layout.add (std::make_unique<AudioParameterFloat> (pid ("chorus_depth"), "Chorus Depth",
+                                                       NormalisableRange<float> (0.0f, 1.0f), 0.5f));
+
+    layout.add (std::make_unique<AudioParameterFloat> (pid ("drive_mix"), "Drive Mix",
+                                                       NormalisableRange<float> (0.0f, 1.0f), 0.0f));
+    layout.add (std::make_unique<AudioParameterFloat> (pid ("drive_amount"), "Drive Amount",
+                                                       NormalisableRange<float> (0.0f, 1.0f), 0.5f));
+
     return layout;
 }
 }

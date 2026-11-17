@@ -82,6 +82,17 @@ The dropdown at the top lists every preset, grouped by category and labelled wit
 
 Presets set knob positions, the envelope, the MPE depths, the wave routing and the wavetable choice and Position. Most leave the LFOs alone; a preset that uses an LFO sets its shape, speed and assignments, and clears that LFO's old assignments.
 
+## Effects
+
+The top right has two tabs. **SYNTH** is the sound engine. **EFFECTS** holds the drive, chorus, delay and reverb, which run on the output after the master, in that order:
+
+- **Drive:** MIX and AMOUNT, with presets such as Warm Tube, Crunch, Fuzz and Tape Saturation. It pushes the signal into a soft clipper, adding warmth at low amounts and grit at high ones.
+- **Chorus:** MIX, RATE and DEPTH, with presets such as Subtle Ensemble, Classic Chorus, Lush Wide and Slow Shimmer. The left and right sides sweep out of step, which widens the sound. It runs first in the chain, before the delay and reverb.
+- **Reverb:** MIX, SIZE and DAMPING, with presets such as Small Room, Plate, Hall, Cathedral and Dark Chamber.
+- **Delay:** MIX, TIME (ms), FEEDBACK and TONE, with presets such as Slapback, Dotted Eighth, Tape Echo and Long Dub. TONE darkens the repeats as they fade.
+
+All effects start off (MIX at 0), and their settings are saved with the project. Choosing an effect preset sets its knobs. Each synth preset sets the effects it uses, so loading it sets those effects too. An effect a preset doesn't list keeps the setting you gave it, and some presets list only a few effects or none. The effect dropdowns show what the preset chose. You can still change the effects after loading.
+
 ## Build (macOS)
 
 Requirements: CMake 3.22+ and the Xcode command line tools. JUCE 9.0.5 is fetched from GitHub on the first build, so you need network access then.
