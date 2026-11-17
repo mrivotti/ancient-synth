@@ -20,14 +20,17 @@
 // This header has no JUCE dependency, so it can be tested on its own.
 namespace ancient::wt
 {
-constexpr int tableSize   = 1024;   // samples per single-cycle frame
+constexpr int tableSize   = 2048;   // samples per single-cycle frame
 constexpr int numFrames   = 32;     // frames per table
-constexpr int numLevels   = 9;      // band-limit levels, from 512 harmonics down to 2
+constexpr int numLevels   = 10;     // band-limit levels, from 1024 harmonics down to 2
 constexpr int numTables   = 6;
+
+constexpr double targetRms = 0.6;   // every frame's loudness: between a saw (0.58) and a sine (0.71)
+constexpr double maxPeak   = 1.6;   // the most a frame may peak, however thin its pulse
 
 inline constexpr const char* tableNames[numTables] { "Morph", "Vowel", "Pulse", "Organ", "Fold", "Ghost" };
 
-// Harmonics kept at a level: k < 512 >> level.
+// Harmonics kept at a level: k < (tableSize / 2) >> level.
 inline int harmonicLimit (int level) noexcept { return (tableSize / 2) >> level; }
 
 struct Table
@@ -63,21 +66,35 @@ struct Table
         return f;
     }
 
+    // Cubic (Catmull-Rom) interpolation between y0 and y1, with ym1 before and y2 after. A frame keeps
+    // hundreds of harmonics, and the top ones change fast between samples, so a straight line between
+    // two samples would smear them into noise; the cubic follows them much more closely.
+    static float cubic (float ym1, float y0, float y1, float y2, float t) noexcept
+    {
+        const float c1 = 0.5f * (y1 - ym1);
+        const float c2 = ym1 - 2.5f * y0 + 2.0f * y1 - 0.5f * y2;
+        const float c3 = 0.5f * (y2 - ym1) + 1.5f * (y0 - y1);
+        return ((c3 * t + c2) * t + c1) * t + y0;
+    }
+
     // One sample at a phase in [0, 1), from the given level and frames.
     float read (int level, const Frames& f, double phase) const noexcept
     {
         const double pos = phase * tableSize;
         const int i0 = (int) pos;
         const float t = (float) (pos - (double) i0);
-        const int s0 = i0 & (tableSize - 1);
-        const int s1 = (i0 + 1) & (tableSize - 1);
+        constexpr int mask = tableSize - 1;
+        const int sm = (i0 - 1) & mask, s0 = i0 & mask, s1 = (i0 + 1) & mask, s2 = (i0 + 2) & mask;
 
         const float* d = data[(size_t) level].data();
         const float* fa = d + f.a * tableSize;
-        const float* fb = d + f.b * tableSize;
+        const float a = cubic (fa[sm], fa[s0], fa[s1], fa[s2], t);
 
-        const float a = fa[s0] + (fa[s1] - fa[s0]) * t;
-        const float b = fb[s0] + (fb[s1] - fb[s0]) * t;
+        if (f.mix <= 0.0f || f.a == f.b)
+            return a;
+
+        const float* fb = d + f.b * tableSize;
+        const float b = cubic (fb[sm], fb[s0], fb[s1], fb[s2], t);
         return a + (b - a) * f.mix;
     }
 
@@ -274,9 +291,11 @@ inline const std::array<Table, numTables>& tables()
             {
                 buildSpectrum (table, f, spec);
 
-                // Level 0 sets this frame's gain, so every frame peaks at 1 and the
-                // bandlimited levels keep the same scale.
-                double peak = 1.0e-12;
+                // Level 0 sets this frame's gain, and the bandlimited levels keep the same scale.
+                // The gain makes every frame equally loud (the same RMS), so turning Position doesn't
+                // swing the volume. A thin pulse is far peakier than a sine, so the gain is capped to
+                // keep its peak from running away.
+                double peak = 1.0e-12, sumSquares = 0.0;
                 for (int level = 0; level < numLevels; ++level)
                 {
                     const int limit = harmonicLimit (level);
@@ -294,16 +313,22 @@ inline const std::array<Table, numTables>& tables()
                         const double v = time[(size_t) n].real();
                         dst[(size_t) (f * tableSize + n)] = (float) v;
                         if (level == 0)
+                        {
                             peak = std::max (peak, std::abs (v));
+                            sumSquares += v * v;
+                        }
                     }
                 }
 
-                // Scale this frame so its peak is 1, using the same gain at every level.
+                const double rms = std::sqrt (sumSquares / (double) tableSize) + 1.0e-12;
+                const double gain = std::min (targetRms / rms, maxPeak / peak);
+
+                // The same gain at every level.
                 for (int level = 0; level < numLevels; ++level)
                 {
                     auto& dst = out[(size_t) table].data[(size_t) level];
                     for (int n = 0; n < tableSize; ++n)
-                        dst[(size_t) (f * tableSize + n)] = (float) (dst[(size_t) (f * tableSize + n)] / peak);
+                        dst[(size_t) (f * tableSize + n)] = (float) (dst[(size_t) (f * tableSize + n)] * gain);
                 }
             }
         }

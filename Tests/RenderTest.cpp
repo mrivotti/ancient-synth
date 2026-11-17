@@ -483,6 +483,60 @@ void testTriangle()
     check (std::abs (levelAt (wave, 440.0) - expected) < 0.01, "triangle fundamental keeps its level (" + std::to_string (levelAt (wave, 440.0)) + ")");
 }
 
+// Wavetables: cubic interpolation follows high harmonics, and every frame is about equally loud.
+void testWavetables()
+{
+    std::printf ("Wavetables\n");
+
+    // A sine at harmonic 200 in the table, read between the samples. A straight line between two
+    // samples shortens it badly; the cubic stays close.
+    const int k = 200;
+    std::vector<float> table ((size_t) ancient::wt::tableSize);
+    for (int i = 0; i < ancient::wt::tableSize; ++i)
+        table[(size_t) i] = (float) std::sin (2.0 * juce::MathConstants<double>::pi * k * i / ancient::wt::tableSize);
+
+    double linearError = 0.0, cubicError = 0.0;
+    int count = 0;
+    for (int i = 0; i < ancient::wt::tableSize; ++i)
+        for (float t : { 0.25f, 0.5f, 0.75f })
+        {
+            const double exact = std::sin (2.0 * juce::MathConstants<double>::pi * k * (i + t) / ancient::wt::tableSize);
+            const auto at = [&] (int j) { return table[(size_t) (j & (ancient::wt::tableSize - 1))]; };
+            const float linear = at (i) + (at (i + 1) - at (i)) * t;
+            const float cubic = ancient::wt::Table::cubic (at (i - 1), at (i), at (i + 1), at (i + 2), t);
+            linearError += std::pow (linear - exact, 2.0);
+            cubicError += std::pow (cubic - exact, 2.0);
+            ++count;
+        }
+    const double gainDb = 10.0 * std::log10 (linearError / cubicError);
+    check (gainDb > 10.0, "cubic interpolation is " + std::to_string ((int) gainDb) + " dB more accurate than linear on a high harmonic");
+
+    // Every frame of every table has about the same RMS, unless its peak had to be capped.
+    const auto& tables = ancient::wt::tables();
+    double lowest = 1.0e9, highest = 0.0;
+    int capped = 0;
+    for (int t = 0; t < ancient::wt::numTables; ++t)
+        for (int f = 0; f < ancient::wt::numFrames; ++f)
+        {
+            const float* d = tables[(size_t) t].data[0].data() + f * ancient::wt::tableSize;
+            double sum = 0.0, peak = 0.0;
+            for (int n = 0; n < ancient::wt::tableSize; ++n)
+            {
+                sum += (double) d[n] * d[n];
+                peak = std::max (peak, (double) std::abs (d[n]));
+            }
+            const double rms = std::sqrt (sum / ancient::wt::tableSize);
+            if (peak > ancient::wt::maxPeak - 0.01)
+                ++capped;
+            else
+            {
+                lowest = std::min (lowest, rms);
+                highest = std::max (highest, rms);
+            }
+        }
+    check (highest / lowest < 1.02, "frames match in loudness (" + std::to_string (capped) + " thin ones are peak-limited)");
+}
+
 void testStandardMidi()
 {
     std::printf ("Standard MIDI\n");
@@ -584,6 +638,7 @@ int main (int argc, char** argv)
     testDrive();
     testSpeed();
     testTriangle();
+    testWavetables();
     testStandardMidi();
 
     std::printf ("\n%d check%s failed\n", failures, failures == 1 ? "" : "s");

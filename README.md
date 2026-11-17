@@ -13,7 +13,7 @@ Each voice has three waves. Every wave has:
 - **Level.**
 - **Route:** which filter the wave feeds: Filter 1, 2 or 3.
 
-**Wavetables.** Set a wave's Waveform to Wavetable, then pick a **Table** and turn its **Position** knob. There are six tables, each 32 frames of one cycle:
+**Wavetables.** Set a wave's Waveform to Wavetable, then pick a **Table** and turn its **Position** knob. There are six tables, each 32 frames of one cycle (2048 samples, read with cubic interpolation). Every frame is scaled to the same loudness, so turning Position doesn't swing the volume:
 
 - **Morph:** sine, then triangle, saw and square.
 - **Vowel:** the vowels A, E, I, O and U, with the formants gliding between them.
