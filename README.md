@@ -59,7 +59,15 @@ The synth accepts MPE (MIDI Polyphonic Expression) controllers such as ROLI Seab
 
 Five knobs in the bottom row set how far each input reaches: **Bend**, **Press**, **Slide** and **Morph**, plus **Pitch Lock**, which is described below. Each runs from 0 (off) to 1 (full). They are saved with the project and can be automated. A preset sets them too.
 
-Pressure and slide only affect filters that are on, and morph only affects wavetable waves. Without MPE the synth ignores pitch bend, pressure and CC74, and behaves as it did before.
+Pressure and slide only affect filters that are on, and morph only affects wavetable waves. ## Standard MIDI
+
+A keyboard without MPE works too, on any channel that isn't an MPE member channel:
+
+- **Pitch wheel:** bends every note on its channel by 2 semitones, or by the range the controller sets with RPN 0. The Bend depth knob doesn't scale it.
+- **Sustain pedal (CC64):** notes released while it is down keep sounding until it lifts. In an MPE zone, the pedal on the zone's master channel holds all of its notes.
+- **Mod wheel (CC1):** drives the same input as MPE Slide, so it moves the filter cutoff up by up to an octave and the resonance, scaled by the Slide depth knob.
+- **Channel aftertouch:** drives the same input as MPE Pressure, so it opens the cutoff and, with Morph on, moves the wavetable Position, scaled by the Press and Morph depth knobs.
+- **Reset all controllers (CC121)** centres the wheel and lifts the pedal.
 
 ## Envelope and graphs
 
@@ -91,7 +99,7 @@ The top right has two tabs. **SYNTH** is the sound engine. **EFFECTS** holds the
 - **Reverb:** MIX, SIZE and DAMPING, with presets such as Small Room, Plate, Hall, Cathedral and Dark Chamber.
 - **Delay:** MIX, TIME (ms), FEEDBACK and TONE, with presets such as Slapback, Dotted Eighth, Tape Echo and Long Dub. TONE darkens the repeats as they fade.
 
-All effects start off (MIX at 0), and their settings are saved with the project. Choosing an effect preset sets its knobs. Each synth preset sets the effects it uses, so loading it sets those effects too. An effect a preset doesn't list keeps the setting you gave it, and some presets list only a few effects or none. The effect dropdowns show what the preset chose. You can still change the effects after loading.
+All effects start off (MIX at 0), and their settings are saved with the project. Choosing an effect preset sets its knobs. Each synth preset sets all four effects, with Off for the ones it doesn't use, so a preset sounds the same whatever you loaded before it. The effect dropdowns show what the preset chose. You can still change the effects after loading.
 
 ## Build (macOS)
 
@@ -130,3 +138,14 @@ To install, copy the VST3 bundle to `~/Library/Audio/Plug-Ins/VST3/` and the AU 
 - **Automation:** every modulation amount is a parameter, so a DAW's generic device view lists them as well as the knobs.
 - **LFO timing:** the LFO updates once per audio block, roughly every 10 ms at typical buffer sizes. Very fast LFO rates can sound slightly stepped.
 - **Filter smoothing:** cutoff and resonance are not smoothed per sample, so fast automation can zipper.
+
+## Loudness and tests
+
+Every preset's master is set so the loudest 200 ms of a typical performance sits near -16 LUFS (K-weighted, ITU-R BS.1770): a single note for the Bass and Lead presets, two for Pluck, and a three-note chord for the rest. Switching presets therefore doesn't jump in level, and the loudest preset peaks at about 0.75 of full scale.
+
+`AncientSynthTests` renders the real processor offline. It checks that every preset is finite, stays within full scale, is audible and sounds the same at any host buffer size; that a preset sounds the same whatever was loaded before it; and the standard MIDI behaviour above. Build and run it:
+
+    cmake --build build --target AncientSynthTests
+    build/AncientSynthTests_artefacts/AncientSynthTests
+
+Add `--loudness --target=-16` to print each preset's loudness and the master that would reach the target. Run it after adding or changing a preset, and copy the master values it prints into `Presets.h`.

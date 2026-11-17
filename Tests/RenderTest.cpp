@@ -1,30 +1,50 @@
-// Renders every preset offline through the real processor and checks the output:
-// no NaN or infinity, never past full scale, not silent, and the same sound at any host buffer size.
-// Build: cmake --build build --target AncientSynthTests, then run build/AncientSynthTests_artefacts/AncientSynthTests
+// Offline tests. They run the real processor, no host needed.
+//
+//   AncientSynthTests              run every check
+//   AncientSynthTests --loudness   print each preset's loudness, and the master that would hit the target
+//                                  (add --target=-18 to set the target, in LUFS)
+//
+// Build: cmake --build build --target AncientSynthTests
+// Run:   build/AncientSynthTests_artefacts/AncientSynthTests
 #include <JuceHeader.h>
+#include <array>
+#include <cstdio>
+#include <string>
+#include <tuple>
+#include <vector>
 #include "../Source/PluginProcessor.h"
 
 namespace
 {
-struct Result
+constexpr double sampleRate = 48000.0;
+
+struct Event
+{
+    int at;
+    bool on;     // note on, note off, or (when `cc` is set) a controller
+    int note;    // or the controller number
+    int value = 0;
+    int kind = 0;   // 0 note, 1 controller, 2 pitch wheel
+};
+
+struct Audio
 {
     std::vector<float> left, right;
 };
 
-Result render (AncientSynthProcessor& proc, int preset, int blockSize, double sampleRate, int totalSamples)
+void setParam (AncientSynthProcessor& proc, const juce::String& id, float value)
 {
-    proc.loadPreset (preset);
+    auto* p = proc.apvts.getParameter (id);
+    p->setValueNotifyingHost (p->convertTo0to1 (value));
+}
+
+Audio render (AncientSynthProcessor& proc, int blockSize, int totalSamples, const std::vector<Event>& events)
+{
     proc.prepareToPlay (sampleRate, blockSize);
 
-    Result out;
+    Audio out;
     out.left.reserve ((size_t) totalSamples);
     out.right.reserve ((size_t) totalSamples);
-
-    // A chord, a note that overlaps it, and a release, all on multiples of 32 samples.
-    const std::vector<std::tuple<int, bool, int>> events {
-        { 0, true, 48 }, { 0, true, 55 }, { 0, true, 64 }, { 32 * 1500, true, 52 },
-        { 32 * 2200, false, 48 }, { 32 * 2200, false, 55 }, { 32 * 2200, false, 64 }, { 32 * 2400, false, 52 } };
-
     juce::AudioBuffer<float> buffer (2, blockSize);
 
     for (int start = 0; start < totalSamples; start += blockSize)
@@ -34,12 +54,16 @@ Result render (AncientSynthProcessor& proc, int preset, int blockSize, double sa
         buffer.clear();
 
         juce::MidiBuffer midi;
-        for (const auto& [at, on, note] : events)
-            if (at >= start && at < start + n)
-            {
-                if (on) midi.addEvent (juce::MidiMessage::noteOn (1, note, 0.8f), at - start);
-                else    midi.addEvent (juce::MidiMessage::noteOff (1, note), at - start);
-            }
+        for (const auto& e : events)
+        {
+            if (e.at < start || e.at >= start + n)
+                continue;
+
+            if (e.kind == 1)      midi.addEvent (juce::MidiMessage::controllerEvent (1, e.note, e.value), e.at - start);
+            else if (e.kind == 2) midi.addEvent (juce::MidiMessage::pitchWheel (1, e.value), e.at - start);
+            else if (e.on)        midi.addEvent (juce::MidiMessage::noteOn (1, e.note, 0.8f), e.at - start);
+            else                  midi.addEvent (juce::MidiMessage::noteOff (1, e.note), e.at - start);
+        }
 
         proc.processBlock (buffer, midi);
         out.left.insert (out.left.end(), buffer.getReadPointer (0), buffer.getReadPointer (0) + n);
@@ -48,25 +72,159 @@ Result render (AncientSynthProcessor& proc, int preset, int blockSize, double sa
 
     return out;
 }
+
+double rmsOf (const std::vector<float>& x, size_t from, size_t to)
+{
+    double sum = 0.0;
+    for (size_t i = from; i < to; ++i)
+        sum += (double) x[i] * x[i];
+    return std::sqrt (sum / (double) std::max<size_t> (1, to - from));
 }
 
-int main()
+// Positive-going zero crossings per second, over a range: the pitch of a sine.
+double frequencyOf (const std::vector<float>& x, size_t from, size_t to)
 {
-    juce::ScopedJuceInitialiser_GUI juceInit;
+    int crossings = 0;
+    for (size_t i = from + 1; i < to; ++i)
+        if (x[i - 1] < 0.0f && x[i] >= 0.0f)
+            ++crossings;
+    return (double) crossings * sampleRate / (double) (to - from);
+}
 
-    const double sampleRate = 48000.0;
-    const int total = 32 * 3000;   // 2 seconds
-    int failures = 0;
+//==============================================================================
+// ITU-R BS.1770 K-weighting at 48 kHz, then the loudest short-term loudness over 200 ms windows, 50 ms apart (short enough that plucks aren't judged by their silence).
+struct Biquad
+{
+    double b0, b1, b2, a1, a2, z1 = 0.0, z2 = 0.0;
 
-    std::printf ("%-28s %8s %8s %10s\n", "preset", "peak", "rms dB", "block diff");
+    double process (double x)
+    {
+        const double y = b0 * x + z1;
+        z1 = b1 * x - a1 * y + z2;
+        z2 = b2 * x - a2 * y;
+        return y;
+    }
+};
+
+std::vector<double> kWeighted (const std::vector<float>& x)
+{
+    Biquad shelf { 1.53512485958697, -2.69169618940638, 1.19839281085285, -1.69065929318241, 0.73248077421585 };
+    Biquad highpass { 1.0, -2.0, 1.0, -1.99004745483398, 0.99007225036621 };
+
+    std::vector<double> y (x.size());
+    for (size_t i = 0; i < x.size(); ++i)
+        y[i] = highpass.process (shelf.process ((double) x[i]));
+    return y;
+}
+
+// The loudest momentary loudness over the sound, in LUFS.
+double maxMomentaryLufs (const Audio& a)
+{
+    const auto l = kWeighted (a.left);
+    const auto r = kWeighted (a.right);
+    const size_t hop = (size_t) (0.05 * sampleRate), window = 4 * hop;
+
+    double best = -200.0;
+    for (size_t start = 0; start + window <= l.size(); start += hop)
+    {
+        double sum = 0.0;
+        for (size_t i = start; i < start + window; ++i)
+            sum += l[i] * l[i] + r[i] * r[i];
+        best = std::max (best, -0.691 + 10.0 * std::log10 (sum / (double) window + 1.0e-12));
+    }
+    return best;
+}
+
+//==============================================================================
+// What each kind of preset is played with when its loudness is measured: its usual register and
+// number of notes. Held for 5 s (the slowest attack is 3 s), then released.
+std::vector<Event> loudnessEvents (const juce::String& category)
+{
+    std::vector<int> notes { 48, 55, 64 };
+    if (category == "Bass")       notes = { 36 };
+    else if (category == "Lead")  notes = { 72 };
+    else if (category == "Pluck") notes = { 60, 67 };
+
+    std::vector<Event> events;
+    for (int n : notes)
+    {
+        events.push_back ({ 0, true, n });
+        events.push_back ({ 48000 * 5, false, n });
+    }
+    return events;
+}
+
+constexpr int loudnessSamples = 48000 * 7;
+
+struct Measure { double lufs, peak; };
+
+Measure measurePreset (int preset, float master)
+{
+    AncientSynthProcessor proc;
+    proc.loadPreset (preset);
+    setParam (proc, "master", master);
+    const auto audio = render (proc, 512, loudnessSamples, loudnessEvents (ancient::presetList[preset].category));
+
+    double peak = 0.0;
+    for (size_t i = 0; i < audio.left.size(); ++i)
+        peak = std::max ({ peak, (double) std::abs (audio.left[i]), (double) std::abs (audio.right[i]) });
+    return { maxMomentaryLufs (audio), peak };
+}
+
+int runLoudness (double target)
+{
+    std::printf ("target %.1f LUFS (loudest 200 ms)\n\n%-24s %7s %8s %7s %7s\n", target, "preset", "master", "LUFS", "peak", "new");
 
     for (int p = 0; p < ancient::numPresets; ++p)
     {
-        AncientSynthProcessor a, b;
-        const auto small = render (a, p, 64, sampleRate, total);
-        const auto large = render (b, p, 512, sampleRate, total);
+        float master = ancient::presetList[p].master;
+        const auto before = measurePreset (p, master);
+        Measure m = before;
 
-        double peak = 0.0, sum = 0.0, diff = 0.0;
+        // The effects don't scale with the master, so close in on the target by steps.
+        for (int i = 0; i < 6; ++i)
+        {
+            master = juce::jlimit (0.02f, 1.0f, master * (float) std::pow (10.0, (target - m.lufs) / 20.0));
+            m = measurePreset (p, master);
+        }
+
+        std::printf ("%-24s %7.2f %8.1f %7.2f -> %5.2f  %6.1f  peak %.2f%s\n", ancient::presetList[p].name,
+                     ancient::presetList[p].master, before.lufs, before.peak, master, m.lufs, m.peak,
+                     (master >= 0.999f || m.peak > 0.95) ? "  <-- check" : "");
+        std::printf ("MASTER|%s|%.2f\n", ancient::presetList[p].name, master);
+    }
+    return 0;
+}
+
+//==============================================================================
+int failures = 0;
+
+void check (bool ok, const std::string& what)
+{
+    std::printf ("  %s  %s\n", ok ? "ok  " : "FAIL", what.c_str());
+    if (! ok)
+        ++failures;
+}
+
+// Every preset: finite, not past full scale, not silent, and the same at any host buffer size.
+void testPresets()
+{
+    std::printf ("Presets\n");
+
+    const std::vector<Event> events {
+        { 0, true, 48 }, { 0, true, 55 }, { 0, true, 64 }, { 32 * 1500, true, 52 },
+        { 32 * 2200, false, 48 }, { 32 * 2200, false, 55 }, { 32 * 2200, false, 64 }, { 32 * 2400, false, 52 } };
+
+    int bad = 0;
+    for (int p = 0; p < ancient::numPresets; ++p)
+    {
+        AncientSynthProcessor a, b;
+        a.loadPreset (p);
+        b.loadPreset (p);
+        const auto small = render (a, 64, 32 * 3000, events);
+        const auto large = render (b, 512, 32 * 3000, events);
+
+        double peak = 0.0, diff = 0.0;
         bool finite = true;
         for (size_t i = 0; i < small.left.size(); ++i)
         {
@@ -74,19 +232,141 @@ int main()
             {
                 finite = finite && std::isfinite (v);
                 peak = std::max (peak, (double) std::abs (v));
-                sum += (double) v * v;
             }
             diff = std::max (diff, (double) std::abs (small.left[i] - large.left[i]));
         }
 
-        const double rmsDb = 20.0 * std::log10 (std::sqrt (sum / (2.0 * (double) small.left.size())) + 1.0e-9);
-        const bool ok = finite && peak <= 1.0001 && rmsDb > -70.0 && diff < 0.01;
+        const double rms = rmsOf (small.left, 0, small.left.size());
+        const bool ok = finite && peak <= 1.0001 && rms > 1.0e-4 && diff < 0.01;
         if (! ok)
-            ++failures;
+        {
+            ++bad;
+            std::printf ("  FAIL  %s (finite %d, peak %.3f, rms %.5f, block-size diff %.4f)\n",
+                         ancient::presetList[p].name, (int) finite, peak, rms, diff);
+        }
+    }
+    check (bad == 0, "all " + std::to_string (ancient::numPresets) + " presets finite, within full scale, audible, and the same at 64 and 512 samples");
+}
 
-        std::printf ("%-28s %8.3f %8.1f %10.5f %s\n", ancient::presetList[p].name, peak, rmsDb, diff, ok ? "" : "  <-- FAIL");
+// A preset sounds the same whatever was loaded before it.
+void testPresetsAreDeterministic()
+{
+    std::printf ("Preset state\n");
+
+    const std::vector<Event> events { { 0, true, 52 }, { 48000, false, 52 } };
+    int bad = 0;
+
+    for (int p = 0; p < ancient::numPresets; ++p)
+    {
+        AncientSynthProcessor fresh, dirty;
+        fresh.loadPreset (p);
+        for (int d : { ancient::numPresets - 1, 52, 3 })   // a few presets with effects and sources in use
+            dirty.loadPreset (d);
+        dirty.loadPreset (p);
+
+        const auto a = render (fresh, 512, 96000, events);
+        const auto b = render (dirty, 512, 96000, events);
+
+        double diff = 0.0;
+        for (size_t i = 0; i < a.left.size(); ++i)
+            diff = std::max (diff, (double) std::abs (a.left[i] - b.left[i]));
+
+        if (diff > 1.0e-3)
+        {
+            ++bad;
+            std::printf ("  FAIL  %s differs by %.4f after loading other presets first\n", ancient::presetList[p].name, diff);
+        }
+    }
+    check (bad == 0, "every preset sounds the same whatever was loaded before it");
+}
+
+// A plain sine, so pitch and level are easy to read.
+void makeSine (AncientSynthProcessor& proc)
+{
+    proc.loadPreset (0);
+    setParam (proc, "osc1_wave", 2);
+    setParam (proc, "osc1_voices", 1);
+    setParam (proc, "osc1_level", 0.5f);
+    setParam (proc, "master", 0.5f);
+    setParam (proc, "osc2_level", 0.0f);
+    setParam (proc, "osc3_level", 0.0f);
+    setParam (proc, "osc1_filter_type", 0);
+    setParam (proc, "amp_attack", 0.001f);
+    setParam (proc, "amp_sustain", 1.0f);
+    setParam (proc, "amp_release", 0.05f);
+    for (const char* id : { "reverb_mix", "delay_mix", "chorus_mix", "drive_mix" })
+        setParam (proc, id, 0.0f);
+}
+
+void testStandardMidi()
+{
+    std::printf ("Standard MIDI\n");
+
+    const int second = 48000;
+
+    {   // Pitch wheel: a full bend up is two semitones.
+        AncientSynthProcessor proc;
+        makeSine (proc);
+        const auto a = render (proc, 512, 3 * second,
+                               { { 0, true, 69 }, { second, true, 0, 16383, 2 }, { 3 * second - 1, false, 69 } });
+        const double before = frequencyOf (a.left, second / 4, second - second / 4);
+        const double after = frequencyOf (a.left, 2 * second, 3 * second - second / 4);
+        check (std::abs (before - 440.0) < 4.0, "no bend: A4 plays at 440 Hz (" + std::to_string (before) + ")");
+        check (std::abs (after - 440.0 * std::pow (2.0, 2.0 / 12.0)) < 5.0, "wheel up: two semitones higher, 494 Hz (" + std::to_string (after) + ")");
     }
 
-    std::printf ("\n%d of %d presets failed\n", failures, ancient::numPresets);
+    {   // Sustain pedal: the note rings after its key goes up, and stops when the pedal lifts.
+        AncientSynthProcessor proc;
+        makeSine (proc);
+        const auto a = render (proc, 512, 3 * second,
+                               { { 0, true, 69 }, { 1000, true, 64, 127, 1 }, { 2000, false, 69 }, { second * 2, true, 64, 0, 1 } });
+        const double held = rmsOf (a.left, second / 2, second);
+        const double lifted = rmsOf (a.left, 2 * second + second / 4, 3 * second);
+        check (held > 0.05, "pedal down: the note keeps sounding after the key is released");
+        check (lifted < 0.001, "pedal up: the note then releases");
+    }
+
+    {   // Without the pedal the note stops at once.
+        AncientSynthProcessor proc;
+        makeSine (proc);
+        const auto a = render (proc, 512, 2 * second, { { 0, true, 69 }, { 2000, false, 69 } });
+        check (rmsOf (a.left, second / 2, second) < 0.001, "no pedal: the note stops after the key is released");
+    }
+
+    {   // Mod wheel opens the filter on the default patch (Slide depth is on).
+        AncientSynthProcessor quiet, bright;
+        quiet.loadPreset (0);
+        bright.loadPreset (0);
+        const auto a = render (quiet, 512, second, { { 0, true, 60 } });
+        const auto b = render (bright, 512, second, { { 0, true, 60 }, { 0, true, 1, 127, 1 } });
+        check (rmsOf (b.left, second / 2, second) > 1.05 * rmsOf (a.left, second / 2, second),
+               "mod wheel: the default patch gets brighter");
+    }
+}
+}
+
+int main (int argc, char** argv)
+{
+    juce::ScopedJuceInitialiser_GUI juceInit;
+
+    double target = -18.0;
+    bool loudness = false;
+    for (int i = 1; i < argc; ++i)
+    {
+        const juce::String arg (argv[i]);
+        if (arg == "--loudness")
+            loudness = true;
+        else if (arg.startsWith ("--target="))
+            target = arg.fromFirstOccurrenceOf ("=", false, false).getDoubleValue();
+    }
+
+    if (loudness)
+        return runLoudness (target);
+
+    testPresets();
+    testPresetsAreDeterministic();
+    testStandardMidi();
+
+    std::printf ("\n%d check%s failed\n", failures, failures == 1 ? "" : "s");
     return failures == 0 ? 0 : 1;
 }

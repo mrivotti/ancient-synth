@@ -120,6 +120,9 @@ private:
         float pressure = 0.0f;      // channel pressure, 0..1
         float slide = 0.0f;         // CC74, -1..1
         int bendRange = 48;         // semitones, set by RPN 0 (MPE default for member channels)
+        int standardRange = 2;      // the same RPN, for an ordinary channel, where the default is 2
+        float modWheel = 0.0f;      // CC1, 0..1
+        bool sustain = false;       // CC64, the sustain pedal
         int rpnMsb = 127, rpnLsb = 127;  // 127/127 means no RPN selected
     };
 
@@ -131,6 +134,9 @@ private:
     void handleMidi (const juce::MidiMessage& message);
     void handleController (int channel, int controller, int value);
     void noteOn (int note, float velocity, int channel);
+    bool sustainDown (int channel) const noexcept;
+    void releaseSustained();
+    std::array<bool, ancient::numVoices> sustained {};  // notes released while the pedal is down, waiting for it to lift
     void noteOff (int note, int channel);
 
     void renderVoices (juce::AudioBuffer<float>& buffer, int start, int numSamples);

@@ -639,14 +639,23 @@ bool AncientSynthProcessor::isMpeMember (int channel) const noexcept
 ancient::MpeExpression AncientSynthProcessor::expressionFor (int channel) const
 {
     ancient::MpeExpression e;
-
-    if (! mpeActive() || ! isMpeMember (channel))
-        return e;
-
     const auto& c = mpeChannels[(size_t) channel];
-    e.bendSemitones = ancient::lockedBend ((float) (c.pitchWheel - 8192) / 8192.0f * (float) c.bendRange * mpeDepth.bend, mpeDepth.lock);
+
+    if (mpeActive() && isMpeMember (channel))
+    {
+        e.bendSemitones = ancient::lockedBend ((float) (c.pitchWheel - 8192) / 8192.0f * (float) c.bendRange * mpeDepth.bend, mpeDepth.lock);
+        e.pressure      = c.pressure * mpeDepth.pressure;
+        e.slide         = c.slide * mpeDepth.slide;
+        e.morph         = c.pressure * mpeDepth.morph;
+        return e;
+    }
+
+    // An ordinary keyboard: the pitch wheel bends every note on its channel (2 semitones unless the
+    // controller sets another range), aftertouch drives Pressure and the mod wheel drives Slide, so
+    // the presets' expression settings work without an MPE controller.
+    e.bendSemitones = (float) (c.pitchWheel - 8192) / 8192.0f * (float) c.standardRange;
     e.pressure      = c.pressure * mpeDepth.pressure;
-    e.slide         = c.slide * mpeDepth.slide;
+    e.slide         = c.modWheel * mpeDepth.slide;
     e.morph         = c.pressure * mpeDepth.morph;
     return e;
 }
@@ -669,9 +678,12 @@ void AncientSynthProcessor::handleMidi (const juce::MidiMessage& m)
     {
         // On an MPE member channel this only silences that channel's note.
         const bool single = mpeActive() && isMpeMember (channel);
-        for (auto& v : voices)
-            if (! single || v.getMidiChannel() == channel)
-                v.kill();
+        for (size_t i = 0; i < voices.size(); ++i)
+            if (! single || voices[i].getMidiChannel() == channel)
+            {
+                voices[i].kill();
+                sustained[i] = false;
+            }
     }
     else if (m.isPitchWheel())
         mpeChannels[(size_t) channel].pitchWheel = m.getPitchWheelValue();
@@ -690,13 +702,41 @@ void AncientSynthProcessor::handleController (int channel, int controller, int v
         case 101: c.rpnMsb = value; break;
         case 100: c.rpnLsb = value; break;
 
+        case 1:
+            c.modWheel = (float) value / 127.0f;
+            break;
+
+        case 64:
+        {
+            const bool down = value >= 64;
+            if (c.sustain != down)
+            {
+                c.sustain = down;
+                if (! down)
+                    releaseSustained();
+            }
+            break;
+        }
+
+        case 121:  // reset all controllers
+            c.pitchWheel = 8192;
+            c.pressure = 0.0f;
+            c.slide = 0.0f;
+            c.modWheel = 0.0f;
+            if (c.sustain)
+            {
+                c.sustain = false;
+                releaseSustained();
+            }
+            break;
+
         case 74:
             c.slide = juce::jlimit (-1.0f, 1.0f, (value - 64) / 64.0f);
             break;
 
         case 6:  // data entry, MSB
             if (c.rpnMsb == 0 && c.rpnLsb == 0)
-                c.bendRange = juce::jlimit (0, 96, value);  // RPN 0: pitch bend sensitivity, semitones
+                c.bendRange = c.standardRange = juce::jlimit (0, 96, value);  // RPN 0: pitch bend sensitivity, semitones
 
             // MPE Configuration Message: RPN 6 on the master channel sets the zone size.
             if (c.rpnMsb == 0 && c.rpnLsb == 6)
@@ -743,6 +783,7 @@ void AncientSynthProcessor::noteOn (int note, float velocity, int channel)
                 target = &v;
     }
 
+    sustained[(size_t) (target - voices.data())] = false;
     target->noteOn (note, velocity, ++stampCounter, channel);
 }
 
@@ -756,8 +797,41 @@ void AncientSynthProcessor::noteOff (int note, int channel)
             break;
         }
 
-    if (released != nullptr)
+    if (released == nullptr)
+        return;
+
+    // With the pedal down the note keeps sounding until the pedal lifts.
+    if (sustainDown (channel))
+        sustained[(size_t) (released - voices.data())] = true;
+    else
         released->noteOff();
+}
+
+// Whether the sustain pedal holds notes on this channel. In an MPE zone the pedal on the zone's
+// master channel holds all of its member channels too.
+bool AncientSynthProcessor::sustainDown (int channel) const noexcept
+{
+    if (mpeChannels[(size_t) channel].sustain)
+        return true;
+
+    if (mpeActive() && isMpeMember (channel))
+    {
+        const int master = channel <= lowerMembers() ? 0 : 15;
+        return mpeChannels[(size_t) master].sustain;
+    }
+
+    return false;
+}
+
+// Lets go of the notes the pedal was holding, on channels where it is now up.
+void AncientSynthProcessor::releaseSustained()
+{
+    for (size_t i = 0; i < voices.size(); ++i)
+        if (sustained[i] && ! sustainDown (voices[i].getMidiChannel()))
+        {
+            sustained[i] = false;
+            voices[i].noteOff();
+        }
 }
 
 // A knob's normalised value with every source assigned to it added. Each source adds its
