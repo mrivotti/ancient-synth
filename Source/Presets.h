@@ -59,6 +59,7 @@ struct RandomSetup
     float rate = 2.0f;      // Hz
     float smooth = 0.0f;    // 0 steps to each value, 1 glides slowly
     LfoAssign assigns[4] {};
+    bool perNote = false;   // true: every note has its own Random value
 };
 
 // How a preset sets one ADSR source: its delay and shape, and its knobs. It runs while a note is held.

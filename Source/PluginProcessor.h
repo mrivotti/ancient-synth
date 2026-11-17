@@ -148,7 +148,7 @@ private:
     };
 
     struct LfoParams { std::atomic<float>* shape; std::atomic<float>* rate; std::atomic<float>* mode; std::atomic<float>* division; std::atomic<float>* key; };
-    struct RandomParams { std::atomic<float>* rate; std::atomic<float>* smooth; };
+    struct RandomParams { std::atomic<float>* rate; std::atomic<float>* smooth; std::atomic<float>* key; };
     struct AdsrParams { std::atomic<float>* delay; std::atomic<float>* attack; std::atomic<float>* decay;
                         std::atomic<float>* sustain; std::atomic<float>* release; };
     struct FxParams
@@ -262,9 +262,9 @@ private:
     std::array<bool, ancient::numLfos> lfoPerNote {};  // set to Per note: every voice has its own
 
     // Random sources: the phase of each pick, the value it is heading to, and the value now.
-    std::array<double, ancient::numRandoms> randomPhase {};
-    std::array<float, ancient::numRandoms> randomTarget {};
-    std::array<float, ancient::numRandoms> randomValue {};
+    std::array<ancient::RandomWalk, ancient::numRandoms> randomWalk {};
+    std::array<ancient::RandomShape, ancient::numRandoms> randomShape {};
+    std::array<bool, ancient::numRandoms> randomPerNote {};   // set to Per note: every voice has its own
     juce::Random random;
 
     // ADSR sources: the stage each is in (0 idle, 1 attack, 2 decay, 3 sustain, 4 release, 5 delay),

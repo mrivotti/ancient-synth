@@ -269,6 +269,42 @@ private:
     float level = 0.0f, elapsed = 0.0f;
 };
 
+// A Random source: a new value at the start of each cycle, and a glide toward it. The shared sources run one of
+// these for all voices. A source set to Per note gives every voice its own, picking from the voice's own generator.
+struct RandomWalk
+{
+    double phase = 0.0;
+    float target = 0.0f, value = 0.0f;
+
+    // `pick` returns a value in -1..1. It is called once for each new target.
+    template <typename Pick>
+    void advance (double seconds, double rate, float smooth, Pick&& pick)
+    {
+        // Smoothing is the glide time as a fraction of the cycle, so 0 is a hard step.
+        phase += rate * seconds;
+        if (phase >= 1.0)
+        {
+            phase -= std::floor (phase);
+            target = pick();
+        }
+
+        if (smooth <= 0.001f)
+            value = target;
+        else
+            value += (target - value) * (float) (1.0 - std::exp (-seconds / ((double) smooth * 0.5 / rate)));
+    }
+
+    // Starts on a value of its own, so each note begins somewhere different.
+    template <typename Pick>
+    void restart (Pick&& pick)
+    {
+        phase = 0.0;
+        target = value = pick();
+    }
+};
+
+struct RandomShape { double rate = 2.0; float smooth = 0.0f; };
+
 // Per-note expression from an MPE controller. All-zero means "no expression".
 struct MpeExpression
 {
@@ -504,6 +540,12 @@ public:
             m.trigger();
         lfoPhases.fill (0.0);
 
+        // Each note has its own generator, seeded from its number, so notes struck together pick different
+        // values and a render still repeats exactly.
+        rngState = (uint32_t) (0x9e3779b9u * (uint32_t) (startStamp + 1)) | 1u;
+        for (auto& r : randoms)
+            r.restart ([this] { return nextRandom(); });
+
         env.noteOn();
     }
 
@@ -556,6 +598,15 @@ public:
             lfoPhases[l] -= std::floor (lfoPhases[l]);
         }
     }
+
+    // This voice's own Random sources, for the ones set to Per note.
+    void advanceRandoms (double seconds, const std::array<RandomShape, numRandoms>& shapes) noexcept
+    {
+        for (size_t i = 0; i < (size_t) numRandoms; ++i)
+            randoms[i].advance (seconds, shapes[i].rate, shapes[i].smooth, [this] { return nextRandom(); });
+    }
+
+    float getRandomValue (int i) const noexcept { return randoms[(size_t) i].value; }
 
     float getLfoValue (int l, Wave shape) const noexcept { return oscSample (shape, lfoPhases[(size_t) l], 0.0); }
 
@@ -865,6 +916,16 @@ private:
 
     std::array<ModEnvelope, numAdsrs> modEnvs;
     std::array<double, numLfos> lfoPhases {};   // where each of this voice's LFOs is in its cycle, 0..1
+
+    std::array<RandomWalk, numRandoms> randoms;
+    uint32_t rngState = 1;
+    float nextRandom() noexcept   // xorshift32, -1..1
+    {
+        rngState ^= rngState << 13;
+        rngState ^= rngState >> 17;
+        rngState ^= rngState << 5;
+        return (float) (rngState >> 8) * (2.0f / 16777216.0f) - 1.0f;
+    }
 
     SynthSettings settings;
     MpeExpression expression;

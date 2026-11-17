@@ -90,6 +90,7 @@ void applyPreset (juce::AudioProcessorValueTreeState& apvts, const ancient::Pres
 
         setParam (apvts, randomRateId (i),   r.rate);
         setParam (apvts, randomSmoothId (i), r.smooth);
+        setParam (apvts, randomKeyId (i),    r.perNote ? 1.0f : 0.0f);
         assignAll (randomSource (i), r.assigns, 4);
     }
 
@@ -202,7 +203,7 @@ void AncientSynthProcessor::cacheParameters()
         lfoParams[(size_t) l] = { raw (lfoShapeId (l)), raw (lfoRateId (l)), raw (lfoModeId (l)), raw (lfoDivisionId (l)), raw (lfoKeyId (l)) };
 
     for (int i = 0; i < numRandoms; ++i)
-        randomParams[(size_t) i] = { raw (randomRateId (i)), raw (randomSmoothId (i)) };
+        randomParams[(size_t) i] = { raw (randomRateId (i)), raw (randomSmoothId (i)), raw (randomKeyId (i)) };
 
     for (int i = 0; i < numAdsrs; ++i)
         adsrParams[(size_t) i] = { raw (adsrDelayId (i)), raw (adsrAttackId (i)), raw (adsrDecayId (i)),
@@ -449,26 +450,12 @@ void AncientSynthProcessor::updateRandoms (int numSamples)
         const double rate   = randomParams[(size_t) i].rate->load();
         const float  smooth = randomParams[(size_t) i].smooth->load();
 
-        // A new target at the start of each cycle. The value glides toward it. Smoothing is
-        // the glide time as a fraction of the cycle, so 0 is a hard step.
-        auto& phase = randomPhase[(size_t) i];
-        phase += rate * secondsPerBlock;
-        if (phase >= 1.0)
-        {
-            phase -= std::floor (phase);
-            randomTarget[(size_t) i] = random.nextFloat() * 2.0f - 1.0f;
-        }
+        randomShape[(size_t) i] = { rate, smooth };
+        randomPerNote[(size_t) i] = randomParams[(size_t) i].key->load() >= 0.5f;
 
-        auto& value = randomValue[(size_t) i];
-        if (smooth <= 0.001f)
-        {
-            value = randomTarget[(size_t) i];
-        }
-        else
-        {
-            const double glideSeconds = (double) smooth * 0.5 / rate;
-            value += (randomTarget[(size_t) i] - value) * (float) (1.0 - std::exp (-secondsPerBlock / glideSeconds));
-        }
+        auto& walk = randomWalk[(size_t) i];
+        walk.advance (secondsPerBlock, rate, smooth, [this] { return random.nextFloat() * 2.0f - 1.0f; });
+        const float value = walk.value;
 
         const int s = ancient::randomSource (i);
         sourceValue[(size_t) s] = value;
@@ -641,6 +628,7 @@ void AncientSynthProcessor::renderVoices (juce::AudioBuffer<float>& buffer, int 
             // and with its own LFO for the LFOs set to Per note.
             v.advanceMod (n, shapes, gates);
             v.advanceLfos (lfoStep);
+            v.advanceRandoms ((double) n / sampleRate, randomShape);
 
             auto values = sourceValue;
             for (int i = 0; i < numAdsrs; ++i)
@@ -648,6 +636,9 @@ void AncientSynthProcessor::renderVoices (juce::AudioBuffer<float>& buffer, int 
             for (int l = 0; l < numLfos; ++l)
                 if (lfoPerNote[(size_t) l])
                     values[(size_t) l] = v.getLfoValue (l, lfoShape[(size_t) l]);
+            for (int r = 0; r < numRandoms; ++r)
+                if (randomPerNote[(size_t) r])
+                    values[(size_t) randomSource (r)] = v.getRandomValue (r);
 
             v.setSettings (readSettings (values));
             v.render (buffer, start + done, n);
@@ -670,6 +661,16 @@ void AncientSynthProcessor::renderVoices (juce::AudioBuffer<float>& buffer, int 
                 {
                     sourceValue[(size_t) l] = newest->getLfoValue (l, lfoShape[(size_t) l]);
                     sourceOut[(size_t) l].store (sourceValue[(size_t) l]);
+                }
+
+        // A Per note Random shows the newest note's value, or the shared one when nothing sounds.
+        if (newest != nullptr)
+            for (int r = 0; r < numRandoms; ++r)
+                if (randomPerNote[(size_t) r])
+                {
+                    const size_t s = (size_t) randomSource (r);
+                    sourceValue[s] = newest->getRandomValue (r);
+                    sourceOut[s].store (sourceValue[s]);
                 }
 
         // The settings without a voice's own envelopes: the master gain, and the Position to show.

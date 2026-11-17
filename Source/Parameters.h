@@ -112,6 +112,9 @@ inline juce::String sourceName (int s)
 inline juce::String randomRateId (int i)   { return "rnd" + juce::String (i + 1) + "_rate"; }
 inline juce::String randomSmoothId (int i) { return "rnd" + juce::String (i + 1) + "_smooth"; }
 
+// Whether a Random source is shared by all notes (0) or every note has its own (1).
+inline juce::String randomKeyId (int i)    { return "rnd" + juce::String (i + 1) + "_key"; }
+
 // ADSR source i: its shape. Its trigger is a button, not a parameter, so it is not saved.
 inline juce::String adsrDelayId (int i)   { return "adsr" + juce::String (i + 1) + "_delay"; }
 inline juce::String adsrAttackId (int i)  { return "adsr" + juce::String (i + 1) + "_attack"; }
@@ -258,6 +261,8 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
                                                            NormalisableRange<float> (0.05f, 20.0f, 0.0f, 0.3f), 2.0f));
         layout.add (std::make_unique<AudioParameterFloat> (pid (randomSmoothId (i)), name + "Smooth",
                                                            NormalisableRange<float> (0.0f, 1.0f), 0.0f));
+        layout.add (std::make_unique<AudioParameterChoice> (pid (randomKeyId (i)), name + "Phase",
+                                                            StringArray { "Free", "Per note" }, 0));
     }
 
     // The ADSR sources: the shape of each. Their output runs 0 to 1.

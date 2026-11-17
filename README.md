@@ -50,7 +50,7 @@ The three start at different rates and shapes.
 - **Amount:** each LFO's ASSIGNED list shows the knobs it's on, with a bipolar slider from -100% to +100%. Negative values invert the sweep. The `x` button removes an assignment.
 - **Stacking:** a knob can have more than one LFO. Their contributions add up, and the total is clamped to the knob's range.
 - **Live position:** every knob moves to show where it's actually playing, including the LFO movement. Drag a knob to set its stored value.
-- **Random:** picks a new value from -1 to 1 at its RATE. SMOOTH glides toward each value; at 0 the value steps.
+- **Random:** picks a new value from -1 to 1 at its RATE. SMOOTH glides toward each value; at 0 the value steps. **Phase:** Free (the default) shares one Random between all notes. Per note gives every note its own, starting from a value of its own, so the notes of a chord drift apart instead of moving together.
 - **ADSR:** a shape that runs while a note is held, or while you hold its HOLD button. Every note has its own copy, so overlapping and legato notes each start their envelope from the beginning, and chords don't share one. The tile shows the newest note's. It waits through DELAY, rises through ATTACK, falls to SUSTAIN over DECAY, and releases when you let go. Each trigger starts the delay again. Its output runs from 0 to 1, so an amount on it moves a knob by up to that much, in the direction of the amount.
 - **Non-destructive:** the sources are added when the synth reads its settings. A knob's stored value never changes, so removing an assignment returns the knob to where you left it.
 

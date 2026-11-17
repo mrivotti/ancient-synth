@@ -766,6 +766,34 @@ void testPerNoteLfo()
     check (second < 0.4 * later, "the second note's own LFO starts from the beginning, quiet then louder");
 }
 
+// Random sources set to Per note: every note picks its own values.
+void testPerNoteRandom()
+{
+    std::printf ("Random\n");
+
+    // Two notes struck together, at 220 and 440 Hz, with a slow Random on the level. Returns how much louder the
+    // 440 Hz note is than the 220 Hz one. Shared, both notes follow the same value, so the ratio is the plain one.
+    auto ratio = [&] (int perNote)
+    {
+        AncientSynthProcessor proc;
+        makeSine (proc);
+        setParam (proc, "osc1_level", 0.5f);
+        setParam (proc, "master", 0.5f);
+        setParam (proc, "rnd1_rate", 0.05f);
+        setParam (proc, "rnd1_smooth", 0.0f);
+        setParam (proc, ancient::randomKeyId (0), (float) perNote);
+        setParam (proc, ancient::modId ("osc1_level", ancient::randomSource (0)), 0.5f);
+        const auto a = render (proc, 512, 24000, { { 0, true, 57 }, { 0, true, 69 } });
+        const std::vector<float> w (a.left.begin() + 8000, a.left.begin() + 20000);
+        return levelAt (w, 440.0) / levelAt (w, 220.0);
+    };
+
+    const double shared = ratio (0), own = ratio (1);
+    check (std::abs (own / shared - 1.0) > 0.1,
+           "Per note: two notes struck together get different values (levels " + std::to_string (own).substr (0, 5) + " against " + std::to_string (shared).substr (0, 5) + " shared)");
+    check (ratio (1) == own, "and a render with Per note repeats exactly");
+}
+
 // Runs the processor's audio callback on its own thread, the way a host does, and notes what it hears.
 struct AudioLoop : juce::Thread
 {
@@ -1901,6 +1929,7 @@ int main (int argc, char** argv)
     testDelaySync();
     testAmpEnvelope();
     testPerNoteLfo();
+    testPerNoteRandom();
     testPresetLoading();
     testFilter();
     testVoiceModes();
