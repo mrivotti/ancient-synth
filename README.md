@@ -69,7 +69,9 @@ The synth accepts MPE (MIDI Polyphonic Expression) controllers such as ROLI Seab
 
 Five knobs in the bottom row set how far each input reaches: **Bend**, **Press**, **Slide** and **Morph**, plus **Pitch Lock**, which is described below. Each runs from 0 (off) to 1 (full). They are saved with the project and can be automated. A preset sets them too.
 
-Pressure and slide only affect filters that are on, and morph only affects wavetable waves. ## Voice modes, glide and velocity
+Pressure and slide only affect filters that are on, and morph only affects wavetable waves.
+
+## Voice modes, glide and velocity
 
 The **VOICE** panel in the bottom row sets how notes are played:
 
