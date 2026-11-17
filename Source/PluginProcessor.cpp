@@ -228,7 +228,7 @@ void AncientSynthProcessor::prepareToPlay (double sr, int /*samplesPerBlock*/)
     driveFx.reset();
     chorusFx.prepare (sr);
     delayFx.prepare (sr);
-    reverbFx.setSampleRate (sr);
+    reverbFx.prepare (sr);
 
 }
 
@@ -249,7 +249,7 @@ double AncientSynthProcessor::getTailLengthSeconds() const
     }
 
     if (fxParams.reverbMix->load() > 0.0f)
-        effectTail = std::max (effectTail, 1.0 + 9.0 * (double) fxParams.reverbSize->load());
+        effectTail = std::max (effectTail, StereoReverb::decaySeconds (fxParams.reverbSize->load()) + 0.1);
 
     return std::min (release + effectTail, 30.0);
 }
@@ -554,14 +554,7 @@ void AncientSynthProcessor::applyEffects (juce::AudioBuffer<float>& buffer)
     const float reverbMix = fx.reverbMix->load();
     if (reverbMix > 0.0f)
     {
-        juce::Reverb::Parameters params;
-        params.roomSize = fx.reverbSize->load();
-        params.damping = fx.reverbDamping->load();
-        params.wetLevel = reverbMix;
-        params.dryLevel = 1.0f - 0.5f * reverbMix;
-        params.width = 1.0f;
-        reverbFx.setParameters (params);
-        reverbFx.processStereo (left, right, n);
+        reverbFx.process (left, right, n, reverbMix, fx.reverbSize->load(), fx.reverbDamping->load());
         reverbRunning = true;
     }
     else if (reverbRunning)

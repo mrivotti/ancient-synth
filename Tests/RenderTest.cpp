@@ -483,6 +483,101 @@ void testTriangle()
     check (std::abs (levelAt (wave, 440.0) - expected) < 0.01, "triangle fundamental keeps its level (" + std::to_string (levelAt (wave, 440.0)) + ")");
 }
 
+void testReverb()
+{
+    std::printf ("Reverb\n");
+
+    auto impulseResponse = [] (float size, float damping, int seconds)
+    {
+        ancient::StereoReverb reverb;
+        reverb.prepare (sampleRate);
+        const int n = (int) sampleRate * seconds;
+        Audio out;
+        out.left.assign ((size_t) n, 0.0f);
+        out.right.assign ((size_t) n, 0.0f);
+        out.left[0] = out.right[0] = 1.0f;
+        for (int start = 0; start < n; start += 512)
+            reverb.process (out.left.data() + start, out.right.data() + start, std::min (512, n - start), 1.0f, size, damping);
+        return out;
+    };
+
+    // Stable: even with the longest decay and no damping, the tail dies away and nothing blows up.
+    {
+        const auto ir = impulseResponse (1.0f, 0.0f, 40);
+        bool finite = true;
+        double peak = 0.0;
+        for (size_t i = 0; i < ir.left.size(); ++i)
+        {
+            finite = finite && std::isfinite (ir.left[i]) && std::isfinite (ir.right[i]);
+            peak = std::max (peak, (double) std::abs (ir.left[i]));
+        }
+        const double late = rmsOf (ir.left, ir.left.size() - 48000, ir.left.size());
+        check (finite && peak < 2.0 && late < 0.001, "stable at the longest decay: peak " + std::to_string (peak).substr (0, 4) + ", level after 40 s " + std::to_string (late).substr (0, 8));
+    }
+
+    // The tail falls 60 dB in about the time Size says it does.
+    for (float size : { 0.3f, 0.6f })
+    {
+        const auto ir = impulseResponse (size, 0.0f, 20);
+        const size_t hop = (size_t) (0.05 * sampleRate);
+        std::vector<double> db;
+        for (size_t i = 0; i + hop <= ir.left.size(); i += hop)
+        {
+            const double e = rmsOf (ir.left, i, i + hop);
+            db.push_back (20.0 * std::log10 (e + 1.0e-9));
+        }
+        const double peak = *std::max_element (db.begin(), db.end());
+        size_t t1 = 0, t2 = 0;
+        for (size_t i = 0; i < db.size(); ++i)
+        {
+            if (t1 == 0 && db[i] < peak - 5.0) t1 = i;
+            if (t2 == 0 && db[i] < peak - 35.0) { t2 = i; break; }
+        }
+        const double measured = 2.0 * (double) (t2 - t1) * 0.05;
+        const double wanted = ancient::StereoReverb::decaySeconds (size);
+        check (measured > 0.65 * wanted && measured < 1.4 * wanted,
+               "size " + std::to_string (size).substr (0, 3) + ": decays 60 dB in " + std::to_string (measured).substr (0, 4) + " s, wanted " + std::to_string (wanted).substr (0, 4));
+    }
+
+    // Wide: the two channels of the tail are different.
+    {
+        const auto ir = impulseResponse (0.5f, 0.3f, 4);
+        double ll = 0.0, rr = 0.0, lr = 0.0;
+        for (size_t i = 24000; i < 96000; ++i)
+        {
+            ll += (double) ir.left[i] * ir.left[i];
+            rr += (double) ir.right[i] * ir.right[i];
+            lr += (double) ir.left[i] * ir.right[i];
+        }
+        const double correlation = lr / std::sqrt (ll * rr);
+        check (std::abs (correlation) < 0.4, "the tail is wide: left and right correlate " + std::to_string (correlation).substr (0, 5));
+    }
+
+    // The wet level is about the same at every size, so turning Size changes the room and not the volume.
+    {
+        double levels[3];
+        int k = 0;
+        for (float size : { 0.1f, 0.5f, 0.9f })
+        {
+            ancient::StereoReverb reverb;
+            reverb.prepare (sampleRate);
+            juce::Random random (7);
+            const int n = 48000 * 20;
+            std::vector<float> in ((size_t) n), l ((size_t) n), r ((size_t) n);
+            for (int i = 0; i < n; ++i)
+                in[(size_t) i] = l[(size_t) i] = r[(size_t) i] = 0.3f * (random.nextFloat() * 2.0f - 1.0f);
+            for (int start = 0; start < n; start += 512)
+                reverb.process (l.data() + start, r.data() + start, std::min (512, n - start), 1.0f, size, 0.3f);
+            for (int i = 0; i < n; ++i)
+                l[(size_t) i] -= 0.5f * in[(size_t) i];   // remove the dry part
+            levels[k++] = 20.0 * std::log10 (rmsOf (l, (size_t) n / 2, (size_t) n) / rmsOf (in, (size_t) n / 2, (size_t) n));
+        }
+        const double spread = std::max ({ levels[0], levels[1], levels[2] }) - std::min ({ levels[0], levels[1], levels[2] });
+        std::printf ("  wet level against the input: %.1f, %.1f, %.1f dB\n", levels[0], levels[1], levels[2]);
+        check (spread < 3.0, "the wet level stays within 3 dB across sizes (spread " + std::to_string (spread).substr (0, 3) + " dB)");
+    }
+}
+
 void testStandardMidi()
 {
     std::printf ("Standard MIDI\n");
@@ -584,6 +679,7 @@ int main (int argc, char** argv)
     testDrive();
     testSpeed();
     testTriangle();
+    testReverb();
     testStandardMidi();
 
     std::printf ("\n%d check%s failed\n", failures, failures == 1 ? "" : "s");

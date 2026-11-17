@@ -1,6 +1,8 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include <array>
+#include <cmath>
 #include <vector>
 
 namespace ancient
@@ -200,6 +202,192 @@ public:
 
 private:
     double previous[2] {};
+};
+
+// A stereo reverb: a feedback delay network of eight delay lines, mixed through a Householder
+// matrix so the echoes spread evenly and build into a dense, smooth tail. Each line is slowly
+// modulated, which breaks up the metallic ringing a fixed network has, and darkened by a low
+// pass in the loop, so the tail loses its highs first, as it does in a real room.
+//
+//   Size    the room: both the decay time (0.4 s to 12 s) and how long the delay lines are
+//   Damping how fast the highs die away in the tail
+//   Mix     wet against dry
+class StereoReverb
+{
+public:
+    static constexpr int numLines = 8;
+
+    // The time the tail takes to fall 60 dB.
+    static double decaySeconds (float size) noexcept
+    {
+        return 0.4 * std::pow (30.0, (double) juce::jlimit (0.0f, 1.0f, size));
+    }
+
+    void prepare (double sr)
+    {
+        sampleRate = sr;
+        const double ratio = sr / 48000.0;
+
+        for (int i = 0; i < numLines; ++i)
+        {
+            auto& line = lines[(size_t) i];
+            line.base = baseDelays[i] * ratio;
+            line.buffer.assign ((size_t) (line.base * maxScale + 64.0 * ratio + 8.0), 0.0f);
+            line.lfoInc = lfoRates[i] / sr;
+        }
+
+        preDelay.assign ((size_t) (0.01 * sr) + 2, 0.0f);
+
+        const int allpassLengths[2] { (int) (142 * ratio), (int) (107 * ratio) };
+        for (int i = 0; i < 2; ++i)
+            diffusers[i].buffer.assign ((size_t) std::max (2, allpassLengths[i]), 0.0f);
+
+        reset();
+    }
+
+    // Empties the network, so no old tail comes back when the reverb is turned on again.
+    void reset()
+    {
+        for (auto& line : lines)
+        {
+            std::fill (line.buffer.begin(), line.buffer.end(), 0.0f);
+            line.write = 0;
+            line.lowpass = 0.0f;
+            line.lfoPhase = 0.0;
+        }
+        std::fill (preDelay.begin(), preDelay.end(), 0.0f);
+        preWrite = 0;
+        for (auto& d : diffusers)
+        {
+            std::fill (d.buffer.begin(), d.buffer.end(), 0.0f);
+            d.write = 0;
+        }
+        scale = -1.0;
+    }
+
+    void process (float* left, float* right, int numSamples, float mix, float size, float damping) noexcept
+    {
+        if (lines[0].buffer.empty())
+            return;
+
+        const double rt60 = decaySeconds (size);
+        const double targetScale = 0.7 + 0.7 * (double) juce::jlimit (0.0f, 1.0f, size);
+        if (scale < 0.0)
+            scale = targetScale;
+
+        // The same wet level at every size: a longer tail holds more energy, so it is turned down.
+        const float wetGain = (float) (mix * wetReference / std::sqrt (rt60 + 0.5));
+        const float dryGain = 1.0f - 0.5f * mix;
+
+        // Damping sets the low pass in the loop, from 14 kHz (none) down to 1.2 kHz.
+        const double cutoff = 14000.0 * std::pow (1200.0 / 14000.0, (double) juce::jlimit (0.0f, 1.0f, damping));
+        const float dampCoeff = (float) (1.0 - std::exp (-2.0 * juce::MathConstants<double>::pi * cutoff / sampleRate));
+
+        // Each line decays by the same amount per second: its gain follows from its length.
+        float gains[numLines];
+        for (int i = 0; i < numLines; ++i)
+            gains[i] = (float) std::pow (10.0, -3.0 * (lines[(size_t) i].base * targetScale / sampleRate) / rt60);
+
+        const double glide = 1.0 - std::exp (-1.0 / (0.1 * sampleRate));
+        const double depth = 6.0 * sampleRate / 48000.0;
+        const int preSize = (int) preDelay.size();
+        const int preDelaySamples = std::min (preSize - 1, (int) (0.008 * sampleRate));
+
+        for (int s = 0; s < numSamples; ++s)
+        {
+            scale += (targetScale - scale) * glide;
+
+            const float dryL = left[s], dryR = right[s];
+
+            // Input: the two channels summed, a short pre-delay, then two allpass filters to smear it.
+            preDelay[(size_t) preWrite] = 0.5f * (dryL + dryR);
+            float x = preDelay[(size_t) ((preWrite - preDelaySamples + preSize) % preSize)];
+            preWrite = (preWrite + 1) % preSize;
+            for (auto& d : diffusers)
+                x = d.process (x);
+
+            float taps[numLines];
+            float sum = 0.0f;
+            for (int i = 0; i < numLines; ++i)
+            {
+                auto& line = lines[(size_t) i];
+                const int size = (int) line.buffer.size();
+
+                line.lfoPhase += line.lfoInc;
+                if (line.lfoPhase >= 1.0)
+                    line.lfoPhase -= 1.0;
+
+                const double delay = line.base * scale + depth * std::sin (2.0 * juce::MathConstants<double>::pi * line.lfoPhase);
+                double readPos = (double) line.write - delay;
+                while (readPos < 0.0)
+                    readPos += size;
+                const int i0 = (int) readPos;
+                const int i1 = (i0 + 1) % size;
+                const float frac = (float) (readPos - (double) i0);
+                const float v = line.buffer[(size_t) i0] + (line.buffer[(size_t) i1] - line.buffer[(size_t) i0]) * frac;
+
+                line.lowpass += dampCoeff * (v - line.lowpass);
+                taps[i] = line.lowpass * gains[i];
+                sum += taps[i];
+            }
+
+            // Householder mixing: each line gets its own signal minus twice the average of all of them.
+            const float spread = sum * (2.0f / (float) numLines);
+            float outL = 0.0f, outR = 0.0f;
+            for (int i = 0; i < numLines; ++i)
+            {
+                auto& line = lines[(size_t) i];
+                line.buffer[(size_t) line.write] = x + taps[i] - spread;
+                line.write = (line.write + 1) % (int) line.buffer.size();
+
+                outL += signsLeft[i] * taps[i];
+                outR += signsRight[i] * taps[i];
+            }
+
+            left[s]  = dryL * dryGain + outL * wetGain;
+            right[s] = dryR * dryGain + outR * wetGain;
+        }
+    }
+
+private:
+    struct Allpass
+    {
+        std::vector<float> buffer;
+        int write = 0;
+
+        float process (float in) noexcept
+        {
+            const float delayed = buffer[(size_t) write];
+            const float out = -0.6f * in + delayed;
+            buffer[(size_t) write] = in + 0.6f * out;
+            write = (write + 1) % (int) buffer.size();
+            return out;
+        }
+    };
+
+    struct Line
+    {
+        std::vector<float> buffer;
+        double base = 0.0;
+        int write = 0;
+        float lowpass = 0.0f;
+        double lfoPhase = 0.0, lfoInc = 0.0;
+    };
+
+    // Lengths in samples at 48 kHz, chosen so they don't share factors and the echoes don't line up.
+    static constexpr double baseDelays[numLines] { 1087, 1283, 1511, 1733, 1949, 2143, 2381, 2579 };
+    static constexpr double lfoRates[numLines] { 0.31, 0.43, 0.53, 0.61, 0.71, 0.79, 0.89, 0.97 };
+    static constexpr float signsLeft[numLines]  { 1, 1, -1, -1, 1, 1, -1, -1 };
+    static constexpr float signsRight[numLines] { 1, -1, 1, -1, -1, 1, -1, 1 };
+    static constexpr double maxScale = 1.4;
+    static constexpr double wetReference = 0.9;
+
+    double sampleRate = 48000.0;
+    double scale = -1.0;   // how far the delay lines are stretched, gliding toward the Size setting
+    std::array<Line, numLines> lines;
+    std::array<Allpass, 2> diffusers;
+    std::vector<float> preDelay;
+    int preWrite = 0;
 };
 
 // The last stage: a safety clipper. Below the threshold the signal passes untouched; above it the

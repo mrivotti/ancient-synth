@@ -98,7 +98,7 @@ The top right has two tabs. **SYNTH** is the sound engine. **EFFECTS** holds the
 
 - **Drive:** MIX and AMOUNT, with presets such as Warm Tube, Crunch, Fuzz and Tape Saturation. It pushes the signal into a soft clipper, adding warmth at low amounts and grit at high ones. The clipper is anti-aliased, so the harmonics it adds don't fold back down as inharmonic noise.
 - **Chorus:** MIX, RATE and DEPTH, with presets such as Subtle Ensemble, Classic Chorus, Lush Wide and Slow Shimmer. The left and right sides sweep out of step, which widens the sound. It runs first in the chain, before the delay and reverb.
-- **Reverb:** MIX, SIZE and DAMPING, with presets such as Small Room, Plate, Hall, Cathedral and Dark Chamber.
+- **Reverb:** MIX, SIZE and DAMPING, with presets such as Small Room, Plate, Hall, Cathedral and Dark Chamber. It is a feedback delay network of eight modulated delay lines, so the tail is dense and smooth rather than metallic. SIZE sets both the decay time (0.4 s to 12 s) and the size of the room, DAMPING how fast the highs die away, and the wet level stays about the same at every size.
 - **Delay:** MIX, TIME (ms), FEEDBACK and TONE, with presets such as Slapback, Dotted Eighth, Tape Echo and Long Dub. TONE darkens the repeats as they fade.
 
 All effects start off (MIX at 0), and their settings are saved with the project. Choosing an effect preset sets its knobs. Each synth preset sets all four effects, with Off for the ones it doesn't use, so a preset sounds the same whatever you loaded before it. The effect dropdowns show what the preset chose. You can still change the effects after loading.

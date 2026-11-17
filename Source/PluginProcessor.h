@@ -152,7 +152,7 @@ private:
     ancient::Drive driveFx;
     ancient::StereoChorus chorusFx;
     ancient::StereoDelay delayFx;
-    juce::Reverb reverbFx;
+    ancient::StereoReverb reverbFx;
     bool delayRunning = false, reverbRunning = false;  // whether each effect has audio in it, so it can be emptied when switched off
 
     bool mpeActive() const noexcept { return lowerMembers() > 0 || upperMembers() > 0; }
