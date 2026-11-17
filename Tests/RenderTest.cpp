@@ -935,6 +935,111 @@ void testPresetLoading()
     }
 }
 
+// The Noise wave: level, colour, stereo width, and a render that repeats.
+void testNoiseWave()
+{
+    std::printf ("Noise wave\n");
+    const int second = 48000;
+
+    auto noiseAt = [&] (float colour, int note, int blockSize)
+    {
+        AncientSynthProcessor proc;
+        proc.loadPreset (0);
+        setParam (proc, "osc1_wave", 5);
+        setParam (proc, "osc1_level", 0.5f);
+        setParam (proc, "osc1_position", colour);
+        setParam (proc, "osc1_filter_type", 0);
+        setParam (proc, "osc2_level", 0.0f);
+        setParam (proc, "osc3_level", 0.0f);
+        setParam (proc, "master", 0.5f);
+        setParam (proc, "amp_attack", 0.001f);
+        setParam (proc, "amp_sustain", 1.0f);
+        for (const char* id : { "reverb_mix", "delay_mix", "chorus_mix", "drive_mix" })
+            setParam (proc, id, 0.0f);
+        return render (proc, blockSize, second, { { 0, true, note } });
+    };
+
+    // Brightness: the energy in the sample-to-sample change, relative to the signal's own.
+    auto brightness = [&] (const std::vector<float>& x)
+    {
+        double d = 0.0, e = 0.0;
+        for (size_t i = 12000; i < 36000; ++i)
+        {
+            d += std::pow ((double) x[i] - x[i - 1], 2.0);
+            e += (double) x[i] * x[i];
+        }
+        return std::sqrt (d / e);
+    };
+
+    const auto white = noiseAt (0.0f, 60, 512), pink = noiseAt (0.5f, 60, 512), brown = noiseAt (1.0f, 60, 512);
+    const double rw = rmsOf (white.left, 12000, 36000), rp = rmsOf (pink.left, 12000, 36000), rb = rmsOf (brown.left, 12000, 36000);
+    check (rw > 0.01, "noise makes sound (rms " + std::to_string (rw).substr (0, 6) + ")");
+    check (brightness (white.left) > 1.5 * brightness (pink.left) && brightness (pink.left) > 1.5 * brightness (brown.left),
+           "colour: white is brighter than pink, and pink brighter than brown");
+    check (std::max ({ rw, rp, rb }) < 1.6 * std::min ({ rw, rp, rb }),
+           "the level stays about the same across the colours (" + std::to_string (rw).substr (0, 5) + ", " + std::to_string (rp).substr (0, 5) + ", " + std::to_string (rb).substr (0, 5) + ")");
+
+    // Left and right are different noise.
+    double lr = 0.0, ll = 0.0, rr = 0.0;
+    for (size_t i = 12000; i < 36000; ++i)
+    {
+        lr += (double) white.left[i] * white.right[i];
+        ll += (double) white.left[i] * white.left[i];
+        rr += (double) white.right[i] * white.right[i];
+    }
+    check (std::abs (lr / std::sqrt (ll * rr)) < 0.05, "the two channels are uncorrelated");
+
+    // No pitch: the note doesn't change the sound's brightness, and a render repeats, at any block size.
+    check (std::abs (brightness (noiseAt (0.0f, 36, 512).left) / brightness (white.left) - 1.0) < 0.05, "the note's pitch doesn't change the noise");
+    check (noiseAt (0.3f, 60, 512).left == noiseAt (0.3f, 60, 512).left, "a render repeats exactly");
+}
+
+// Removing an assignment: a right click on a knob's chip clears it, also on the knobs a Noise wave dims.
+void testRemoveAssignment()
+{
+    std::printf ("Removing assignments\n");
+
+    auto clicksToClear = [&] (int wave, const char* target)
+    {
+        AncientSynthProcessor proc;
+        proc.loadPreset (0);
+        setParam (proc, "osc1_wave", (float) wave);
+        const auto amountId = ancient::modId (target, 0);
+
+        std::unique_ptr<juce::AudioProcessorEditor> editor (proc.createEditor());
+        editor->setVisible (true);
+        setParam (proc, amountId, 0.5f);
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (400);   // the knobs notice the assignment on a timer
+
+        auto source = juce::Desktop::getInstance().getMainMouseSource();
+        for (int y = 0; y < editor->getHeight(); y += 4)
+            for (int x = 0; x < editor->getWidth(); x += 4)
+            {
+                auto* hit = editor->getComponentAt (juce::Point<int> (x, y));
+                // Not the components that open a popup (the search box's copy and paste menu, the dropdowns), which would
+                // block the test waiting for a click.
+                if (hit == nullptr || hit == editor.get()
+                    || dynamic_cast<juce::TextEditor*> (hit) != nullptr || dynamic_cast<juce::ComboBox*> (hit) != nullptr
+                    || dynamic_cast<juce::Button*> (hit) != nullptr || dynamic_cast<juce::TreeView*> (hit) != nullptr
+                    || hit->findParentComponentOfClass<juce::TextEditor>() != nullptr
+                    || hit->findParentComponentOfClass<juce::TreeView>() != nullptr)
+                    continue;
+
+                const auto local = hit->getLocalPoint (editor.get(), juce::Point<int> (x, y)).toFloat();
+                const juce::MouseEvent event (source, local, juce::ModifierKeys (juce::ModifierKeys::rightButtonModifier), 1.0f,
+                                              0.0f, 0.0f, 0.0f, 0.0f, hit, hit, juce::Time::getCurrentTime(), local,
+                                              juce::Time::getCurrentTime(), 1, false);
+                hit->mouseDown (event);
+                if (proc.apvts.getRawParameterValue (amountId)->load() == 0.0f)
+                    return true;
+            }
+        return false;
+    };
+
+    check (clicksToClear (2, "osc1_pitch"), "a right click clears an assignment on a knob of a Sine wave");
+    check (clicksToClear (5, "osc1_pitch"), "and on a knob a Noise wave dims");
+}
+
 // Filter gain compensation: a high resonance is scaled back, a low one isn't touched.
 void testResonanceMakeup()
 {
@@ -1647,7 +1752,7 @@ void testPresetBrowserComponent()
     browser.step (-1);
     check (now() == "Default", "previous goes back");
     browser.step (-1);
-    check (now() == "Pulse Meltdown", "and wraps round to the last preset");
+    check (now() == "Closed Hat", "and wraps round to the last preset");
     browser.step (1);
     check (now() == "Default", "and the other way");
 
@@ -1951,6 +2056,8 @@ int main (int argc, char** argv)
     testPresetLoading();
     testFilter();
     testResonanceMakeup();
+    testNoiseWave();
+    testRemoveAssignment();
     testVoiceModes();
     testVelocity();
     testPresetTable();

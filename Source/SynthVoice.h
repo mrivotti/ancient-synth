@@ -303,6 +303,40 @@ struct RandomWalk
     }
 };
 
+// One channel of the Noise wave: white noise, with a pink and a brown version made from it. `colour` (the
+// wave's Position) fades from white, through pink, to brown. Each version is scaled to the same loudness, so the
+// level doesn't change with the colour. Every note and channel has its own seed, so a render repeats exactly.
+struct NoiseChannel
+{
+    void seed (uint32_t s) noexcept
+    {
+        state = s * 2654435761u | 1u;
+        b0 = b1 = b2 = brown = 0.0f;
+    }
+
+    float next (float colour) noexcept
+    {
+        state ^= state << 13;
+        state ^= state >> 17;
+        state ^= state << 5;
+        const float white = (float) (state >> 8) * (2.0f / 16777216.0f) - 1.0f;
+
+        // Pink: three leaky integrators at different speeds (Paul Kellet's filter). Brown: one slow one.
+        b0 = 0.99765f * b0 + white * 0.0990460f;
+        b1 = 0.96300f * b1 + white * 0.2965164f;
+        b2 = 0.57000f * b2 + white * 1.0526913f;
+        const float pink = (b0 + b1 + b2 + white * 0.1848f) * 0.339f;
+        brown = 0.995f * brown + 0.05f * white;
+
+        const float c = juce::jlimit (0.0f, 1.0f, colour);
+        return c < 0.5f ? white + (pink - white) * (2.0f * c)
+                        : pink + (brown * 2.035f - pink) * (2.0f * c - 1.0f);
+    }
+
+    uint32_t state = 1;
+    float b0 = 0.0f, b1 = 0.0f, b2 = 0.0f, brown = 0.0f;
+};
+
 struct RandomShape { double rate = 2.0; float smooth = 0.0f; };
 
 // Per-note expression from an MPE controller. All-zero means "no expression".
@@ -377,7 +411,8 @@ inline float oscSample (Wave wave, double phase, double dt) noexcept
         }
 
         case Wave::Wavetable:
-            return 0.0f;  // read from a table by the voice, not from a formula
+        case Wave::Noise:
+            return 0.0f;  // made by the voice, not from a formula
 
         case Wave::Saw:
         default:
@@ -547,6 +582,10 @@ public:
         for (auto& m : modEnvs)
             m.trigger();
         lfoPhases.fill (0.0);
+
+        for (size_t o = 0; o < (size_t) numOscs; ++o)
+            for (size_t c = 0; c < 2; ++c)
+                noise[o][c].seed ((uint32_t) (startStamp + 1) * 8u + (uint32_t) (o * 2 + c));
 
         // Each note has its own generator, seeded from its number, so notes struck together pick different
         // values and a render still repeats exactly.
@@ -875,6 +914,18 @@ private:
         // spread fades in above roughly 110 Hz.
         const float stereoWidth = juce::jlimit (0.0f, 1.0f, (float) ((baseFrequency * freqMul[0] - 110.0) / 150.0));
 
+        // Noise has no pitch, unison or detune: each channel has its own noise, and Position is its colour.
+        if (os.wave == Wave::Noise)
+        {
+            for (int i = 0; i < n; ++i)
+            {
+                const float colour = (float) positionRamp[(size_t) o][(size_t) i];
+                left[i]  = noise[(size_t) o][0].next (colour);
+                right[i] = noise[(size_t) o][1].next (colour);
+            }
+            return;
+        }
+
         const bool useTable = os.wave == Wave::Wavetable;
         const auto& table = wt::tables()[(size_t) juce::jlimit (0, wt::numTables - 1, os.table)];
 
@@ -955,6 +1006,7 @@ private:
     juce::AudioBuffer<float> mixBuffer;
     juce::AudioBuffer<float> filterBuffer;   // the waves routed to one filter, before it
 
+    std::array<std::array<NoiseChannel, 2>, numOscs> noise {};
     std::array<std::array<double, maxUnison>, numOscs> phase {};
     std::array<StateVariableFilter, numOscs> filters {};
     std::array<StateVariableFilter, numOscs> filters2 {};   // the second stage, for 24 dB

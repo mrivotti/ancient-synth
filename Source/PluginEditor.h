@@ -438,12 +438,13 @@ private:
         std::unique_ptr<ComboAttachment> attachment;
     };
 
-    // The oscillator's source: a WAVE / WAVETABLE toggle, and one dropdown that lists only the
-    // options for the chosen kind. Both kinds use the oscillator's existing wave and table parameters.
+    // The oscillator's source: a WAVE / WAVETABLE / NOISE toggle, and one dropdown that lists only the
+    // options for the chosen kind (none for noise). All kinds use the oscillator's wave and table parameters.
     struct WavePicker : juce::Component,
                         private juce::Timer
     {
         static constexpr int wavetableIndex = 4;  // the Wavetable entry of the wave parameter
+        static constexpr int noiseIndex = 5;      // the Noise entry
         static constexpr int basicWaves = 4;      // Saw, Square, Sine, Triangle
 
         WavePicker (juce::AudioProcessorValueTreeState& state, int oscIndex, juce::Colour accent)
@@ -452,8 +453,9 @@ private:
               tableId (ancient::oscId (oscIndex, "table"))
         {
             waveButton.setButtonText ("WAVE");
-            wavetableButton.setButtonText ("WAVETABLE");
-            for (auto* button : { &waveButton, &wavetableButton })
+            wavetableButton.setButtonText ("TABLE");
+            noiseButton.setButtonText ("NOISE");
+            for (auto* button : { &waveButton, &wavetableButton, &noiseButton })
             {
                 button->setClickingTogglesState (true);
                 button->setRadioGroupId (1);
@@ -462,8 +464,9 @@ private:
                 button->setColour (juce::TextButton::textColourOffId, ancient::theme::text);
                 button->setColour (juce::TextButton::textColourOnId, ancient::theme::text);
             }
-            waveButton.onClick = [this] { choose (false); };
-            wavetableButton.onClick = [this] { choose (true); };
+            waveButton.onClick = [this] { choose (basicIndex); };
+            wavetableButton.onClick = [this] { choose (wavetableIndex); };
+            noiseButton.onClick = [this] { choose (noiseIndex); };
 
             combo.setColour (juce::ComboBox::backgroundColourId, ancient::theme::box.brighter (0.05f));
             combo.setColour (juce::ComboBox::textColourId, ancient::theme::text);
@@ -473,6 +476,7 @@ private:
 
             addAndMakeVisible (waveButton);
             addAndMakeVisible (wavetableButton);
+            addAndMakeVisible (noiseButton);
             addAndMakeVisible (combo);
 
             refresh();
@@ -485,8 +489,9 @@ private:
         {
             auto b = getLocalBounds();
             auto buttons = b.removeFromTop (18);
-            waveButton.setBounds (buttons.removeFromLeft (buttons.getWidth() / 2).reduced (1, 0));
-            wavetableButton.setBounds (buttons.reduced (1, 0));
+            waveButton.setBounds (buttons.removeFromLeft (buttons.getWidth() / 3).reduced (1, 0));
+            wavetableButton.setBounds (buttons.removeFromLeft (buttons.getWidth() / 2).reduced (1, 0));
+            noiseButton.setBounds (buttons.reduced (1, 0));
             b.removeFromTop (4);
             combo.setBounds (b.reduced (2, 0));
         }
@@ -502,16 +507,22 @@ private:
             return paramValue (waveId) == wavetableIndex;
         }
 
+        bool isNoise() const
+        {
+            return paramValue (waveId) == noiseIndex;
+        }
+
         void setParam (const juce::String& id, int index)
         {
             if (auto* param = apvts.getParameter (id))
                 param->setValueNotifyingHost (param->convertTo0to1 ((float) index));
         }
 
-        // WAVETABLE selects the Wavetable wave. WAVE goes back to the basic wave used last.
-        void choose (bool wavetable)
+        // TABLE selects the Wavetable wave and NOISE the Noise wave. WAVE goes back to the basic wave used last.
+        static constexpr int basicIndex = -1;
+        void choose (int kind)
         {
-            setParam (waveId, wavetable ? wavetableIndex : lastWave);
+            setParam (waveId, kind == basicIndex ? lastWave : kind);
             refresh();
         }
 
@@ -526,12 +537,14 @@ private:
         // presets and automation show up too.
         void refresh()
         {
-            const bool wavetable = isWavetable();
-            if (! wavetable)
+            const bool wavetable = isWavetable(), noise = isNoise();
+            if (! wavetable && ! noise)
                 lastWave = juce::jlimit (0, basicWaves - 1, paramValue (waveId));
 
-            waveButton.setToggleState (! wavetable, juce::dontSendNotification);
+            waveButton.setToggleState (! wavetable && ! noise, juce::dontSendNotification);
             wavetableButton.setToggleState (wavetable, juce::dontSendNotification);
+            noiseButton.setToggleState (noise, juce::dontSendNotification);
+            combo.setVisible (! noise);
 
             // The list is rebuilt only when its kind changes: the basic waves, or the tables.
             const int kind = wavetable ? 1 : 0;
@@ -559,14 +572,15 @@ private:
 
         juce::AudioProcessorValueTreeState& apvts;
         juce::String waveId, tableId;
-        juce::TextButton waveButton, wavetableButton;
+        juce::TextButton waveButton, wavetableButton, noiseButton;
         juce::ComboBox combo;
         int lastWave = 0;
         int shownKind = -1;
     };
 
     // One wave: its graph, the WAVE / WAVETABLE picker and Route, the wave's knobs, and Position.
-    struct OscPanel : juce::Component
+    struct OscPanel : juce::Component,
+                      private juce::Timer
     {
         OscPanel (AncientSynthProcessor& processor, int index, juce::Colour accent)
             : titleBox ("WAVE " + juce::String (index + 1), accent, 14.0f),
@@ -589,7 +603,14 @@ private:
             addAndMakeVisible (detune);
             addAndMakeVisible (pitch);
             addAndMakeVisible (level);
+
+            waveId = ancient::oscId (index, "wave");
+            apvts = &processor.apvts;
+            refreshNoise();
+            startTimerHz (10);
         }
+
+        ~OscPanel() override { stopTimer(); }
 
         void paint (juce::Graphics& g) override
         {
@@ -630,6 +651,24 @@ private:
         {
             out.insert (out.end(), { &voices, &detune, &pitch, &level, &graphPosition });
         }
+
+        // Noise has no pitch, unison or detune: those knobs are dimmed, and Position is its colour.
+        void refreshNoise()
+        {
+            const bool noise = juce::roundToInt (apvts->getRawParameterValue (waveId)->load()) == WavePicker::noiseIndex;
+            if (noise == shownNoise)
+                return;
+            shownNoise = noise;
+            // Only dimmed: they still take clicks, so assignments can be removed and nothing is stuck.
+            for (auto* knob : { &voices, &detune, &pitch })
+                knob->setAlpha (noise ? 0.3f : 1.0f);
+        }
+
+        void timerCallback() override { refreshNoise(); }
+
+        juce::AudioProcessorValueTreeState* apvts = nullptr;
+        juce::String waveId;
+        bool shownNoise = false;
 
         ancient::theme::Box titleBox;
         juce::Colour sectionColour;

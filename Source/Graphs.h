@@ -120,12 +120,33 @@ public:
         // A wavetable shows every frame, with the one at Position bright. Other waves are
         // computed from their formula and show one period.
         const bool useTable = wave == Wave::Wavetable;
+        const bool isNoise = wave == Wave::Noise;
         const auto& wavetable = wt::tables()[(size_t) table];
 
         if (useTable)
         {
             const int current = juce::roundToInt (position.load() * (float) (wt::numFrames - 1));
             paintStack (g, area, wavetable, current);
+        }
+        else if (isNoise)
+        {
+            // A fixed run of noise in the colour at Position: the darker it is, the slower it wanders.
+            ancient::NoiseChannel noise;
+            noise.seed (7);
+            for (int i = 0; i < 400; ++i)
+                noise.next (position.load());   // lets the colour filters settle
+
+            juce::Path path;
+            for (int i = 0; i < numPoints; ++i)
+            {
+                const float y = centreY - juce::jlimit (-1.0f, 1.0f, noise.next (position.load())) * level * halfH;
+                const float px = area.getX() + area.getWidth() * (float) i / (numPoints - 1);
+                if (i == 0) path.startNewSubPath (px, y);
+                else        path.lineTo (px, y);
+            }
+
+            g.setColour (accent);
+            g.strokePath (path, juce::PathStrokeType (1.4f));
         }
         else
         {
@@ -153,13 +174,14 @@ public:
             g.strokePath (path, juce::PathStrokeType (1.6f));
         }
 
-        static const char* names[] { "Saw", "Square", "Sine", "Triangle", "Wavetable" };
-        const int waveIndex = juce::jlimit (0, 4, (int) wave);
+        static const char* names[] { "Saw", "Square", "Sine", "Triangle", "Wavetable", "Noise" };
+        const int waveIndex = juce::jlimit (0, 5, (int) wave);
         const juce::String label = useTable
             ? juce::String (wt::tableNames[table]) + "  pos " + juce::String (juce::roundToInt (100.0f * position.load())) + "%"
-            : juce::String (names[waveIndex]);
-        paintLabel (g, label + "  " + juce::String (voices) + " voice(s)  "
-                           + juce::String (detune, 0) + " ct",
+            : isNoise ? juce::String ("Noise  colour ") + juce::String (juce::roundToInt (100.0f * position.load())) + "%"
+                      : juce::String (names[waveIndex]);
+        paintLabel (g, isNoise ? label
+                               : label + "  " + juce::String (voices) + " voice(s)  " + juce::String (detune, 0) + " ct",
                     getLocalBounds().toFloat().removeFromTop (16.0f).reduced (8.0f, 0.0f),
                     juce::Justification::centredLeft);
     }
