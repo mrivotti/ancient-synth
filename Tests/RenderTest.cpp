@@ -1011,6 +1011,7 @@ void testRemoveAssignment()
         setParam (proc, amountId, 0.5f);
         juce::MessageManager::getInstance()->runDispatchLoopUntil (400);   // the knobs notice the assignment on a timer
 
+        midiLearnMenuEnabled = false;
         auto source = juce::Desktop::getInstance().getMainMouseSource();
         for (int y = 0; y < editor->getHeight(); y += 4)
             for (int x = 0; x < editor->getWidth(); x += 4)
@@ -1018,7 +1019,7 @@ void testRemoveAssignment()
                 auto* hit = editor->getComponentAt (juce::Point<int> (x, y));
                 // Not the components that open a popup (the search box's copy and paste menu, the dropdowns), which would
                 // block the test waiting for a click.
-                if (hit == nullptr || hit == editor.get()
+                if (hit == nullptr || hit == editor.get() || dynamic_cast<juce::Slider*> (hit) != nullptr
                     || dynamic_cast<juce::TextEditor*> (hit) != nullptr || dynamic_cast<juce::ComboBox*> (hit) != nullptr
                     || dynamic_cast<juce::Button*> (hit) != nullptr || dynamic_cast<juce::TreeView*> (hit) != nullptr
                     || hit->findParentComponentOfClass<juce::TextEditor>() != nullptr
@@ -1031,8 +1032,12 @@ void testRemoveAssignment()
                                               juce::Time::getCurrentTime(), 1, false);
                 hit->mouseDown (event);
                 if (proc.apvts.getRawParameterValue (amountId)->load() == 0.0f)
+                {
+                    midiLearnMenuEnabled = true;
                     return true;
+                }
             }
+        midiLearnMenuEnabled = true;
         return false;
     };
 
@@ -1965,6 +1970,56 @@ void testPresetBrowserComponent()
     folder.deleteRecursively();
 }
 
+void testMidiLearn()
+{
+    std::printf ("MIDI learn\n");
+
+    auto valueOf = [] (AncientSynthProcessor& proc, const char* id) { return proc.apvts.getRawParameterValue (id)->load(); };
+    auto cc = [] (int at, int number, int value) { return Event { at, true, number, value, 1 }; };
+
+    AncientSynthProcessor proc;
+    proc.loadPreset (0);
+    setParam (proc, "master", 0.5f);
+
+    render (proc, 256, 2048, { cc (0, 74, 127) });
+    check (std::abs (valueOf (proc, "master") - 0.5f) < 1.0e-4f, "an unmapped CC changes nothing");
+
+    proc.armMidiLearn ("master");
+    check (proc.getMidiLearnTarget() == "master", "learning is armed for the knob");
+    render (proc, 256, 2048, { cc (0, 74, 20) });
+    check (proc.getMidiLearnTarget().isEmpty() && proc.getCcFor ("master") == 74, "the first CC is tied to the knob");
+    check (std::abs (valueOf (proc, "master") - 0.5f) < 1.0e-4f, "the learning message itself doesn't move the knob");
+
+    render (proc, 256, 2048, { cc (0, 74, 127) });
+    check (std::abs (valueOf (proc, "master") - 1.0f) < 1.0e-3f, "CC 74 at 127 sets the knob to its top");
+    render (proc, 256, 2048, { cc (0, 74, 0) });
+    check (valueOf (proc, "master") < 1.0e-3f, "CC 74 at 0 sets it to the bottom");
+
+    // The mod wheel and the pedal are the synth's own and can't be learned.
+    proc.armMidiLearn ("master");
+    render (proc, 256, 2048, { cc (0, 1, 50), cc (100, 64, 127) });
+    check (proc.getMidiLearnTarget() == "master" && proc.getCcFor ("master") == 74, "the mod wheel and pedal are not learned");
+
+    // Learning another CC for the same knob replaces the first.
+    render (proc, 256, 2048, { cc (0, 21, 64) });
+    check (proc.getCcFor ("master") == 21, "a knob has one CC: the new one replaces the old");
+    render (proc, 256, 2048, { cc (0, 74, 127) });
+    check (valueOf (proc, "master") < 0.6f, "the old CC no longer moves it");
+
+    // Saved with the session.
+    juce::MemoryBlock state;
+    proc.getStateInformation (state);
+    AncientSynthProcessor other;
+    other.setStateInformation (state.getData(), (int) state.getSize());
+    check (other.getCcFor ("master") == 21, "the map comes back when the session is loaded");
+
+    proc.forgetCc ("master");
+    check (proc.getCcFor ("master") == -1, "a forgotten CC is unmapped");
+
+    // But not in presets.
+    check (proc.createPresetXml ("x", "")->toString().contains ("midiMap") == false, "the map is not part of a preset");
+}
+
 void testWindowResize()
 {
     std::printf ("Window resize\n");
@@ -2259,6 +2314,7 @@ int main (int argc, char** argv)
     testRingMod();
     testRemoveAssignment();
     testWindowResize();
+    testMidiLearn();
     testVoiceModes();
     testVelocity();
     testPresetTable();

@@ -8,6 +8,9 @@
 #include "PresetLibrary.h"
 #include "Effects.h"
 
+// Tests that click every pixel turn the knobs' MIDI learn menu off, or each click would open a popup.
+inline bool midiLearnMenuEnabled = true;
+
 class AncientSynthProcessor : public juce::AudioProcessor
 {
 public:
@@ -104,10 +107,28 @@ public:
     // note's, which includes MPE morph, or the knob with LFO when no note is held.
     std::array<std::atomic<float>, ancient::numOscs> displayPosition {};
 
+    // MIDI learn. A hardware knob (a CC number) can be tied to any parameter; the map belongs to the controller,
+    // so it is saved with the session but not in presets. Learning is armed for one parameter: the next
+    // CC that arrives is tied to it. CCs the synth already uses (mod wheel, pedal, RPN, channel mode) can't be learned.
+    static bool isLearnableCc (int cc) noexcept;
+    void armMidiLearn (const juce::String& paramId);         // "" cancels
+    juce::String getMidiLearnTarget() const;                 // "" when not armed
+    int getCcFor (const juce::String& paramId) const;        // -1 when unmapped
+    void forgetCc (const juce::String& paramId);
+    int getMidiMapRevision() const noexcept { return midiMapRevision.load(); }
+
     // The knob's position with every LFO applied, as a normalised value. For the display.
     float displayNormalised (const juce::String& paramId) const;
 
 private:
+    // CC number -> index into learnable (-1 none). Written by the audio thread (learning) and the message thread (forgetting).
+    std::vector<juce::RangedAudioParameter*> learnable;
+    std::array<std::atomic<int>, 128> ccTarget;
+    std::atomic<int> learnIndex { -1 };
+    std::atomic<int> midiMapRevision { 0 };
+    int indexOfParam (const juce::String& paramId) const;
+    void applyMappedCc (int cc, int value);
+
     // Runs `change` (which sets many parameters) while the output is silent. A preset sets hundreds of
     // parameters one at a time; without this the audio thread could render a block in the middle of it
     // and play half of the old sound with half of the new. The output fades out over a few milliseconds,
