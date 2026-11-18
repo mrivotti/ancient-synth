@@ -52,6 +52,13 @@ namespace ancient::theme
         return colours[i % 3];
     }
 
+    // Macros, 1 to 4: tones of orange.
+    inline juce::Colour macroColour (int i)
+    {
+        const juce::Colour colours[] { juce::Colour (0xffffa63d), juce::Colour (0xffe8892a), juce::Colour (0xffffc980), juce::Colour (0xffd9772b) };
+        return colours[i % 4];
+    }
+
     inline juce::Font mono (float size, bool bold = true)
     {
         return juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(),

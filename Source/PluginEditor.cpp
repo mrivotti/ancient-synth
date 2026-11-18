@@ -185,7 +185,35 @@ AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
         highlightPanel[s] = [p = adsrPanels.back().get()] (const juce::String& id) { p->highlightTarget (id); };
     }
 
-    // Tabs: LFO 1-3, then RND 1-3, then ADSR 1-3, each in its colour.
+    // The macros: a knob each, shown in the panel beside a bar at its level.
+    for (int i = 0; i < ancient::numMacros; ++i)
+    {
+        const int s = ancient::macroSource (i);
+        const juce::Colour c = sourceColour (s);
+
+        auto tile = std::make_unique<SourceTile> (c, "DRAG ONTO A KNOB",
+            [this, s] (juce::Point<int> pos, bool dropped) { sourceDragged (pos, dropped, s); },
+            nullptr,
+            [proc, s, c] (juce::Graphics& g, juce::Rectangle<float> wave)
+            {
+                const float level = proc->sourceOut[(size_t) s].load();
+                g.setColour (c.withAlpha (0.25f));
+                g.drawRect (wave, 1.0f);
+                g.setColour (c);
+                g.fillRect (wave.withWidth (wave.getWidth() * level));
+            });
+
+        std::vector<std::unique_ptr<juce::Component>> controls;
+        controls.push_back (std::make_unique<Knob> (p, ancient::macroId (i), "VALUE", c, false));
+
+        macroPanels.push_back (std::make_unique<SourcePanel> (p, s, ancient::sourceName (s), std::move (tile),
+                                                              std::move (controls), nullptr));
+        canvas.addAndMakeVisible (*macroPanels.back());
+        sourcePanels.push_back (macroPanels.back().get());
+        highlightPanel[s] = [p = macroPanels.back().get()] (const juce::String& id) { p->highlightTarget (id); };
+    }
+
+    // Tabs: LFO 1-3, then RND 1-3, then ADSR 1-3, then MACRO 1-4, each in its colour.
     for (int s = 0; s < ancient::numSources; ++s)
     {
         auto& tab = sourceTabs[s];
@@ -428,12 +456,12 @@ void AncientSynthEditor::resized()
     mpeZone.setBounds (lfoColumn.removeFromBottom (170));
     lfoColumn.removeFromBottom (10);
 
-    // Three groups, one per source type: a row of its tabs, then the panel of the selected source.
-    // The groups share the column's height equally.
-    constexpr int tabHeight = 26, tabsGap = 4, groupGap = 8;
-    const int panelHeight = (lfoColumn.getHeight() - 3 * (tabHeight + tabsGap) - 2 * groupGap) / 3;
+    // Four groups, one per source type: a row of its tabs, then the panel of the selected source.
+    // The macro group has a fixed height; the other three share the rest equally.
+    constexpr int tabHeight = 26, tabsGap = 4, groupGap = 8, macroPanelHeight = 190;
+    const int panelHeight = (lfoColumn.getHeight() - numTypes * (tabHeight + tabsGap) - (numTypes - 1) * groupGap - macroPanelHeight) / 3;
 
-    for (int t = 0; t < 3; ++t)
+    for (int t = 0; t < numTypes; ++t)
     {
         auto tabRow = lfoColumn.removeFromTop (tabHeight);
         const int tabWidth = tabRow.getWidth() / countOfType (t);
@@ -441,11 +469,11 @@ void AncientSynthEditor::resized()
             sourceTabs[firstOfType (t) + k].setBounds (tabRow.removeFromLeft (tabWidth).reduced (2, 0));
         lfoColumn.removeFromTop (tabsGap);
 
-        const auto panelArea = lfoColumn.removeFromTop (panelHeight);
+        const auto panelArea = lfoColumn.removeFromTop (t == 3 ? macroPanelHeight : panelHeight);
         for (int k = 0; k < countOfType (t); ++k)
             sourcePanels[(size_t) (firstOfType (t) + k)]->setBounds (panelArea);
 
-        if (t < 2)
+        if (t < numTypes - 1)
             lfoColumn.removeFromTop (groupGap);
     }
     area.removeFromRight (10);

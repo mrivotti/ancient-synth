@@ -2020,6 +2020,39 @@ void testMidiLearn()
     check (proc.createPresetXml ("x", "")->toString().contains ("midiMap") == false, "the map is not part of a preset");
 }
 
+void testMacros()
+{
+    std::printf ("Macros\n");
+    const int second = 48000;
+
+    auto level = [&] (float macro, float amount)
+    {
+        AncientSynthProcessor proc;
+        makeSine (proc);
+        setParam (proc, ancient::modId ("master", ancient::macroSource (1)), amount);
+        setParam (proc, ancient::macroId (1), macro);
+        const auto a = render (proc, 512, second, { { 0, true, 57, 100 } });
+        return rmsOf (a.left, second / 2, second);
+    };
+
+    const double rest = level (0.0f, 0.4f), full = level (1.0f, 0.4f), none = level (1.0f, 0.0f);
+    check (full > rest * 1.2, "turning a macro up moves what it is assigned to (" + std::to_string (full / rest).substr (0, 4) + " times)");
+    check (std::abs (none - rest) < rest * 0.01, "a macro with no assignment changes nothing");
+    check (std::abs (level (0.5f, 0.4f) - rest) > 0.0 && level (0.5f, 0.4f) < full && level (0.5f, 0.4f) > rest, "half way is between");
+
+    // A preset leaves the macros at rest.
+    AncientSynthProcessor proc;
+    setParam (proc, ancient::macroId (0), 0.7f);
+    proc.loadPreset (3);
+    check (proc.apvts.getRawParameterValue (ancient::macroId (0))->load() == 0.0f, "loading a preset puts the macros back to 0");
+
+    // The knob is MIDI-learnable like any other.
+    proc.armMidiLearn (ancient::macroId (2));
+    render (proc, 256, 2048, { { 0, true, 21, 10, 1 } });
+    render (proc, 256, 2048, { { 0, true, 21, 127, 1 } });
+    check (proc.apvts.getRawParameterValue (ancient::macroId (2))->load() > 0.99f, "a macro can be driven from a hardware knob");
+}
+
 void testWindowResize()
 {
     std::printf ("Window resize\n");
@@ -2032,7 +2065,7 @@ void testWindowResize()
     // The first child is the scaled canvas: it must always fill the window exactly, however big the window is.
     for (int width : { 700, 1100, 2400 })
     {
-        const int height = juce::roundToInt (width * 1240.0 / 1790.0);
+        const int height = juce::roundToInt (width * 1440.0 / 1790.0);
         editor->setSize (width, height);
         const auto canvas = editor->getChildComponent (0)->getBoundsInParent();
         check (std::abs (canvas.getWidth() - width) <= 1 && std::abs (canvas.getHeight() - height) <= 1,
@@ -2046,8 +2079,8 @@ void testWindowResize()
     if (constrainer != nullptr)
     {
         auto b = juce::Rectangle<int> (0, 0, 100, 100);
-        constrainer->checkBounds (b, juce::Rectangle<int> (0, 0, 1790, 1240), juce::Rectangle<int> (0, 0, 5000, 5000), false, false, false, false);
-        check (b.getWidth() >= 700 && std::abs ((double) b.getWidth() / b.getHeight() - 1790.0 / 1240.0) < 0.02,
+        constrainer->checkBounds (b, juce::Rectangle<int> (0, 0, 1790, 1440), juce::Rectangle<int> (0, 0, 5000, 5000), false, false, false, false);
+        check (b.getWidth() >= 700 && std::abs ((double) b.getWidth() / b.getHeight() - 1790.0 / 1440.0) < 0.02,
                "a window dragged too small is held at the minimum size, in proportion");
     }
 }
@@ -2315,6 +2348,7 @@ int main (int argc, char** argv)
     testRemoveAssignment();
     testWindowResize();
     testMidiLearn();
+    testMacros();
     testVoiceModes();
     testVelocity();
     testPresetTable();

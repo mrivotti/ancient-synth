@@ -17,11 +17,13 @@ enum class FilterType { Off = 0, LowPass, HighPass, BandPass };
 constexpr int numLfos = 3;  // LFO 1 keeps the original parameter IDs; 2 and 3 are added after it
 constexpr int numRandoms = 3;
 constexpr int numAdsrs = 3;
-// Modulation sources, by index: the LFOs, then the Random sources, then the ADSR sources.
+// Modulation sources, by index: the LFOs, then the Random sources, then the ADSR sources, then the macros.
 // Each source has its own amount on every modulatable target.
-constexpr int numSources = numLfos + numRandoms + numAdsrs;
+constexpr int numMacros = 4;   // knobs the player turns; each can be assigned to many targets, like any source
+constexpr int numSources = numLfos + numRandoms + numAdsrs + numMacros;
 inline constexpr int randomSource (int i) noexcept { return numLfos + i; }
 inline constexpr int adsrSource (int i) noexcept { return numLfos + numRandoms + i; }
+inline constexpr int macroSource (int i) noexcept { return numLfos + numRandoms + numAdsrs + i; }
 
 // Pitch Lock: a dead zone around the centre of the bend. At full lock, bend within half a
 // semitone of the centre is ignored, so a note played slightly off still sounds in tune.
@@ -105,8 +107,13 @@ inline juce::String sourceName (int s)
         return "LFO " + juce::String (s + 1);
     if (s < numLfos + numRandoms)
         return "Random " + juce::String (s - numLfos + 1);
-    return "ADSR " + juce::String (s - numLfos - numRandoms + 1);
+    if (s < numLfos + numRandoms + numAdsrs)
+        return "ADSR " + juce::String (s - numLfos - numRandoms + 1);
+    return "Macro " + juce::String (s - numLfos - numRandoms - numAdsrs + 1);
 }
+
+// Macro i: a knob from 0 to 1 that the player turns. What it moves is set by its amounts on the targets.
+inline juce::String macroId (int i) { return "macro" + juce::String (i + 1); }
 
 // Random source i: how often it picks a new value, and how far it glides toward it.
 inline juce::String randomRateId (int i)   { return "rnd" + juce::String (i + 1) + "_rate"; }
@@ -263,6 +270,11 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
                                                                // The amounts belong to the synth's own modulation: they are
                                                                // saved with the project but kept out of the host's automation.
                                                                AudioParameterFloatAttributes().withAutomatable (false)));
+
+    // The macros: plain knobs, automatable and MIDI-learnable. Each is a source with its amount on every target.
+    for (int i = 0; i < numMacros; ++i)
+        layout.add (std::make_unique<AudioParameterFloat> (pid (macroId (i)), "Macro " + String (i + 1),
+                                                           NormalisableRange<float> (0.0f, 1.0f), 0.0f));
 
     // The Random sources: how often each picks a value, and how far it glides toward it.
     for (int i = 0; i < numRandoms; ++i)
