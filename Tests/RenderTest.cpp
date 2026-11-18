@@ -2065,7 +2065,7 @@ void testWindowResize()
     // The first child is the scaled canvas: it must always fill the window exactly, however big the window is.
     for (int width : { 700, 1100, 2400 })
     {
-        const int height = juce::roundToInt (width * 1440.0 / 1790.0);
+        const int height = juce::roundToInt (width * 1400.0 / 1790.0);
         editor->setSize (width, height);
         const auto canvas = editor->getChildComponent (0)->getBoundsInParent();
         check (std::abs (canvas.getWidth() - width) <= 1 && std::abs (canvas.getHeight() - height) <= 1,
@@ -2079,8 +2079,8 @@ void testWindowResize()
     if (constrainer != nullptr)
     {
         auto b = juce::Rectangle<int> (0, 0, 100, 100);
-        constrainer->checkBounds (b, juce::Rectangle<int> (0, 0, 1790, 1440), juce::Rectangle<int> (0, 0, 5000, 5000), false, false, false, false);
-        check (b.getWidth() >= 700 && std::abs ((double) b.getWidth() / b.getHeight() - 1790.0 / 1440.0) < 0.02,
+        constrainer->checkBounds (b, juce::Rectangle<int> (0, 0, 1790, 1400), juce::Rectangle<int> (0, 0, 5000, 5000), false, false, false, false);
+        check (b.getWidth() >= 700 && std::abs ((double) b.getWidth() / b.getHeight() - 1790.0 / 1400.0) < 0.02,
                "a window dragged too small is held at the minimum size, in proportion");
     }
 }

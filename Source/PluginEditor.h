@@ -32,7 +32,7 @@ private:
     // control so the controls are destroyed first.
     static constexpr int browserWidth = 290;   // the preset browser down the left, plus the gap beside it
     static constexpr int designWidth = 1500 + browserWidth;
-    static constexpr int designHeight = 1440;
+    static constexpr int designHeight = 1400;
     static constexpr float minScale = 0.4f, maxScale = 2.0f;
     juce::Component canvas;
 
@@ -144,8 +144,11 @@ private:
             return area.withWidth (width).withX (area.getX() + (area.getWidth() - width) / 2);
         }
 
+        // The name has the whole width when there are no chips beside it, so a long name isn't cut short.
         juce::Rectangle<int> nameArea() const
         {
+            if (! assignedShown)
+                return getLocalBounds().reduced (4, 8).removeFromTop (nameRowHeight);
             return nameAndValueArea().removeFromTop (nameRowHeight);
         }
 
@@ -703,24 +706,29 @@ private:
             titleBox.setBounds (b.removeFromTop (30));
             b.removeFromTop (6);
 
-            auto graphRow = b.removeFromTop (72).reduced (0, 3);
-            graphPosition.setBounds (graphRow.removeFromRight (72));
+            // The knobs and dropdowns have fixed sizes, the same as the filter's; the graph takes what is left,
+            // so a taller window makes the graph bigger, not the knobs.
+            constexpr int knobRowHeight = 100, choicesHeight = 44, fmHeight = 84, gap = 4;
+            const int graphHeight = b.getHeight() - choicesHeight - fmHeight - 2 * knobRowHeight - 3 * gap;
+
+            auto graphRow = b.removeFromTop (graphHeight).reduced (0, 3);
+            graphPosition.setBounds (graphRow.removeFromRight (96));
             waveGraph.setBounds (graphRow);
 
-            auto choices = b.removeFromTop (44);
+            auto choices = b.removeFromTop (choicesHeight);
             source.setBounds (choices.removeFromLeft (choices.getWidth() / 2).reduced (4, 0));
             route.setBounds (choices.reduced (4, 0));
-            b.removeFromTop (4);
+            b.removeFromTop (gap);
 
             // Which wave modulates this one, and how far: FM bends its phase, Ring multiplies it.
-            auto fmRow = b.removeFromTop (84);
+            auto fmRow = b.removeFromTop (fmHeight);
             fmSource.setBounds (fmRow.removeFromLeft (fmRow.getWidth() * 30 / 100).reduced (2, 0).withTrimmedTop (22));
             fm.setBounds (fmRow.removeFromLeft (fmRow.getWidth() / 2));
             ring.setBounds (fmRow);
-            b.removeFromTop (4);
+            b.removeFromTop (gap);
 
             // Two rows: Voices and Detune, then Pitch and Level.
-            auto top = b.removeFromTop (b.getHeight() / 2);
+            auto top = b.removeFromTop (knobRowHeight);
             voices.setBounds (top.removeFromLeft (top.getWidth() / 2));
             detune.setBounds (top);
 
@@ -806,16 +814,18 @@ private:
             titleBox.setBounds (b.removeFromTop (30));
             b.removeFromTop (6);
 
-            filterGraph.setBounds (b.removeFromTop (64).reduced (0, 3));
+            // The knobs and dropdowns are fixed; the graph takes what is left.
+            constexpr int knobRowHeight = 90, typeHeight = 44;
+            filterGraph.setBounds (b.removeFromTop (b.getHeight() - typeHeight - 4 - 2 * knobRowHeight).reduced (0, 3));
 
             // The type and the slope side by side, then Cutoff and Resonance, then Key Track and Drive.
-            auto typeRow = b.removeFromTop (44);
+            auto typeRow = b.removeFromTop (typeHeight);
             type.setBounds (typeRow.removeFromLeft (typeRow.getWidth() * 55 / 100).reduced (4, 0));
             slope.setBounds (typeRow.reduced (4, 0));
             b.removeFromTop (4);
 
             auto knobRows = b;
-            auto main = knobRows.removeFromTop (knobRows.getHeight() / 2);
+            auto main = knobRows.removeFromTop (knobRowHeight);
             cutoff.setBounds (main.removeFromLeft (main.getWidth() / 2));
             resonance.setBounds (main);
             keyTrack.setBounds (knobRows.removeFromLeft (knobRows.getWidth() / 2));
