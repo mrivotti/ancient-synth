@@ -502,11 +502,11 @@ AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
 {
     constexpr int designWidth = AncientSynthPanel::designWidth, designHeight = AncientSynthPanel::designHeight;
 
-    // Fit the design to the primary display's usable area. Only ever shrinks, never
-    // enlarges past the design size. The margins leave room for the window frame and
-    // for the Dock, which the usable area can still include on macOS.
+    // Open as large as the primary display's usable area allows, from a shrunk window on a small screen up to
+    // twice the design size on a big one. The margins leave room for the window frame and for the Dock,
+    // which the usable area can still include on macOS.
     constexpr float fitMarginWidth = 40.0f;
-    constexpr float fitMarginHeight = 120.0f;
+    constexpr float fitMarginHeight = 100.0f;
 
     float scale = 1.0f;
     if (auto* display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
@@ -514,7 +514,7 @@ AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
         const auto area = display->userBounds;
         const float fitWidth  = (area.getWidth() - fitMarginWidth) / (float) designWidth;
         const float fitHeight = (area.getHeight() - fitMarginHeight) / (float) designHeight;
-        scale = juce::jmin (1.0f, fitWidth, fitHeight);
+        scale = juce::jlimit (minScale, maxScale, juce::jmin (fitWidth, fitHeight));
     }
 
     buildPanel();
