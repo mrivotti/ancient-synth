@@ -21,9 +21,18 @@ AncientSynthPanel::AncientSynthPanel (AncientSynthProcessor& p)
     canvas.addAndMakeVisible (*browser);
 
     presetName.setFont (ancient::theme::mono (18.0f));
-    presetName.setJustificationType (juce::Justification::centred);
+    presetName.setJustificationType (juce::Justification::centredLeft);
     presetName.setMinimumHorizontalScale (0.6f);
     canvas.addAndMakeVisible (presetName);
+    for (auto* b : { &prevPresetButton, &nextPresetButton })
+    {
+        b->setWantsKeyboardFocus (false);
+        canvas.addAndMakeVisible (*b);
+    }
+    prevPresetButton.setTooltip ("Previous preset");
+    nextPresetButton.setTooltip ("Next preset");
+    prevPresetButton.onClick = [this] { browser->step (-1); };
+    nextPresetButton.onClick = [this] { browser->step (1); };
 
     // The skin picker, beside the preset name. Picking one saves the choice and lets the owner rebuild this panel.
     for (int i = 0; i < ancient::theme::numSkins; ++i)
@@ -422,7 +431,12 @@ void AncientSynthPanel::resized()
     auto pageTabs = top.removeFromRight (260).withTrimmedTop (10);
     synthTab.setBounds (pageTabs.removeFromLeft (130).reduced (2, 0));
     effectsTab.setBounds (pageTabs.reduced (2, 0));
-    presetName.setBounds (top.reduced (16, 6));
+    auto nameArea = top.reduced (16, 6);
+    prevPresetButton.setBounds (nameArea.removeFromLeft (34));   // both buttons stay put, so clicking next
+    nameArea.removeFromLeft (4);                                  // repeatedly never moves the pointer
+    nextPresetButton.setBounds (nameArea.removeFromLeft (34));
+    nameArea.removeFromLeft (10);
+    presetName.setBounds (nameArea);
     area.removeFromTop (8);
 
     // The preset browser runs down the left, beside both the synth and the effects.

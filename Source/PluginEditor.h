@@ -40,6 +40,7 @@ private:
     // control so the controls are destroyed first.
     juce::Component canvas;
     juce::ComboBox skinBox;
+    juce::TextButton prevPresetButton { "<" }, nextPresetButton { ">" };   // step through the presets, beside the name
 
     // Called by a source tile while it is dragged (dropped == false) and when released (dropped == true).
     using DragCallback = std::function<void (juce::Point<int> screenPos, bool dropped)>;
