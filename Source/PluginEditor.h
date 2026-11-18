@@ -110,6 +110,9 @@ private:
 
             attachment = std::make_unique<SliderAttachment> (apvts, paramId, slider);
 
+            // A right click on the dial opens the MIDI learn menu too.
+            slider.addMouseListener (this, false);
+
             startTimerHz (15);
         }
 
@@ -198,8 +201,24 @@ private:
             // The value, under the name.
             g.setColour (ancient::theme::text);
             g.setFont (ancient::theme::mono (12.0f));
-            g.drawText (slider.getTextFromValue (slider.getValue()),
+            g.drawText (learning ? juce::String ("MOVE A KNOB") : slider.getTextFromValue (slider.getValue()),
                         valueArea().toFloat(), juce::Justification::centred, false);
+
+            // The CC tied to this knob, bottom right.
+            if (shownCc >= 0)
+            {
+                g.setColour (ancient::theme::phosphor);
+                g.setFont (ancient::theme::mono (10.0f));
+                g.drawText ("CC" + juce::String (shownCc), juce::Rectangle<float> (b.getRight() - 44.0f, b.getBottom() - 22.0f, 40.0f, 12.0f),
+                            juce::Justification::centredRight, false);
+            }
+
+            // Waiting for a CC: a bright frame.
+            if (learning)
+            {
+                g.setColour (ancient::theme::phosphor);
+                g.drawRect (b.reduced (2.0f), 2.0f);
+            }
 
             // Has automators: a border in the first one's colour, and a chip for each stacked on the right.
             if (assignedShown)
@@ -237,7 +256,16 @@ private:
         // A click on a chip opens that automator's panel. A right click or a double click removes it.
         void mouseDown (const juce::MouseEvent& e) override
         {
-            if (! assignedShown || ! chipArea().contains (e.getPosition()))
+            // A right click anywhere but on a chip is the MIDI learn menu.
+            const bool onChip = e.eventComponent == this && assignedShown && chipArea().contains (e.getPosition());
+            if (e.mods.isPopupMenu() && ! onChip)
+            {
+                if (midiLearnMenuEnabled)
+                    showLearnMenu();
+                return;
+            }
+
+            if (e.eventComponent != this || ! onChip)
                 return;
 
             const int k = (e.y - chipArea().getY()) / (chipHeight + chipGap);
@@ -343,9 +371,36 @@ private:
             }
         }
 
+        void showLearnMenu()
+        {
+            juce::PopupMenu menu;
+            menu.addItem (1, learning ? "Cancel MIDI learn" : "MIDI learn (then move a knob on your controller)");
+            if (shownCc >= 0)
+                menu.addItem (2, "Forget CC " + juce::String (shownCc));
+
+            menu.showMenuAsync (juce::PopupMenu::Options(), [safe = juce::Component::SafePointer<Knob> (this)] (int choice)
+            {
+                if (safe == nullptr)
+                    return;
+                if (choice == 1)
+                    safe->proc.armMidiLearn (safe->learning ? juce::String() : safe->paramId);
+                else if (choice == 2)
+                    safe->proc.forgetCc (safe->paramId);
+            });
+        }
+
     private:
         void timerCallback() override
         {
+            const int mapRevision = proc.getMidiMapRevision();
+            if (mapRevision != seenMapRevision)
+            {
+                seenMapRevision = mapRevision;
+                shownCc = proc.getCcFor (paramId);
+                learning = proc.getMidiLearnTarget() == paramId;
+                repaint();
+            }
+
             // Show the knob where the synth is actually playing it: the stored value, moved by
             // the LFO if one is assigned. Skipped while dragging, so the drag stays in control.
             if (! slider.isMouseButtonDown())
@@ -397,6 +452,8 @@ private:
     private:
         static constexpr int chipHeight = 14, chipGap = 3;
         float lastValue = -1.0f;
+        int shownCc = -1, seenMapRevision = -1;
+        bool learning = false;
 
         juce::Slider slider;
         juce::Label label;

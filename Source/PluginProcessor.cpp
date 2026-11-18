@@ -159,6 +159,79 @@ AncientSynthProcessor::AncientSynthProcessor()
     // Build the wavetables now, not on the first note.
     wt::tables();
     cacheParameters();
+
+    for (auto* parameter : getParameters())
+        if (auto* p = dynamic_cast<juce::RangedAudioParameter*> (parameter))
+            learnable.push_back (p);
+    for (auto& t : ccTarget)
+        t.store (-1);
+}
+
+bool AncientSynthProcessor::isLearnableCc (int cc) noexcept
+{
+    if (cc < 0 || cc > 127)
+        return false;
+    // Bank select, mod wheel, data entry, pedal, NRPN/RPN and the channel-mode messages are the synth's own.
+    return ! (cc == 0 || cc == 1 || cc == 6 || cc == 32 || cc == 38 || cc == 64 || (cc >= 98 && cc <= 101) || cc >= 120);
+}
+
+int AncientSynthProcessor::indexOfParam (const juce::String& paramId) const
+{
+    for (size_t i = 0; i < learnable.size(); ++i)
+        if (learnable[i]->paramID == paramId)
+            return (int) i;
+    return -1;
+}
+
+void AncientSynthProcessor::armMidiLearn (const juce::String& paramId)
+{
+    learnIndex.store (paramId.isEmpty() ? -1 : indexOfParam (paramId));
+    ++midiMapRevision;
+}
+
+juce::String AncientSynthProcessor::getMidiLearnTarget() const
+{
+    const int i = learnIndex.load();
+    return i >= 0 ? learnable[(size_t) i]->paramID : juce::String();
+}
+
+int AncientSynthProcessor::getCcFor (const juce::String& paramId) const
+{
+    const int i = indexOfParam (paramId);
+    for (int cc = 0; i >= 0 && cc < 128; ++cc)
+        if (ccTarget[(size_t) cc].load() == i)
+            return cc;
+    return -1;
+}
+
+void AncientSynthProcessor::forgetCc (const juce::String& paramId)
+{
+    const int i = indexOfParam (paramId);
+    for (auto& t : ccTarget)
+        if (t.load() == i)
+            t.store (-1);
+    ++midiMapRevision;
+}
+
+// Audio thread. Returns nothing: a mapped CC moves its parameter; while learning, the first learnable CC is tied to the target.
+void AncientSynthProcessor::applyMappedCc (int cc, int value)
+{
+    const int armed = learnIndex.load();
+    if (armed >= 0)
+    {
+        // One CC per parameter, one parameter per CC.
+        for (auto& t : ccTarget)
+            if (t.load() == armed)
+                t.store (-1);
+        ccTarget[(size_t) cc].store (armed);
+        learnIndex.store (-1);
+        ++midiMapRevision;
+        return;
+    }
+
+    const int i = ccTarget[(size_t) cc].load();
+    if (i >= 0)
+        learnable[(size_t) i]->setValueNotifyingHost ((float) value / 127.0f);
 }
 
 AncientSynthProcessor::ModulatedParam AncientSynthProcessor::makeModulated (const juce::String& paramId) const
@@ -788,6 +861,9 @@ void AncientSynthProcessor::handleController (int channel, int controller, int v
 {
     auto& c = mpeChannels[(size_t) channel];
 
+    if (isLearnableCc (controller))
+        applyMappedCc (controller, value);
+
     switch (controller)
     {
         case 101: c.rpnMsb = value; break;
@@ -1330,6 +1406,16 @@ void AncientSynthProcessor::getStateInformation (juce::MemoryBlock& destData)
         state.setProperty ("userPreset", userPresetActive ? userPresetName : juce::String(), nullptr);
         state.setProperty ("userCategory", userPresetActive ? userPresetCategory : juce::String(), nullptr);
     }
+    {
+        juce::String map;
+        for (int cc = 0; cc < 128; ++cc)
+        {
+            const int i = ccTarget[(size_t) cc].load();
+            if (i >= 0)
+                map += juce::String (cc) + "=" + learnable[(size_t) i]->paramID + ";";
+        }
+        state.setProperty ("midiMap", map, nullptr);
+    }
     std::unique_ptr<juce::XmlElement> xml (state.createXml());
     copyXmlToBinary (*xml, destData);
 }
@@ -1348,6 +1434,17 @@ void AncientSynthProcessor::setStateInformation (const void* data, int sizeInByt
             // Sessions saved before presets were stored have no index, so they open on "Default".
             const int saved = (int) state.getProperty ("preset", 0);
             currentPreset.store (juce::jlimit (0, numPresets - 1, saved));
+
+            for (auto& t : ccTarget)
+                t.store (-1);
+            for (const auto& entry : juce::StringArray::fromTokens (state.getProperty ("midiMap").toString(), ";", ""))
+            {
+                const int cc = entry.upToFirstOccurrenceOf ("=", false, false).getIntValue();
+                const int i = indexOfParam (entry.fromFirstOccurrenceOf ("=", false, false));
+                if (i >= 0 && isLearnableCc (cc))
+                    ccTarget[(size_t) cc].store (i);
+            }
+            ++midiMapRevision;
 
             // A saved preset that was loaded stays named (its sound is in the parameters above).
             const juce::ScopedLock lock (presetLock);
