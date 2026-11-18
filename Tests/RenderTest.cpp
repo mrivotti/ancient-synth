@@ -4,6 +4,7 @@
 //   AncientSynthTests --snapshot=file.png [--tab=EFFECTS] [--preset=N] [--user=Name] [--search=text] [--skin=N]   draw the editor to a PNG
 //   AncientSynthTests --dump-presets=file   write every preset's parameter values to a file, to compare versions
 //   AncientSynthTests --headroom   play a six-note chord at full velocity through every preset and report which reach the clipper
+//   AncientSynthTests --dump-wavs=dir   render a few presets playing short phrases to WAV files, for the website and for listening
 //   AncientSynthTests --loudness   print each preset's loudness, and the master that would hit the target
 //                                  (add --target=-18 to set the target, in LUFS)
 //
@@ -2404,6 +2405,76 @@ int runHeadroom (int notes, int velocity)
     return 0;
 }
 
+//==============================================================================
+// The website's audio examples: a few presets, each playing a short phrase of its own.
+struct Showcase
+{
+    const char* file;
+    const char* preset;
+    std::vector<std::pair<int, int>> notes;   // note, length in beats; a note starts when the one before it ends
+    std::vector<int> chord;                   // if set, every `notes` entry plays this chord transposed by (note - chord[0])
+    double beat;                              // seconds
+};
+
+void dumpWavs (const juce::File& dir)
+{
+    dir.createDirectory();
+
+    const std::vector<Showcase> showcases {
+        { "reese-bass",     "Reese Bass",     { { 28, 2 }, { 28, 1 }, { 31, 1 }, { 28, 2 }, { 33, 1 }, { 31, 1 }, { 28, 4 } }, {}, 0.375 },
+        { "ghost-choir",    "Ghost Choir",    { { 57, 4 }, { 53, 4 }, { 55, 4 }, { 52, 5 } }, { 57, 60, 64 }, 0.5 },
+        { "supersaw-lead",  "Supersaw Lead",  { { 72, 1 }, { 76, 1 }, { 79, 2 }, { 76, 1 }, { 77, 1 }, { 74, 2 }, { 72, 4 } }, {}, 0.3 },
+        { "fm-bell",        "FM Bell",        { { 72, 1 }, { 79, 1 }, { 76, 1 }, { 84, 1 }, { 83, 1 }, { 79, 1 }, { 76, 1 }, { 72, 4 } }, {}, 0.3 },
+    };
+
+    for (const auto& show : showcases)
+    {
+        int preset = -1;
+        for (int p = 0; p < ancient::numPresets; ++p)
+            if (juce::String (ancient::presetList[p].name) == show.preset)
+                preset = p;
+        if (preset < 0)
+        {
+            std::printf ("no preset called %s\n", show.preset);
+            continue;
+        }
+
+        const int beat = (int) std::lround (show.beat * sampleRate);
+        std::vector<Event> events;
+        int at = 0;
+        for (const auto& [note, beats] : show.notes)
+        {
+            const int length = beats * beat;
+            // Release just before the next note starts, so notes don't run into each other.
+            const int off = at + length - (show.chord.empty() ? beat / 8 : 0);
+            if (show.chord.empty())
+            {
+                events.push_back ({ at, true, note, 100 });
+                events.push_back ({ off, false, note });
+            }
+            else
+                for (int n : show.chord)
+                {
+                    events.push_back ({ at, true, n + (note - show.chord[0]), 90 });
+                    events.push_back ({ off, false, n + (note - show.chord[0]) });
+                }
+            at += length;
+        }
+
+        AncientSynthProcessor proc;
+        proc.loadPreset (preset);
+        const auto audio = render (proc, 512, at + (int) (sampleRate * 2.0), events);
+
+        const auto file = dir.getChildFile (juce::String (show.file) + ".wav");
+        file.deleteFile();
+        juce::WavAudioFormat wav;
+        std::unique_ptr<juce::AudioFormatWriter> writer (wav.createWriterFor (new juce::FileOutputStream (file), sampleRate, 2, 16, {}, 0));
+        const float* channels[] { audio.left.data(), audio.right.data() };
+        writer->writeFromFloatArrays (channels, 2, (int) audio.left.size());
+        std::printf ("wrote %s.wav (%s)\n", show.file, show.preset);
+    }
+}
+
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI juceInit;
@@ -2411,6 +2482,13 @@ int main (int argc, char** argv)
     for (int i = 1; i < argc; ++i)
         if (juce::String (argv[i]) == "--headroom")
             return runHeadroom (6, 127);
+
+    for (int i = 1; i < argc; ++i)
+        if (juce::String (argv[i]).startsWith ("--dump-wavs="))
+        {
+            dumpWavs (juce::File::getCurrentWorkingDirectory().getChildFile (juce::String (argv[i]).fromFirstOccurrenceOf ("=", false, false)));
+            return 0;
+        }
 
     for (int i = 1; i < argc; ++i)
         if (juce::String (argv[i]).startsWith ("--dump-presets="))
