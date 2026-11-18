@@ -61,7 +61,7 @@ AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
     // The modulation column: a panel per source, with a tab for each. The tabs show one panel at a time.
     // The panels hold the processor by pointer, which outlives the editor.
     AncientSynthProcessor* proc = &p;
-    constexpr int historyLength = 96;
+    static constexpr int historyLength = 96;
 
     for (int l = 0; l < ancient::numLfos; ++l)
     {
