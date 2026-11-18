@@ -15,7 +15,15 @@ namespace ancient::theme
         juce::uint32 wave[3], filter[3], lfo[3], random[3], adsr[3], macro[4];
         juce::uint32 keyBlack, keyWhite;
         float overlay;   // strength of the scanlines and vignette, 0 for none
+        int knob;        // KnobStyle
+        int button;      // ButtonStyle: the on/off pads, the tabs and the drop-downs
+        int font;        // FontKind
+        float fontScale; // every text size is multiplied by this
     };
+
+    enum KnobStyle   { tickKnob, dialKnob, glowKnob };
+    enum ButtonStyle { padButton, softButton, pillButton };
+    enum FontKind    { monoFont, serifFont, sansFont };
 
     inline const Skin skins[] =
     {
@@ -29,7 +37,8 @@ namespace ancient::theme
           { 0xffff5a5a, 0xffd13a4c, 0xffff9090 },
           { 0xff51d674, 0xff2ea35c, 0xffa6f2c0 },
           { 0xffffa63d, 0xffe8892a, 0xffffc980, 0xffd9772b },
-          0xff050805, 0xff1b2a20, 1.0f },
+          0xff050805, 0xff1b2a20, 1.0f,
+          tickKnob, padButton, monoFont, 1.2f },
 
         // Light: warm paper, ink text, the same hues darkened so they read on a pale ground. No scanlines.
         { "Paper",
@@ -41,7 +50,8 @@ namespace ancient::theme
           { 0xffc4272e, 0xff9e1f33, 0xffd4545a },
           { 0xff1f8f45, 0xff17713a, 0xff40a870 },
           { 0xffc26a00, 0xffa8560f, 0xffd48a30 },
-          0xff2a2d28, 0xffd8d3c4, 0.0f },
+          0xff2a2d28, 0xffd8d3c4, 0.0f,
+          dialKnob, softButton, serifFont, 1.25f },
 
         // Colourful: a deep violet ground with saturated neon sections and a faint scanline.
         { "Neon",
@@ -53,7 +63,8 @@ namespace ancient::theme
           { 0xffff4f6a, 0xffff2e93, 0xffff8fa8 },
           { 0xff39ff88, 0xff7dff3d, 0xffa6ffd0 },
           { 0xffffb02e, 0xffff8a1f, 0xffffd166, 0xffff6a3d },
-          0xff0a0414, 0xff3a2060, 0.4f },
+          0xff0a0414, 0xff3a2060, 0.4f,
+          glowKnob, pillButton, sansFont, 1.15f },
     };
     inline constexpr int numSkins = (int) (sizeof (skins) / sizeof (skins[0]));
 
@@ -115,13 +126,13 @@ namespace ancient::theme
     inline juce::Colour macroColour (int i)     { return juce::Colour (skin().macro[i % 4]); }
 
     // Every text size in the interface goes through this, so the whole UI's type can be scaled in one place.
-    inline constexpr float fontScale = 1.2f;
-
     inline juce::Font mono (float size, bool bold = true)
     {
-        return juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(),
-                                              size * fontScale,
-                                              bold ? juce::Font::bold : juce::Font::plain));
+        const auto& k = skin();
+        const auto name = k.font == serifFont ? juce::Font::getDefaultSerifFontName()
+                        : k.font == sansFont  ? juce::Font::getDefaultSansSerifFontName()
+                                              : juce::Font::getDefaultMonospacedFontName();
+        return juce::Font (juce::FontOptions (name, size * k.fontScale, bold ? juce::Font::bold : juce::Font::plain));
     }
 
     // Tick-ring knobs with a block pointer, and monospace text throughout.
@@ -146,6 +157,11 @@ namespace ancient::theme
         void drawToggleButton (juce::Graphics& g, juce::ToggleButton& button, bool highlighted, bool /*down*/) override
         {
             const bool on = button.getToggleState();
+            if (skin().button != padButton)
+            {
+                drawRoundToggle (g, button, on, highlighted);
+                return;
+            }
             const auto accent = button.findColour (juce::ToggleButton::tickColourId);
             const auto b = button.getLocalBounds().toFloat().reduced (3.0f);
 
@@ -174,12 +190,175 @@ namespace ancient::theme
                         juce::Justification::centred, false);
         }
 
+        // Paper and Neon: the same pad, rounded (a pill in Neon), with a round lamp. Neon also glows when on.
+        void drawRoundToggle (juce::Graphics& g, juce::ToggleButton& button, bool on, bool highlighted)
+        {
+            const auto accent = button.findColour (juce::ToggleButton::tickColourId);
+            const auto b = button.getLocalBounds().toFloat().reduced (3.0f);
+            const bool pill = skin().button == pillButton;
+            const float r = pill ? juce::jmin (b.getWidth(), b.getHeight()) * 0.5f : 5.0f;
+
+            if (on && pill)
+                for (float grow : { 4.0f, 2.0f })
+                {
+                    g.setColour (accent.withAlpha (0.18f));
+                    g.fillRoundedRectangle (b.expanded (grow), r + grow);
+                }
+
+            g.setColour (on ? accent : box);
+            g.fillRoundedRectangle (b, r);
+            g.setColour (on ? accent : boxOutline.brighter (highlighted ? 0.6f : 0.3f));
+            g.drawRoundedRectangle (b, r, 1.8f);
+
+            const bool wide = b.getWidth() > b.getHeight() * 1.4f;
+            const auto lamp = juce::Rectangle<float> (9.0f, 9.0f).withCentre (
+                wide ? juce::Point<float> (b.getX() + b.getHeight() * 0.5f, b.getCentreY())
+                     : juce::Point<float> (b.getCentreX(), b.getY() + b.getHeight() * 0.3f));
+            g.setColour (on ? background : boxOutline.brighter (0.4f));
+            g.fillEllipse (lamp);
+
+            g.setFont (mono (13.0f));
+            g.setColour (on ? background : text.withAlpha (0.6f));
+            g.drawText (on ? "ON" : "OFF",
+                        wide ? b.withTrimmedLeft (b.getHeight()) : b.withTrimmedTop (b.getHeight() * 0.45f),
+                        juce::Justification::centred, false);
+        }
+
+        // Tabs and small buttons. CRT keeps JUCE's square buttons.
+        void drawButtonBackground (juce::Graphics& g, juce::Button& button, const juce::Colour& backgroundColour,
+                                   bool highlighted, bool down) override
+        {
+            if (skin().button == padButton)
+            {
+                LookAndFeel_V4::drawButtonBackground (g, button, backgroundColour, highlighted, down);
+                return;
+            }
+
+            const auto b = button.getLocalBounds().toFloat().reduced (0.5f);
+            const float r = skin().button == pillButton ? b.getHeight() * 0.5f : 4.0f;
+            const bool on = button.getToggleState();
+            auto fill = backgroundColour.withMultipliedAlpha (button.isEnabled() ? 1.0f : 0.5f);
+            if (down || highlighted)
+                fill = fill.brighter (down ? 0.25f : 0.12f);
+
+            g.setColour (fill);
+            g.fillRoundedRectangle (b, r);
+            g.setColour (on ? text.withAlpha (0.7f) : boxOutline.brighter (highlighted ? 0.5f : 0.2f));
+            g.drawRoundedRectangle (b, r, 1.4f);
+        }
+
+        juce::Font getTextButtonFont (juce::TextButton& button, int height) override
+        {
+            return skin().button == padButton ? LookAndFeel_V4::getTextButtonFont (button, height) : mono (12.0f);
+        }
+
+        void drawComboBox (juce::Graphics& g, int width, int height, bool down, int bx, int by, int bw, int bh,
+                           juce::ComboBox& box_) override
+        {
+            if (skin().button == padButton)
+            {
+                LookAndFeel_V4::drawComboBox (g, width, height, down, bx, by, bw, bh, box_);
+                return;
+            }
+
+            const auto b = juce::Rectangle<float> ((float) width, (float) height).reduced (0.5f);
+            const float r = skin().button == pillButton ? b.getHeight() * 0.5f : 4.0f;
+            g.setColour (box_.findColour (juce::ComboBox::backgroundColourId));
+            g.fillRoundedRectangle (b, r);
+            g.setColour (box_.findColour (juce::ComboBox::outlineColourId));
+            g.drawRoundedRectangle (b, r, 1.4f);
+
+            const auto arrow = juce::Rectangle<float> (9.0f, 5.0f).withCentre ({ (float) width - 14.0f, (float) height * 0.5f });
+            juce::Path chevron;
+            chevron.startNewSubPath (arrow.getTopLeft());
+            chevron.lineTo (arrow.getCentreX(), arrow.getBottom());
+            chevron.lineTo (arrow.getTopRight());
+            g.setColour (box_.findColour (juce::ComboBox::arrowColourId));
+            g.strokePath (chevron, juce::PathStrokeType (1.8f));
+        }
+
         juce::Font getComboBoxFont (juce::ComboBox&) override { return mono (14.0f); }
         juce::Font getPopupMenuFont() override { return mono (14.0f); }
 
         void drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height,
                                float sliderPos, float startAngle, float endAngle,
                                juce::Slider& slider) override
+        {
+            switch (skin().knob)
+            {
+                case dialKnob: drawDialKnob (g, x, y, width, height, sliderPos, startAngle, endAngle, slider); return;
+                case glowKnob: drawGlowKnob (g, x, y, width, height, sliderPos, startAngle, endAngle, slider); return;
+                default:       drawTickKnob (g, x, y, width, height, sliderPos, startAngle, endAngle, slider); return;
+            }
+        }
+
+        // Paper: a hardware dial. A thin track with the value drawn over it, and a round cap with a pointer line.
+        void drawDialKnob (juce::Graphics& g, int x, int y, int width, int height,
+                           float sliderPos, float startAngle, float endAngle, juce::Slider& slider)
+        {
+            auto bounds = juce::Rectangle<float> ((float) x, (float) y, (float) width, (float) height).reduced (4.0f);
+            const auto centre = bounds.getCentre();
+            const float radius = juce::jmin (bounds.getWidth(), bounds.getHeight()) * 0.5f;
+            const auto accent = slider.findColour (juce::Slider::rotarySliderFillColourId);
+            const float angle = startAngle + sliderPos * (endAngle - startAngle);
+            const float trackRadius = radius * 0.9f;
+
+            juce::Path track, value;
+            track.addCentredArc (centre.x, centre.y, trackRadius, trackRadius, 0.0f, startAngle, endAngle, true);
+            value.addCentredArc (centre.x, centre.y, trackRadius, trackRadius, 0.0f, startAngle, angle, true);
+            g.setColour (boxOutline.withAlpha (0.6f));
+            g.strokePath (track, juce::PathStrokeType (2.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            g.setColour (accent);
+            g.strokePath (value, juce::PathStrokeType (3.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+
+            const float cap = radius * 0.66f;
+            g.setColour (text.withAlpha (0.12f));
+            g.fillEllipse (juce::Rectangle<float> (cap * 2.0f, cap * 2.0f).withCentre (centre + juce::Point<float> (0.0f, 1.5f)));
+            g.setColour (box.brighter (0.25f));
+            g.fillEllipse (juce::Rectangle<float> (cap * 2.0f, cap * 2.0f).withCentre (centre));
+            g.setColour (boxOutline);
+            g.drawEllipse (juce::Rectangle<float> (cap * 2.0f, cap * 2.0f).withCentre (centre), 1.2f);
+            g.setColour (text);
+            g.drawLine (juce::Line<float> (centre.getPointOnCircumference (cap * 0.25f, angle),
+                                           centre.getPointOnCircumference (cap * 0.9f, angle)), 2.5f);
+        }
+
+        // Neon: a thick glowing arc and a bright dot, with no cap.
+        void drawGlowKnob (juce::Graphics& g, int x, int y, int width, int height,
+                           float sliderPos, float startAngle, float endAngle, juce::Slider& slider)
+        {
+            auto bounds = juce::Rectangle<float> ((float) x, (float) y, (float) width, (float) height).reduced (6.0f);
+            const auto centre = bounds.getCentre();
+            const float radius = juce::jmin (bounds.getWidth(), bounds.getHeight()) * 0.5f;
+            const auto accent = slider.findColour (juce::Slider::rotarySliderFillColourId);
+            const float angle = startAngle + sliderPos * (endAngle - startAngle);
+            const float arcRadius = radius * 0.82f;
+
+            juce::Path track, value;
+            track.addCentredArc (centre.x, centre.y, arcRadius, arcRadius, 0.0f, startAngle, endAngle, true);
+            value.addCentredArc (centre.x, centre.y, arcRadius, arcRadius, 0.0f, startAngle, angle, true);
+            const auto round = juce::PathStrokeType::rounded;
+
+            g.setColour (boxOutline.withAlpha (0.7f));
+            g.strokePath (track, juce::PathStrokeType (6.0f, juce::PathStrokeType::curved, round));
+            for (float w : { 14.0f, 10.0f })
+            {
+                g.setColour (accent.withAlpha (0.12f));
+                g.strokePath (value, juce::PathStrokeType (w, juce::PathStrokeType::curved, round));
+            }
+            g.setColour (accent);
+            g.strokePath (value, juce::PathStrokeType (6.0f, juce::PathStrokeType::curved, round));
+
+            const auto tip = centre.getPointOnCircumference (arcRadius, angle);
+            g.setColour (text);
+            g.fillEllipse (juce::Rectangle<float> (7.0f, 7.0f).withCentre (tip));
+            g.setColour (accent.withAlpha (0.9f));
+            g.fillEllipse (juce::Rectangle<float> (radius * 0.3f, radius * 0.3f).withCentre (centre));
+        }
+
+        // CRT: a ring of ticks and a block pointer.
+        void drawTickKnob (juce::Graphics& g, int x, int y, int width, int height,
+                           float sliderPos, float startAngle, float endAngle, juce::Slider& slider)
         {
             auto bounds = juce::Rectangle<float> ((float) x, (float) y, (float) width, (float) height).reduced (4.0f);
             const auto centre = bounds.getCentre();
