@@ -530,6 +530,30 @@ private:
             const bool on = getToggleState();
             const auto b = getLocalBounds().toFloat().reduced (2.0f);
 
+            // Paper: rounded tabs with a round lamp. Neon: glowing pills. CRT: the square pad below.
+            if (ancient::theme::skin().button != ancient::theme::padButton)
+            {
+                const bool pill = ancient::theme::skin().button == ancient::theme::pillButton;
+                const float r = pill ? b.getHeight() * 0.5f : 4.0f;
+                if (on && pill)
+                    for (float grow : { 4.0f, 2.0f })
+                    {
+                        g.setColour (accent.withAlpha (0.16f));
+                        g.fillRoundedRectangle (b.expanded (grow), r + grow);
+                    }
+                g.setColour (on ? accent : ancient::theme::box);
+                g.fillRoundedRectangle (b, r);
+                g.setColour (on ? accent : ancient::theme::boxOutline.brighter (highlighted ? 0.6f : 0.3f));
+                g.drawRoundedRectangle (b, r, 1.6f);
+
+                g.setColour (on ? ancient::theme::background : ancient::theme::boxOutline.brighter (0.4f));
+                g.fillEllipse (juce::Rectangle<float> (7.0f, 7.0f).withCentre ({ b.getX() + (pill ? 12.0f : 10.0f), b.getCentreY() }));
+                g.setFont (ancient::theme::mono (11.0f));
+                g.setColour (on ? ancient::theme::background : ancient::theme::text.withAlpha (highlighted ? 0.9f : 0.6f));
+                g.drawText (getButtonText(), b.withTrimmedLeft (16.0f), juce::Justification::centred, false);
+                return;
+            }
+
             if (on)
             {
                 g.setColour (accent.withAlpha (0.25f));

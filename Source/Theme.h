@@ -387,6 +387,47 @@ namespace ancient::theme
         }
     };
 
+    // The frame of a header chip. CRT: a square box with a double border. Paper: a rounded card with an accent rule
+    // along its foot. Neon: a pill that glows in its accent.
+    inline void drawHeaderFrame (juce::Graphics& g, juce::Rectangle<float> b, juce::Colour accent)
+    {
+        switch (skin().button)
+        {
+            case softButton:
+            {
+                g.setColour (box);
+                g.fillRoundedRectangle (b, 4.0f);
+                g.setColour (boxOutline);
+                g.drawRoundedRectangle (b, 4.0f, 1.0f);
+                g.setColour (accent);
+                g.fillRoundedRectangle (b.withTrimmedTop (b.getHeight() - 3.0f).reduced (6.0f, 0.0f), 1.5f);
+                break;
+            }
+            case pillButton:
+            {
+                const float r = b.getHeight() * 0.5f;
+                for (float grow : { 3.0f, 1.5f })
+                {
+                    g.setColour (accent.withAlpha (0.14f));
+                    g.drawRoundedRectangle (b.expanded (grow * 0.5f), r + grow * 0.5f, grow);
+                }
+                g.setColour (box);
+                g.fillRoundedRectangle (b, r);
+                g.setColour (accent.withAlpha (0.9f));
+                g.drawRoundedRectangle (b, r, 1.6f);
+                break;
+            }
+            default:
+                g.setColour (box);
+                g.fillRect (b);
+                g.setColour (boxOutline);
+                g.drawRect (b, 1.0f);
+                g.setColour (accent.withAlpha (0.55f));
+                g.drawRect (b.reduced (4.0f), 1.0f);
+                break;
+        }
+    }
+
     // A square box with a double border and optional centred text.
     class Box : public juce::Component
     {
@@ -398,13 +439,7 @@ namespace ancient::theme
 
         void paint (juce::Graphics& g) override
         {
-            auto b = getLocalBounds().toFloat().reduced (1.0f);
-            g.setColour (box);
-            g.fillRect (b);
-            g.setColour (boxOutline);
-            g.drawRect (b, 1.0f);
-            g.setColour (accent_.withAlpha (0.55f));
-            g.drawRect (b.reduced (4.0f), 1.0f);
+            drawHeaderFrame (g, getLocalBounds().toFloat().reduced (1.0f), accent_);
 
             if (text_.isNotEmpty())
             {
@@ -432,13 +467,7 @@ namespace ancient::theme
 
         void paint (juce::Graphics& g) override
         {
-            auto b = getLocalBounds().toFloat().reduced (1.0f);
-            g.setColour (box);
-            g.fillRect (b);
-            g.setColour (boxOutline);
-            g.drawRect (b, 1.0f);
-            g.setColour (phosphor.withAlpha (0.55f));
-            g.drawRect (b.reduced (4.0f), 1.0f);
+            drawHeaderFrame (g, getLocalBounds().toFloat().reduced (1.0f), phosphor);
 
             const auto area = getLocalBounds();
             g.setFont (mono (fontSize));
