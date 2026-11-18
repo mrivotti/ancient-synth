@@ -457,9 +457,9 @@ void AncientSynthEditor::resized()
     lfoColumn.removeFromBottom (10);
 
     // Four groups, one per source type: a row of its tabs, then the panel of the selected source.
-    // The macro group has a fixed height; the other three share the rest equally.
-    constexpr int tabHeight = 26, tabsGap = 4, groupGap = 8, macroPanelHeight = 190;
-    const int panelHeight = (lfoColumn.getHeight() - numTypes * (tabHeight + tabsGap) - (numTypes - 1) * groupGap - macroPanelHeight) / 3;
+    // The groups share the column's height equally.
+    constexpr int tabHeight = 26, tabsGap = 4, groupGap = 8;
+    const int panelHeight = (lfoColumn.getHeight() - numTypes * (tabHeight + tabsGap) - (numTypes - 1) * groupGap) / numTypes;
 
     for (int t = 0; t < numTypes; ++t)
     {
@@ -469,7 +469,7 @@ void AncientSynthEditor::resized()
             sourceTabs[firstOfType (t) + k].setBounds (tabRow.removeFromLeft (tabWidth).reduced (2, 0));
         lfoColumn.removeFromTop (tabsGap);
 
-        const auto panelArea = lfoColumn.removeFromTop (t == 3 ? macroPanelHeight : panelHeight);
+        const auto panelArea = lfoColumn.removeFromTop (panelHeight);
         for (int k = 0; k < countOfType (t); ++k)
             sourcePanels[(size_t) (firstOfType (t) + k)]->setBounds (panelArea);
 
