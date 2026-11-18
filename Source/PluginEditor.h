@@ -510,6 +510,45 @@ private:
         std::unique_ptr<ComboAttachment> attachment;
     };
 
+    // A choice button drawn like the filter's power pad: a lit pad in the section colour when chosen, a dark outlined
+    // one with a lamp when not.
+    struct TypeButton : juce::Button
+    {
+        TypeButton (const juce::String& text, juce::Colour colour) : juce::Button (text), accent (colour)
+        {
+            setClickingTogglesState (true);
+            setRadioGroupId (1);
+        }
+
+        void paintButton (juce::Graphics& g, bool highlighted, bool /*down*/) override
+        {
+            const bool on = getToggleState();
+            const auto b = getLocalBounds().toFloat().reduced (2.0f);
+
+            if (on)
+            {
+                g.setColour (accent.withAlpha (0.25f));
+                g.fillRect (b.expanded (2.0f));
+            }
+
+            g.setColour (on ? accent : ancient::theme::background);
+            g.fillRect (b);
+            g.setColour (on ? accent : ancient::theme::boxOutline.brighter (highlighted ? 0.6f : 0.3f));
+            g.drawRect (b, 2.0f);
+
+            // The lamp, then the name beside it.
+            const auto lamp = juce::Rectangle<float> (6.0f, 6.0f).withCentre ({ b.getX() + 9.0f, b.getCentreY() });
+            g.setColour (on ? ancient::theme::background : ancient::theme::boxOutline.brighter (0.4f));
+            g.fillRect (lamp);
+
+            g.setFont (ancient::theme::mono (11.0f));
+            g.setColour (on ? ancient::theme::background : ancient::theme::text.withAlpha (highlighted ? 0.9f : 0.6f));
+            g.drawText (getButtonText(), b.withTrimmedLeft (14.0f), juce::Justification::centred, false);
+        }
+
+        juce::Colour accent;
+    };
+
     // The oscillator's source: a WAVE / WAVETABLE / NOISE toggle, and one dropdown that lists only the
     // options for the chosen kind (none for noise). All kinds use the oscillator's wave and table parameters.
     struct WavePicker : juce::Component,
@@ -522,20 +561,11 @@ private:
         WavePicker (juce::AudioProcessorValueTreeState& state, int oscIndex, juce::Colour accent)
             : apvts (state),
               waveId (ancient::oscId (oscIndex, "wave")),
-              tableId (ancient::oscId (oscIndex, "table"))
+              tableId (ancient::oscId (oscIndex, "table")),
+              waveButton ("WAVE", accent),
+              wavetableButton ("TABLE", accent),
+              noiseButton ("NOISE", accent)
         {
-            waveButton.setButtonText ("WAVE");
-            wavetableButton.setButtonText ("TABLE");
-            noiseButton.setButtonText ("NOISE");
-            for (auto* button : { &waveButton, &wavetableButton, &noiseButton })
-            {
-                button->setClickingTogglesState (true);
-                button->setRadioGroupId (1);
-                button->setColour (juce::TextButton::buttonColourId, ancient::theme::box.brighter (0.05f));
-                button->setColour (juce::TextButton::buttonOnColourId, accent.darker (0.55f));
-                button->setColour (juce::TextButton::textColourOffId, ancient::theme::text);
-                button->setColour (juce::TextButton::textColourOnId, ancient::theme::text);
-            }
             waveButton.onClick = [this] { choose (basicIndex); };
             wavetableButton.onClick = [this] { choose (wavetableIndex); };
             noiseButton.onClick = [this] { choose (noiseIndex); };
@@ -647,7 +677,7 @@ private:
 
         juce::AudioProcessorValueTreeState& apvts;
         juce::String waveId, tableId;
-        juce::TextButton waveButton, wavetableButton, noiseButton;
+        TypeButton waveButton, wavetableButton, noiseButton;
         juce::ComboBox combo;
         int lastWave = 0;
         int shownKind = -1;
