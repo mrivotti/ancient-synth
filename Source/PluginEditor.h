@@ -510,6 +510,45 @@ private:
         std::unique_ptr<ComboAttachment> attachment;
     };
 
+    // A choice button drawn like the filter's power pad: a lit pad in the section colour when chosen, a dark outlined
+    // one with a lamp when not.
+    struct TypeButton : juce::Button
+    {
+        TypeButton (const juce::String& text, juce::Colour colour) : juce::Button (text), accent (colour)
+        {
+            setClickingTogglesState (true);
+            setRadioGroupId (1);
+        }
+
+        void paintButton (juce::Graphics& g, bool highlighted, bool /*down*/) override
+        {
+            const bool on = getToggleState();
+            const auto b = getLocalBounds().toFloat().reduced (2.0f);
+
+            if (on)
+            {
+                g.setColour (accent.withAlpha (0.25f));
+                g.fillRect (b.expanded (2.0f));
+            }
+
+            g.setColour (on ? accent : ancient::theme::background);
+            g.fillRect (b);
+            g.setColour (on ? accent : ancient::theme::boxOutline.brighter (highlighted ? 0.6f : 0.3f));
+            g.drawRect (b, 2.0f);
+
+            // The lamp, then the name beside it.
+            const auto lamp = juce::Rectangle<float> (6.0f, 6.0f).withCentre ({ b.getX() + 9.0f, b.getCentreY() });
+            g.setColour (on ? ancient::theme::background : ancient::theme::boxOutline.brighter (0.4f));
+            g.fillRect (lamp);
+
+            g.setFont (ancient::theme::mono (11.0f));
+            g.setColour (on ? ancient::theme::background : ancient::theme::text.withAlpha (highlighted ? 0.9f : 0.6f));
+            g.drawText (getButtonText(), b.withTrimmedLeft (14.0f), juce::Justification::centred, false);
+        }
+
+        juce::Colour accent;
+    };
+
     // The oscillator's source: a WAVE / WAVETABLE / NOISE toggle, and one dropdown that lists only the
     // options for the chosen kind (none for noise). All kinds use the oscillator's wave and table parameters.
     struct WavePicker : juce::Component,
@@ -522,20 +561,11 @@ private:
         WavePicker (juce::AudioProcessorValueTreeState& state, int oscIndex, juce::Colour accent)
             : apvts (state),
               waveId (ancient::oscId (oscIndex, "wave")),
-              tableId (ancient::oscId (oscIndex, "table"))
+              tableId (ancient::oscId (oscIndex, "table")),
+              waveButton ("WAVE", accent),
+              wavetableButton ("TABLE", accent),
+              noiseButton ("NOISE", accent)
         {
-            waveButton.setButtonText ("WAVE");
-            wavetableButton.setButtonText ("TABLE");
-            noiseButton.setButtonText ("NOISE");
-            for (auto* button : { &waveButton, &wavetableButton, &noiseButton })
-            {
-                button->setClickingTogglesState (true);
-                button->setRadioGroupId (1);
-                button->setColour (juce::TextButton::buttonColourId, ancient::theme::box.brighter (0.05f));
-                button->setColour (juce::TextButton::buttonOnColourId, accent.darker (0.55f));
-                button->setColour (juce::TextButton::textColourOffId, ancient::theme::text);
-                button->setColour (juce::TextButton::textColourOnId, ancient::theme::text);
-            }
             waveButton.onClick = [this] { choose (basicIndex); };
             wavetableButton.onClick = [this] { choose (wavetableIndex); };
             noiseButton.onClick = [this] { choose (noiseIndex); };
@@ -557,15 +587,18 @@ private:
 
         ~WavePicker() override { stopTimer(); }
 
-        void resized() override
+        // The picker covers its whole parent and lets the parent say where the three buttons and the dropdown go
+        // (in the parent's coordinates), so they can sit in different places: the buttons in the card's header.
+        void setLayout (juce::Rectangle<int> buttonsArea, juce::Rectangle<int> comboArea)
         {
-            auto b = getLocalBounds();
-            auto buttons = b.removeFromTop (18);
-            waveButton.setBounds (buttons.removeFromLeft (buttons.getWidth() / 3).reduced (1, 0));
-            wavetableButton.setBounds (buttons.removeFromLeft (buttons.getWidth() / 2).reduced (1, 0));
-            noiseButton.setBounds (buttons.reduced (1, 0));
-            b.removeFromTop (4);
-            combo.setBounds (b.reduced (2, 0));
+            constexpr int gap = 4;
+            const int w = (buttonsArea.getWidth() - 2 * gap) / 3;
+            waveButton.setBounds (buttonsArea.removeFromLeft (w));
+            buttonsArea.removeFromLeft (gap);
+            wavetableButton.setBounds (buttonsArea.removeFromLeft (w));
+            buttonsArea.removeFromLeft (gap);
+            noiseButton.setBounds (buttonsArea);
+            combo.setBounds (comboArea);
         }
 
     private:
@@ -644,7 +677,7 @@ private:
 
         juce::AudioProcessorValueTreeState& apvts;
         juce::String waveId, tableId;
-        juce::TextButton waveButton, wavetableButton, noiseButton;
+        TypeButton waveButton, wavetableButton, noiseButton;
         juce::ComboBox combo;
         int lastWave = 0;
         int shownKind = -1;
@@ -672,6 +705,7 @@ private:
             addAndMakeVisible (titleBox);
             addAndMakeVisible (waveGraph);
             addAndMakeVisible (graphPosition);
+            source.setInterceptsMouseClicks (false, true);   // it covers the card; only its buttons and dropdown take clicks
             addAndMakeVisible (source);
             addAndMakeVisible (route);
             addAndMakeVisible (fmSource);
@@ -703,22 +737,28 @@ private:
         void resized() override
         {
             auto b = getLocalBounds().reduced (10);
-            titleBox.setBounds (b.removeFromTop (30));
+            // The header: the name, and the three wave type buttons to its right.
+            auto header = b.removeFromTop (30);
+            auto buttonsArea = header.removeFromRight (196);
+            header.removeFromRight (4);
+            titleBox.setBounds (header);
             b.removeFromTop (6);
 
             // The knobs and dropdowns have fixed sizes, the same as the filter's; the graph takes what is left,
             // so a taller window makes the graph bigger, not the knobs.
-            constexpr int knobRowHeight = 100, choicesHeight = 44, fmHeight = 84, gap = 4;
-            const int graphHeight = b.getHeight() - choicesHeight - fmHeight - 2 * knobRowHeight - 3 * gap;
+            constexpr int knobRowHeight = 100, routeHeight = 44, fmHeight = 84, gap = 4, comboHeight = 28;
+            const int graphHeight = b.getHeight() - routeHeight - fmHeight - 2 * knobRowHeight - 3 * gap;
 
+            // The graph, and to its right the wave type (the buttons and the dropdown) above the Position knob.
             auto graphRow = b.removeFromTop (graphHeight).reduced (0, 3);
-            graphPosition.setBounds (graphRow.removeFromRight (96));
+            auto side = graphRow.removeFromRight (graphRow.getWidth() * 30 / 100);   // the graph has 70% of the row
+            graphRow.removeFromRight (gap);
+            const auto comboArea = side.removeFromTop (comboHeight);
+            side.removeFromTop (gap);
+            graphPosition.setBounds (side);
             waveGraph.setBounds (graphRow);
-
-            auto choices = b.removeFromTop (choicesHeight);
-            source.setBounds (choices.removeFromLeft (choices.getWidth() / 2).reduced (4, 0));
-            route.setBounds (choices.reduced (4, 0));
-            b.removeFromTop (gap);
+            source.setBounds (getLocalBounds());
+            source.setLayout (buttonsArea, comboArea);
 
             // Which wave modulates this one, and how far: FM bends its phase, Ring multiplies it.
             auto fmRow = b.removeFromTop (fmHeight);
@@ -732,8 +772,13 @@ private:
             voices.setBounds (top.removeFromLeft (top.getWidth() / 2));
             detune.setBounds (top);
 
-            pitch.setBounds (b.removeFromLeft (b.getWidth() / 2));
-            level.setBounds (b);
+            auto pitchLevel = b.removeFromTop (knobRowHeight);
+            pitch.setBounds (pitchLevel.removeFromLeft (pitchLevel.getWidth() / 2));
+            level.setBounds (pitchLevel);
+
+            // Which filter this wave feeds, at the foot of the card.
+            b.removeFromTop (gap);
+            route.setBounds (b.removeFromTop (routeHeight).reduced (4, 0));
         }
 
         // Adds this panel's modulatable knobs to the list the editor uses for LFO drops.
@@ -2049,7 +2094,7 @@ private:
     int page = 0;  // 0 synth, 1 effects
     void showPage (int pageIndex);
     std::function<void (const juce::String& paramId)> highlightPanel[ancient::numSources];  // highlights a knob's row
-    int typeSelection[3] { 0, 0, 0 };  // which source of each type is shown, counted within the type
+    int typeSelection[numTypes] {};  // which source of each type is shown, counted within the type
     MpeKeyboard mpeKeyboard;
     MpeZone mpeZone;
     std::unique_ptr<VoicePanel> voicePanel;
