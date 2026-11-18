@@ -402,7 +402,7 @@ bool AncientSynthPanel::keyPressed (const juce::KeyPress& key)
 
 void AncientSynthPanel::paint (juce::Graphics& g)
 {
-    g.fillAll (ancient::theme::background);
+    ancient::theme::paintBackdrop (g, getLocalBounds().toFloat());
 }
 
 void AncientSynthPanel::resized()
