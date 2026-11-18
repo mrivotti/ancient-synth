@@ -42,19 +42,6 @@ namespace ancient::theme
           0xff050805, 0xff1b2a20, 1.0f,
           tickKnob, padButton, monoFont, 1.2f, flatPattern },
 
-        // Light: aged parchment and sepia ink, with ink-blue titles and vermilion stamps. No scanlines.
-        { "Paper",
-          0xffefe4cc, 0xfffaf1dc, 0xff8c7a5a, 0xff2b2118,
-          0xff24478a, 0xffa86a10, 0xffb8322a, 0xff1d7a84, 0xff7a4a8c, 0xff2f5aa8,
-          { 0xffb8501a, 0xff8f6f00, 0xffb8322a },
-          { 0xff1d7a84, 0xff2a6f9c, 0xff4a8c8c },
-          { 0xff7a4a8c, 0xff5c3470, 0xff9a70a8 },
-          { 0xffb8322a, 0xff8f2230, 0xffcc5a48 },
-          { 0xff3f7a3a, 0xff2f5f2c, 0xff6a9a58 },
-          { 0xffc26a00, 0xffa8560f, 0xffd48a30, 0xff8f4a14 },
-          0xff2b2118, 0xffe6d8b8, 0.0f,
-          dialKnob, softButton, serifFont, 1.25f, paperPattern },
-
         // Dune: a sun-baked dusk. Dark rust-brown sand, spice orange and gold, and the blue of Fremen eyes against it.
         { "Dune",
           0xff1a0f08, 0xff2b1a0e, 0xff6b4423, 0xfff2d9a8,
@@ -106,6 +93,19 @@ namespace ancient::theme
           { 0xffffc05a, 0xffe8a03a, 0xffffd890, 0xffc98020 },
           0xff031018, 0xff1c4a5c, 0.0f,
           glowKnob, softButton, sansFont, 1.15f, waterPattern },
+
+        // Light: aged parchment and sepia ink, with ink-blue titles and vermilion stamps. No scanlines.
+        { "Paper",
+          0xffefe4cc, 0xfffaf1dc, 0xff8c7a5a, 0xff2b2118,
+          0xff24478a, 0xffa86a10, 0xffb8322a, 0xff1d7a84, 0xff7a4a8c, 0xff2f5aa8,
+          { 0xffb8501a, 0xff8f6f00, 0xffb8322a },
+          { 0xff1d7a84, 0xff2a6f9c, 0xff4a8c8c },
+          { 0xff7a4a8c, 0xff5c3470, 0xff9a70a8 },
+          { 0xffb8322a, 0xff8f2230, 0xffcc5a48 },
+          { 0xff3f7a3a, 0xff2f5f2c, 0xff6a9a58 },
+          { 0xffc26a00, 0xffa8560f, 0xffd48a30, 0xff8f4a14 },
+          0xff2b2118, 0xffe6d8b8, 0.0f,
+          dialKnob, softButton, serifFont, 1.25f, paperPattern },
     };
     inline constexpr int numSkins = (int) (sizeof (skins) / sizeof (skins[0]));
 
