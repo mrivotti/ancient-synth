@@ -191,6 +191,7 @@ private:
     std::array<LfoParams, ancient::numLfos> lfoParams {};
     std::array<RandomParams, ancient::numRandoms> randomParams {};
     std::array<AdsrParams, ancient::numAdsrs> adsrParams {};
+    std::array<std::atomic<float>*, ancient::numMacros> macroParams {};
     ModulatedParam ampAttack, ampDecay, ampSustain, ampRelease, masterParam;
     FxParams fxParams {};
     MpeParams mpeParams {};

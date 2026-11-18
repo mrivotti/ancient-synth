@@ -115,6 +115,10 @@ void applyPreset (juce::AudioProcessorValueTreeState& apvts, const ancient::Pres
         for (size_t t = 0; t < targets.size(); ++t)
             setParam (apvts, modId (targets[t].paramId, s), amounts[(size_t) s * targets.size() + t]);
 
+    // A preset leaves the macros at rest, so it sounds the same whatever the last one left them at.
+    for (int m = 0; m < numMacros; ++m)
+        setParam (apvts, macroId (m), 0.0f);
+
     setParam (apvts, "voice_mode",   (float) preset.voice.mode);
     setParam (apvts, "glide",        preset.voice.glide);
     setParam (apvts, "vel_amp",      preset.voice.velAmp);
@@ -283,6 +287,9 @@ void AncientSynthProcessor::cacheParameters()
 
     for (int i = 0; i < numRandoms; ++i)
         randomParams[(size_t) i] = { raw (randomRateId (i)), raw (randomSmoothId (i)), raw (randomKeyId (i)) };
+
+    for (int m = 0; m < numMacros; ++m)
+        macroParams[(size_t) m] = raw (macroId (m));
 
     for (int i = 0; i < numAdsrs; ++i)
         adsrParams[(size_t) i] = { raw (adsrDelayId (i)), raw (adsrAttackId (i)), raw (adsrDecayId (i)),
@@ -680,6 +687,13 @@ void AncientSynthProcessor::renderVoices (juce::AudioBuffer<float>& buffer, int 
         updateLfo (n);
         updateRandoms (n);
         updateAdsrs (n);
+
+        for (int m = 0; m < numMacros; ++m)
+        {
+            const size_t s = (size_t) macroSource (m);
+            sourceValue[s] = macroParams[(size_t) m]->load();
+            sourceOut[s].store (sourceValue[s]);
+        }
 
         std::array<ancient::AdsrShape, numAdsrs> shapes {};
         std::array<bool, numAdsrs> gates {};

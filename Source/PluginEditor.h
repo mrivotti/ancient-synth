@@ -32,7 +32,7 @@ private:
     // control so the controls are destroyed first.
     static constexpr int browserWidth = 290;   // the preset browser down the left, plus the gap beside it
     static constexpr int designWidth = 1500 + browserWidth;
-    static constexpr int designHeight = 1240;
+    static constexpr int designHeight = 1440;
     static constexpr float minScale = 0.4f, maxScale = 2.0f;
     juce::Component canvas;
 
@@ -46,25 +46,34 @@ private:
             return ancient::theme::lfoColour (source);
         if (source < ancient::numLfos + ancient::numRandoms)
             return ancient::theme::randomColour (source - ancient::numLfos);
-        return ancient::theme::adsrColour (source - ancient::numLfos - ancient::numRandoms);
+        if (source < ancient::numLfos + ancient::numRandoms + ancient::numAdsrs)
+            return ancient::theme::adsrColour (source - ancient::numLfos - ancient::numRandoms);
+        return ancient::theme::macroColour (source - ancient::numLfos - ancient::numRandoms - ancient::numAdsrs);
     }
 
-    // The three source types, in the order their groups appear: 0 LFO, 1 Random, 2 ADSR.
+    // The four source types, in the order their groups appear: 0 LFO, 1 Random, 2 ADSR, 3 Macro.
+    static constexpr int numTypes = 4;
+
     static int typeOf (int source)
     {
         if (source < ancient::numLfos)
             return 0;
-        return source < ancient::numLfos + ancient::numRandoms ? 1 : 2;
+        if (source < ancient::numLfos + ancient::numRandoms)
+            return 1;
+        return source < ancient::numLfos + ancient::numRandoms + ancient::numAdsrs ? 2 : 3;
     }
 
     static int firstOfType (int type)
     {
-        return type == 0 ? 0 : (type == 1 ? ancient::numLfos : ancient::numLfos + ancient::numRandoms);
+        const int firsts[] { 0, ancient::numLfos, ancient::numLfos + ancient::numRandoms,
+                             ancient::numLfos + ancient::numRandoms + ancient::numAdsrs };
+        return firsts[type];
     }
 
     static int countOfType (int type)
     {
-        return type == 0 ? ancient::numLfos : (type == 1 ? ancient::numRandoms : ancient::numAdsrs);
+        const int counts[] { ancient::numLfos, ancient::numRandoms, ancient::numAdsrs, ancient::numMacros };
+        return counts[type];
     }
 
     // Short label for a source, used on the tabs and on the knob chips: LFO 1, RND 1, ADSR 1.
@@ -74,7 +83,9 @@ private:
             return "LFO " + juce::String (source + 1);
         if (source < ancient::numLfos + ancient::numRandoms)
             return "RND " + juce::String (source - ancient::numLfos + 1);
-        return "ADSR " + juce::String (source - ancient::numLfos - ancient::numRandoms + 1);
+        if (source < ancient::numLfos + ancient::numRandoms + ancient::numAdsrs)
+            return "ADSR " + juce::String (source - ancient::numLfos - ancient::numRandoms + 1);
+        return "MACRO " + juce::String (source - ancient::numLfos - ancient::numRandoms - ancient::numAdsrs + 1);
     }
 
     void sourceDragged (juce::Point<int> screenPos, bool dropped, int sourceIndex);
@@ -2001,6 +2012,7 @@ private:
     std::vector<std::unique_ptr<LfoPanel>> lfoPanels;
     std::vector<std::unique_ptr<SourcePanel>> randomPanels;
     std::vector<std::unique_ptr<SourcePanel>> adsrPanels;
+    std::vector<std::unique_ptr<SourcePanel>> macroPanels;
     std::vector<juce::Component*> sourcePanels;  // every source's panel, by source index
     juce::TextButton sourceTabs[ancient::numSources];
     juce::TextButton synthTab, effectsTab;  // the top-right tabs: the synth, or the effects
