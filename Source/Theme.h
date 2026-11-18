@@ -92,7 +92,7 @@ namespace ancient::theme
           { 0xff1f9a55, 0xff187a42, 0xff3ab070 },
           { 0xffd27200, 0xffb05a10, 0xffe0902e, 0xff9a4a14 },
           0xff1c2832, 0xffe4eef6, 0.0f,
-          dialKnob, pillButton, sansFont, 1.2f, glassPattern },
+          dialKnob, padButton, sansFont, 1.2f, glassPattern },
 
         // Water: the deep end of a sunlit sea. Dark blue-green, aqua light, coral and gold.
         { "Water",
