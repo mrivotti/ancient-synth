@@ -482,7 +482,7 @@ void AncientSynthEditor::resized()
     area.removeFromBottom (10);
 
     // The shared filters run in a row under the wave panels.
-    auto filterRow = area.removeFromBottom (336);
+    auto filterRow = area.removeFromBottom (430);
     area.removeFromBottom (10);
 
     const int filterWidth = filterRow.getWidth() / ancient::numOscs;

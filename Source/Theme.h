@@ -59,10 +59,13 @@ namespace ancient::theme
         return colours[i % 4];
     }
 
+    // Every text size in the interface goes through this, so the whole UI's type can be scaled in one place.
+    inline constexpr float fontScale = 1.2f;
+
     inline juce::Font mono (float size, bool bold = true)
     {
         return juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(),
-                                              size,
+                                              size * fontScale,
                                               bold ? juce::Font::bold : juce::Font::plain));
     }
 
