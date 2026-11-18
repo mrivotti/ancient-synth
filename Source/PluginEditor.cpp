@@ -1,32 +1,15 @@
 #include "PluginEditor.h"
 #include "Presets.h"
 
-AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
-    : AudioProcessorEditor (&p),
-      synth (p),
+AncientSynthPanel::AncientSynthPanel (AncientSynthProcessor& p)
+    : synth (p),
       envGraph (p.apvts, ancient::theme::phosphor),
       mpeKeyboard (p),
       mpeZone (p)
 {
     setLookAndFeel (&laf);
 
-    // Fit the design to the primary display's usable area. Only ever shrinks, never
-    // enlarges past the design size. The margins leave room for the window frame and
-    // for the Dock, which the usable area can still include on macOS.
-    constexpr float fitMarginWidth = 40.0f;
-    constexpr float fitMarginHeight = 120.0f;
-
-    float scale = 1.0f;
-    if (auto* display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
-    {
-        const auto area = display->userBounds;
-        const float fitWidth  = (area.getWidth() - fitMarginWidth) / (float) designWidth;
-        const float fitHeight = (area.getHeight() - fitMarginHeight) / (float) designHeight;
-        scale = juce::jmin (1.0f, fitWidth, fitHeight);
-    }
-
-    // The editor itself must not be transformed, so the controls go in a scaled child.
-    // resized() sets the scale from the window width, so dragging a corner resizes everything.
+    // The controls go in a scaled child; resized() sets the scale from the panel width, so resizing scales everything.
     addAndMakeVisible (canvas);
 
     canvas.addAndMakeVisible (title);
@@ -41,6 +24,19 @@ AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
     presetName.setJustificationType (juce::Justification::centred);
     presetName.setMinimumHorizontalScale (0.6f);
     canvas.addAndMakeVisible (presetName);
+
+    // The skin picker, beside the preset name. Picking one saves the choice and lets the owner rebuild this panel.
+    for (int i = 0; i < ancient::theme::numSkins; ++i)
+        skinBox.addItem (juce::String (ancient::theme::skins[i].name), i + 1);
+    skinBox.setSelectedId (ancient::theme::currentSkin + 1, juce::dontSendNotification);
+    skinBox.setTooltip ("Skin");
+    skinBox.onChange = [this]
+    {
+        const int index = skinBox.getSelectedId() - 1;
+        if (index >= 0 && onSkinChosen)
+            onSkinChosen (index);
+    };
+    canvas.addAndMakeVisible (skinBox);
 
     // Left and right arrows step through the presets, so the editor needs the keyboard.
     setWantsKeyboardFocus (true);
@@ -286,20 +282,9 @@ AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
     addAndMakeVisible (overlay);
 
     programChanged();
-
-    // The window can be dragged to any size from 40% to 200% of the design, keeping its proportions.
-    setResizable (true, true);
-    setResizeLimits (juce::roundToInt (designWidth * minScale), juce::roundToInt (designHeight * minScale),
-                     juce::roundToInt (designWidth * maxScale), juce::roundToInt (designHeight * maxScale));
-    if (auto* c = getConstrainer())
-        c->setFixedAspectRatio ((double) designWidth / (double) designHeight);
-
-    // Set the size last: this runs resized(), which needs all children in place.
-    setSize (juce::roundToInt ((float) designWidth * scale),
-             juce::roundToInt ((float) designHeight * scale));
 }
 
-AncientSynthEditor::~AncientSynthEditor()
+AncientSynthPanel::~AncientSynthPanel()
 {
     // The look and feel is a member, so detach it before it is destroyed.
     setLookAndFeel (nullptr);
@@ -307,7 +292,7 @@ AncientSynthEditor::~AncientSynthEditor()
 
 // Follows the LFO tile's pointer: highlights the knob under it, and assigns the LFO on release.
 // Shows the synth (0) or the effects (1). Every synth control hides with the synth page.
-void AncientSynthEditor::showPage (int pageIndex)
+void AncientSynthPanel::showPage (int pageIndex)
 {
     page = pageIndex;
     const bool synthOn = pageIndex == 0;
@@ -338,7 +323,7 @@ void AncientSynthEditor::showPage (int pageIndex)
 }
 
 // Selects a source within its type. Each type keeps its own selection, so every group shows one panel.
-void AncientSynthEditor::showSource (int sourceIndex)
+void AncientSynthPanel::showSource (int sourceIndex)
 {
     // Switching panels clears every highlighted row. A chip click highlights its row after this.
     for (auto& highlight : highlightPanel)
@@ -358,9 +343,9 @@ void AncientSynthEditor::showSource (int sourceIndex)
     }
 }
 
-void AncientSynthEditor::sourceDragged (juce::Point<int> screenPos, bool dropped, int sourceIndex)
+void AncientSynthPanel::sourceDragged (juce::Point<int> screenPos, bool dropped, int sourceIndex)
 {
-    AncientSynthEditor::Knob* target = nullptr;
+    AncientSynthPanel::Knob* target = nullptr;
     for (auto* knob : modKnobs)
         if (knob->containsScreenPoint (screenPos))
         {
@@ -378,7 +363,7 @@ void AncientSynthEditor::sourceDragged (juce::Point<int> screenPos, bool dropped
 
 // A preset was loaded, from the browser, its buttons, the arrow keys or the host: show its name, and its
 // effects on the effects page. A saved preset isn't one of the effect presets, so those show as none.
-void AncientSynthEditor::programChanged()
+void AncientSynthPanel::programChanged()
 {
     const auto current = synth.getCurrentPreset();
     presetName.setText ((current.category.isEmpty() ? juce::String() : current.category + ": ") + current.name,
@@ -400,7 +385,7 @@ void AncientSynthEditor::programChanged()
 }
 
 // The left and right arrow keys do the same as the < and > buttons.
-bool AncientSynthEditor::keyPressed (const juce::KeyPress& key)
+bool AncientSynthPanel::keyPressed (const juce::KeyPress& key)
 {
     if (key.isKeyCode (juce::KeyPress::leftKey))
     {
@@ -415,12 +400,12 @@ bool AncientSynthEditor::keyPressed (const juce::KeyPress& key)
     return false;
 }
 
-void AncientSynthEditor::paint (juce::Graphics& g)
+void AncientSynthPanel::paint (juce::Graphics& g)
 {
     g.fillAll (ancient::theme::background);
 }
 
-void AncientSynthEditor::resized()
+void AncientSynthPanel::resized()
 {
     // Everything below is laid out in design coordinates; the canvas scales it to the window.
     canvas.setTransform (juce::AffineTransform::scale ((float) getWidth() / (float) designWidth));
@@ -434,6 +419,7 @@ void AncientSynthEditor::resized()
     effectsTab.setBounds (pageTabs.reduced (2, 0));
 
     title.setBounds (top.removeFromLeft (330));
+    skinBox.setBounds (top.removeFromRight (130).reduced (0, 6));
     presetName.setBounds (top.reduced (16, 6));
     area.removeFromTop (8);
 
@@ -508,4 +494,72 @@ void AncientSynthEditor::resized()
         bottomKnobs[i]->setBounds (bottom.removeFromLeft (knobWidth));
 
     overlay.setBounds (getLocalBounds());
+}
+
+// The window around the panel. It owns the size, so a rebuilt panel keeps it.
+AncientSynthEditor::AncientSynthEditor (AncientSynthProcessor& p)
+    : AudioProcessorEditor (&p), synth (p)
+{
+    constexpr int designWidth = AncientSynthPanel::designWidth, designHeight = AncientSynthPanel::designHeight;
+
+    // Open as large as the primary display's usable area allows, from a shrunk window on a small screen up to
+    // twice the design size on a big one. The margins leave room for the window frame and for the Dock,
+    // which the usable area can still include on macOS.
+    constexpr float fitMarginWidth = 40.0f;
+    constexpr float fitMarginHeight = 100.0f;
+
+    float scale = 1.0f;
+    if (auto* display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
+    {
+        const auto area = display->userBounds;
+        const float fitWidth  = (area.getWidth() - fitMarginWidth) / (float) designWidth;
+        const float fitHeight = (area.getHeight() - fitMarginHeight) / (float) designHeight;
+        scale = juce::jlimit (minScale, maxScale, juce::jmin (fitWidth, fitHeight));
+    }
+
+    buildPanel();
+
+    // The window can be dragged to any size from 40% to 200% of the design, keeping its proportions.
+    setResizable (true, true);
+    setResizeLimits (juce::roundToInt (designWidth * minScale), juce::roundToInt (designHeight * minScale),
+                     juce::roundToInt (designWidth * maxScale), juce::roundToInt (designHeight * maxScale));
+    if (auto* c = getConstrainer())
+        c->setFixedAspectRatio ((double) designWidth / (double) designHeight);
+
+    // Set the size last: this runs resized(), which needs the panel in place.
+    setSize (juce::roundToInt ((float) designWidth * scale),
+             juce::roundToInt ((float) designHeight * scale));
+}
+
+void AncientSynthEditor::buildPanel()
+{
+    ancient::theme::ensureSkin();
+    panel = std::make_unique<AncientSynthPanel> (synth);
+    addAndMakeVisible (*panel);
+    panel->setBounds (getLocalBounds());
+
+    // The picker is inside the panel that is replaced, so swap it after the call returns.
+    panel->onSkinChosen = [safe = juce::Component::SafePointer<AncientSynthEditor> (this)] (int index)
+    {
+        ancient::theme::saveSkinChoice (index);
+        juce::MessageManager::callAsync ([safe, index]
+        {
+            if (safe == nullptr)
+                return;
+            ancient::theme::applySkin (index);
+            safe->buildPanel();
+            safe->panel->grabKeyboardFocus();
+        });
+    };
+}
+
+void AncientSynthEditor::paint (juce::Graphics& g)
+{
+    g.fillAll (ancient::theme::background);
+}
+
+void AncientSynthEditor::resized()
+{
+    if (panel != nullptr)
+        panel->setBounds (getLocalBounds());
 }

@@ -10,11 +10,19 @@
 #include "Presets.h"
 #include "Theme.h"
 
-class AncientSynthEditor : public juce::AudioProcessorEditor
+// The whole interface, drawn in the current skin. Colours are read when the controls are built, so a skin change
+// builds a new panel (see AncientSynthEditor below, which owns one).
+class AncientSynthPanel : public juce::Component
 {
 public:
-    explicit AncientSynthEditor (AncientSynthProcessor&);
-    ~AncientSynthEditor() override;
+    explicit AncientSynthPanel (AncientSynthProcessor&);
+    ~AncientSynthPanel() override;
+
+    std::function<void (int skin)> onSkinChosen;   // the skin picker was used
+
+    static constexpr int browserWidth = 290;   // the preset browser down the left, plus the gap beside it
+    static constexpr int designWidth = 1500 + browserWidth;
+    static constexpr int designHeight = 1400;
 
     void paint (juce::Graphics&) override;
     bool keyPressed (const juce::KeyPress& key) override;
@@ -30,11 +38,8 @@ private:
     // The controls are laid out at this size on the canvas, then the canvas is scaled
     // down if the screen is too small for the whole window. Declared before every
     // control so the controls are destroyed first.
-    static constexpr int browserWidth = 290;   // the preset browser down the left, plus the gap beside it
-    static constexpr int designWidth = 1500 + browserWidth;
-    static constexpr int designHeight = 1400;
-    static constexpr float minScale = 0.4f, maxScale = 2.0f;
     juce::Component canvas;
+    juce::ComboBox skinBox;
 
     // Called by a source tile while it is dragged (dropped == false) and when released (dropped == true).
     using DragCallback = std::function<void (juce::Point<int> screenPos, bool dropped)>;
@@ -524,6 +529,30 @@ private:
         {
             const bool on = getToggleState();
             const auto b = getLocalBounds().toFloat().reduced (2.0f);
+
+            // Paper: rounded tabs with a round lamp. Neon: glowing pills. CRT: the square pad below.
+            if (ancient::theme::skin().button != ancient::theme::padButton)
+            {
+                const bool pill = ancient::theme::skin().button == ancient::theme::pillButton;
+                const float r = pill ? b.getHeight() * 0.5f : 4.0f;
+                if (on && pill)
+                    for (float grow : { 4.0f, 2.0f })
+                    {
+                        g.setColour (accent.withAlpha (0.16f));
+                        g.fillRoundedRectangle (b.expanded (grow), r + grow);
+                    }
+                g.setColour (on ? accent : ancient::theme::box);
+                g.fillRoundedRectangle (b, r);
+                g.setColour (on ? accent : ancient::theme::boxOutline.brighter (highlighted ? 0.6f : 0.3f));
+                g.drawRoundedRectangle (b, r, 1.6f);
+
+                g.setColour (on ? ancient::theme::background : ancient::theme::boxOutline.brighter (0.4f));
+                g.fillEllipse (juce::Rectangle<float> (7.0f, 7.0f).withCentre ({ b.getX() + (pill ? 12.0f : 10.0f), b.getCentreY() }));
+                g.setFont (ancient::theme::mono (11.0f));
+                g.setColour (on ? ancient::theme::background : ancient::theme::text.withAlpha (highlighted ? 0.9f : 0.6f));
+                g.drawText (getButtonText(), b.withTrimmedLeft (16.0f), juce::Justification::centred, false);
+                return;
+            }
 
             if (on)
             {
@@ -1971,7 +2000,7 @@ private:
                 const int note = lowNote + i;
                 const auto col = juce::Rectangle<float> (keys.getX() + i * colW, keys.getY(), colW - 1.0f, keys.getHeight());
 
-                juce::Colour fill = isBlackKey (note) ? juce::Colour (0xff050805) : juce::Colour (0xff1b2a20);
+                juce::Colour fill = isBlackKey (note) ? ancient::theme::keyBlack : ancient::theme::keyWhite;
                 if (pressed[i])
                     fill = ancient::theme::phosphor.darker (0.45f);
 
@@ -2108,6 +2137,24 @@ private:
     ancient::theme::ScanlineOverlay overlay; // drawn over everything, ignores the mouse
 
     std::vector<Knob*> modKnobs; // every knob an LFO can be dropped on
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AncientSynthPanel)
+};
+
+// What the host opens: a resizable window around one panel. Choosing a skin rebuilds the panel.
+class AncientSynthEditor : public juce::AudioProcessorEditor
+{
+public:
+    explicit AncientSynthEditor (AncientSynthProcessor& p);
+    void paint (juce::Graphics& g) override;
+    void resized() override;
+
+private:
+    void buildPanel();
+
+    static constexpr float minScale = 0.4f, maxScale = 2.0f;
+    AncientSynthProcessor& synth;
+    std::unique_ptr<AncientSynthPanel> panel;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AncientSynthEditor)
 };
