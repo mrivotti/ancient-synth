@@ -14,12 +14,12 @@ permissions:
 env:
   TARGET: AncientSynth          # CMake target prefix: <TARGET>_VST3
   BUNDLE: Ancient Synth          # name of the .vst3 bundle, without the extension
-  ZIP: AncientSynth             # prefix of the release zips
+  ZIP_NAME: AncientSynth             # prefix of the release zips
 
 jobs:
   build:
     strategy:
-      fail-fast: true
+      fail-fast: false
       matrix:
         include:
           - { platform: macOS-arm64, os: macos-15,       cmake_args: "-DCMAKE_OSX_ARCHITECTURES=arm64" }
@@ -52,21 +52,21 @@ jobs:
           mkdir -p dist
           BUNDLE_PATH="build/${TARGET}_artefacts/Release/VST3/${BUNDLE}.vst3"
           codesign --force --deep --sign - "$BUNDLE_PATH"
-          ditto -c -k --sequesterRsrc --keepParent "$BUNDLE_PATH" "dist/${ZIP}-${{ matrix.platform }}-VST3.zip"
+          ditto -c -k --sequesterRsrc --keepParent "$BUNDLE_PATH" "dist/${ZIP_NAME}-${{ matrix.platform }}-VST3.zip"
 
       - name: Package (Linux)
         if: matrix.platform == 'Linux'
         run: |
           mkdir -p dist
           cd "build/${TARGET}_artefacts/Release/VST3"
-          zip -r -y "$GITHUB_WORKSPACE/dist/${ZIP}-Linux-VST3.zip" "${BUNDLE}.vst3"
+          zip -r -y "$GITHUB_WORKSPACE/dist/${ZIP_NAME}-Linux-VST3.zip" "${BUNDLE}.vst3"
 
       - name: Package (Windows)
         if: matrix.platform == 'Windows'
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
-          Compress-Archive -Path "build/$($env:TARGET)_artefacts/Release/VST3/$($env:BUNDLE).vst3" -DestinationPath "dist/$($env:ZIP)-Windows-VST3.zip"
+          Compress-Archive -Path "build/$($env:TARGET)_artefacts/Release/VST3/$($env:BUNDLE).vst3" -DestinationPath "dist/$($env:ZIP_NAME)-Windows-VST3.zip"
 
       - uses: actions/upload-artifact@v4
         with:
