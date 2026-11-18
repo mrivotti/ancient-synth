@@ -25,7 +25,7 @@ namespace ancient::theme
     enum KnobStyle   { tickKnob, dialKnob, glowKnob };
     enum ButtonStyle { padButton, softButton, pillButton };
     enum FontKind    { monoFont, serifFont, sansFont };
-    enum PatternKind { flatPattern, paperPattern, dunePattern };
+    enum PatternKind { flatPattern, paperPattern, dunePattern, saberPattern };
 
     inline const Skin skins[] =
     {
@@ -67,6 +67,32 @@ namespace ancient::theme
           { 0xffff9a3c, 0xffe07a22, 0xffffc280, 0xffc9611a },
           0xff140a05, 0xff3d2614, 0.25f,
           glowKnob, softButton, sansFont, 1.15f, dunePattern },
+
+        // Jedi: deep-space blue, a blue saber for the lead colour, temple gold and a Mace Windu purple.
+        { "Jedi",
+          0xff0b1220, 0xff121c30, 0xff2f4f7a, 0xffe6f2ff,
+          0xff4fc3ff, 0xffffd27a, 0xffff7a7a, 0xff5ff0e0, 0xffc08cff, 0xff6f9fff,
+          { 0xffffd27a, 0xffe0b050, 0xffffe8a8 },
+          { 0xff4fc3ff, 0xff2e9bd6, 0xff9ad8ff },
+          { 0xffc08cff, 0xffa070e8, 0xffdcc0ff },
+          { 0xffff6a6a, 0xffd84a4a, 0xffffa0a0 },
+          { 0xff5fff8a, 0xff3ed06a, 0xffa0ffc0 },
+          { 0xffffb04a, 0xffe8902a, 0xffffd08a, 0xffc9701a },
+          0xff060a14, 0xff1c2a44, 0.15f,
+          glowKnob, pillButton, sansFont, 1.15f, saberPattern },
+
+        // Sith: near-black with a blood-red saber, ember orange, dark-side violet and cold steel.
+        { "Sith",
+          0xff0a0506, 0xff170a0c, 0xff5a1a1e, 0xfff0d8d8,
+          0xffff2a35, 0xffff8a3a, 0xffff4a5a, 0xffb060ff, 0xff8a3aff, 0xff7a7aa0,
+          { 0xffff3a3a, 0xffd82a2a, 0xffff7a6a },
+          { 0xffb0b8d0, 0xff8a94b0, 0xffd8dcea },
+          { 0xffb060ff, 0xff8a3aff, 0xffd09aff },
+          { 0xffff2a5a, 0xffd81a48, 0xffff7a98 },
+          { 0xffff8a3a, 0xffd86a22, 0xffffb078 },
+          { 0xffff5a2a, 0xffd83a1a, 0xffff8a68, 0xffa82a14 },
+          0xff050203, 0xff2a1014, 0.35f,
+          tickKnob, padButton, monoFont, 1.2f, saberPattern },
     };
     inline constexpr int numSkins = (int) (sizeof (skins) / sizeof (skins[0]));
 
@@ -150,6 +176,17 @@ namespace ancient::theme
             for (float y = b.getY() + 7.0f; y < b.getBottom(); y += 9.0f)
                 g.drawHorizontalLine ((int) y, b.getX(), b.getRight());
         }
+        else if (kind == saberPattern)
+        {
+            // A dark panel lit from one edge by the saber colour, with fine vertical hologram lines.
+            const auto glow = phosphor;
+            g.setGradientFill (juce::ColourGradient (base.interpolatedWith (glow, 0.10f), b.getX(), b.getY(),
+                                                     base.darker (0.2f), b.getRight(), b.getBottom(), false));
+            g.fillRect (b);
+            g.setColour (glow.withAlpha (0.05f));
+            for (float x = b.getX() + 3.0f; x < b.getRight(); x += 5.0f)
+                g.drawVerticalLine ((int) x, b.getY(), b.getBottom());
+        }
         else
         {
             g.setGradientFill (juce::ColourGradient (base.brighter (0.10f), b.getTopLeft(),
@@ -190,6 +227,32 @@ namespace ancient::theme
                 g.drawVerticalLine ((int) x, 0.0f, b.getHeight());
             for (float y = 0.0f; y < b.getHeight(); y += 24.0f)
                 g.drawHorizontalLine ((int) y, 0.0f, b.getWidth());
+            return;
+        }
+
+        if (kind == saberPattern)
+        {
+            // Dark space, a saber-coloured haze rising from the bottom edge and a hex-ish grid fading out upwards.
+            g.setGradientFill (juce::ColourGradient (background.darker (0.3f), 0.0f, 0.0f,
+                                                     background.interpolatedWith (phosphor, 0.18f), 0.0f, b.getHeight(), false));
+            g.fillRect (b);
+            for (float y = 0.0f; y < b.getHeight(); y += 20.0f)
+            {
+                g.setColour (phosphor.withAlpha (0.10f * (y / b.getHeight())));
+                g.drawHorizontalLine ((int) y, 0.0f, b.getWidth());
+            }
+            for (float x = 0.0f; x < b.getWidth(); x += 20.0f)
+            {
+                g.setGradientFill (juce::ColourGradient (phosphor.withAlpha (0.0f), x, 0.0f,
+                                                         phosphor.withAlpha (0.10f), x, b.getHeight(), false));
+                g.fillRect (x, 0.0f, 1.0f, b.getHeight());
+            }
+            // The blade: a bright core with a soft halo along the very bottom.
+            for (float w : { 18.0f, 10.0f, 4.0f })
+            {
+                g.setColour (phosphor.withAlpha (w > 5.0f ? 0.10f : 0.55f));
+                g.fillRect (0.0f, b.getHeight() - w, b.getWidth(), w);
+            }
             return;
         }
 
