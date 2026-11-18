@@ -160,7 +160,8 @@ public:
                 {
                     const float spread = voices > 1 ? 2.0f * (float) u / (float) (voices - 1) - 1.0f : 0.0f;
                     const double ratio = std::pow (2.0, spread * detune / 1200.0);
-                    const double ph    = std::fmod (x * ratio + 0.618034 * u + 0.137 * osc, 1.0);
+                    // Every voice starts at phase 0, so the picture starts at the start of the wave.
+                    const double ph    = std::fmod (x * ratio, 1.0);
                     sum += oscSample (wave, ph, 0.01);
                 }
 

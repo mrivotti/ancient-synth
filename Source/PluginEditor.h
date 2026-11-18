@@ -524,9 +524,9 @@ private:
               waveId (ancient::oscId (oscIndex, "wave")),
               tableId (ancient::oscId (oscIndex, "table"))
         {
-            waveButton.setButtonText ("WAVE");
-            wavetableButton.setButtonText ("TABLE");
-            noiseButton.setButtonText ("NOISE");
+            waveButton.setButtonText ("WAV");   // short, the column is narrow
+            wavetableButton.setButtonText ("TAB");
+            noiseButton.setButtonText ("NOI");
             for (auto* button : { &waveButton, &wavetableButton, &noiseButton })
             {
                 button->setClickingTogglesState (true);
@@ -708,12 +708,12 @@ private:
 
             // The knobs and dropdowns have fixed sizes, the same as the filter's; the graph takes what is left,
             // so a taller window makes the graph bigger, not the knobs.
-            constexpr int knobRowHeight = 100, routeHeight = 44, fmHeight = 84, gap = 4, pickerHeight = 44, sideWidth = 150;
+            constexpr int knobRowHeight = 100, routeHeight = 44, fmHeight = 84, gap = 4, pickerHeight = 44;
             const int graphHeight = b.getHeight() - routeHeight - fmHeight - 2 * knobRowHeight - 3 * gap;
 
             // The graph, and to its right the wave type (the buttons and the dropdown) above the Position knob.
             auto graphRow = b.removeFromTop (graphHeight).reduced (0, 3);
-            auto side = graphRow.removeFromRight (sideWidth);
+            auto side = graphRow.removeFromRight (graphRow.getWidth() * 33 / 100);   // the graph has about 70% of the row (67%)
             graphRow.removeFromRight (gap);
             source.setBounds (side.removeFromTop (pickerHeight));
             side.removeFromTop (gap);
@@ -2054,7 +2054,7 @@ private:
     int page = 0;  // 0 synth, 1 effects
     void showPage (int pageIndex);
     std::function<void (const juce::String& paramId)> highlightPanel[ancient::numSources];  // highlights a knob's row
-    int typeSelection[3] { 0, 0, 0 };  // which source of each type is shown, counted within the type
+    int typeSelection[numTypes] {};  // which source of each type is shown, counted within the type
     MpeKeyboard mpeKeyboard;
     MpeZone mpeZone;
     std::unique_ptr<VoicePanel> voicePanel;
