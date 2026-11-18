@@ -195,20 +195,23 @@ private:
             // Background glows in the section colour as the value rises.
             ancient::theme::fillSurface (g, b, ancient::theme::box.interpolatedWith (accent, 0.04f + 0.30f * v));
             g.setColour (ancient::theme::boxOutline.interpolatedWith (accent, 0.15f + 0.6f * v));
-            g.drawRect (b, 1.0f);
+            ancient::theme::outlineSurface (g, b, 1.0f);
 
-            // Corner brackets in the section colour, brighter at high values.
-            g.setColour (accent.withAlpha (0.85f + 0.15f * v));
-            const float len = 9.0f, thick = 2.0f;
-            const auto r = b.reduced (3.0f);
-            g.drawLine (r.getX(), r.getY(), r.getX() + len, r.getY(), thick);
-            g.drawLine (r.getX(), r.getY(), r.getX(), r.getY() + len, thick);
-            g.drawLine (r.getRight(), r.getY(), r.getRight() - len, r.getY(), thick);
-            g.drawLine (r.getRight(), r.getY(), r.getRight(), r.getY() + len, thick);
-            g.drawLine (r.getX(), r.getBottom(), r.getX() + len, r.getBottom(), thick);
-            g.drawLine (r.getX(), r.getBottom(), r.getX(), r.getBottom() - len, thick);
-            g.drawLine (r.getRight(), r.getBottom(), r.getRight() - len, r.getBottom(), thick);
-            g.drawLine (r.getRight(), r.getBottom(), r.getRight(), r.getBottom() - len, thick);
+            if (ancient::theme::squareCorners())   // brackets suit square corners only
+            {
+                // Corner brackets in the section colour, brighter at high values.
+                g.setColour (accent.withAlpha (0.85f + 0.15f * v));
+                const float len = 9.0f, thick = 2.0f;
+                const auto r = b.reduced (3.0f);
+                g.drawLine (r.getX(), r.getY(), r.getX() + len, r.getY(), thick);
+                g.drawLine (r.getX(), r.getY(), r.getX(), r.getY() + len, thick);
+                g.drawLine (r.getRight(), r.getY(), r.getRight() - len, r.getY(), thick);
+                g.drawLine (r.getRight(), r.getY(), r.getRight(), r.getY() + len, thick);
+                g.drawLine (r.getX(), r.getBottom(), r.getX() + len, r.getBottom(), thick);
+                g.drawLine (r.getX(), r.getBottom(), r.getX(), r.getBottom() - len, thick);
+                g.drawLine (r.getRight(), r.getBottom(), r.getRight() - len, r.getBottom(), thick);
+                g.drawLine (r.getRight(), r.getBottom(), r.getRight(), r.getBottom() - len, thick);
+            }
 
             // Value bar along the bottom edge.
             auto bar = b.reduced (6.0f, 0.0f).withY (b.getBottom() - 6.0f).withHeight (3.0f);
@@ -530,7 +533,18 @@ private:
             const bool on = getToggleState();
             const auto b = getLocalBounds().toFloat().reduced (2.0f);
 
-            // Paper and Dune: rounded tabs with a round lamp. CRT: the square pad below.
+            // Dune: a chiselled slab with a jewel lamp.
+            if (ancient::theme::skin().button == ancient::theme::chiselButton)
+            {
+                ancient::theme::drawChiselPad (g, b, on, accent, highlighted);
+                ancient::theme::drawSunLamp (g, juce::Rectangle<float> (9.0f, 9.0f).withCentre ({ b.getX() + 12.0f, b.getCentreY() }), on, accent);
+                g.setFont (ancient::theme::mono (11.0f));
+                g.setColour (on ? ancient::theme::background : ancient::theme::text.withAlpha (highlighted ? 0.9f : 0.6f));
+                g.drawText (getButtonText(), b.withTrimmedLeft (16.0f), juce::Justification::centred, false);
+                return;
+            }
+
+            // Paper and Water: rounded tabs with a round lamp. CRT: the square pad below.
             if (ancient::theme::skin().button != ancient::theme::padButton)
             {
                 const bool pill = ancient::theme::skin().button == ancient::theme::pillButton;
@@ -759,7 +773,7 @@ private:
             const auto b = getLocalBounds().toFloat().reduced (1.0f);
             ancient::theme::fillSurface (g, b, ancient::theme::box.interpolatedWith (sectionColour, 0.10f));
             g.setColour (sectionColour.withAlpha (0.75f));
-            g.drawRect (b, 1.5f);
+            ancient::theme::outlineSurface (g, b, 1.5f);
         }
 
         void resized() override
@@ -890,7 +904,7 @@ private:
             const auto b = getLocalBounds().toFloat().reduced (1.0f);
             ancient::theme::fillSurface (g, b, ancient::theme::box.interpolatedWith (sectionColour, 0.10f));
             g.setColour (sectionColour.withAlpha (0.75f));
-            g.drawRect (b, 1.5f);
+            ancient::theme::outlineSurface (g, b, 1.5f);
         }
 
         void resized() override
@@ -1186,7 +1200,7 @@ private:
             const auto b = getLocalBounds().toFloat().reduced (1.0f);
             ancient::theme::fillSurface (g, b, ancient::theme::box.interpolatedWith (ancient::theme::lfoColour (lfo), 0.07f));
             g.setColour (ancient::theme::boxOutline);
-            g.drawRect (b, 1.0f);
+            ancient::theme::outlineSurface (g, b, 1.0f);
         }
 
         void resized() override
@@ -1506,7 +1520,7 @@ private:
             const auto b = getLocalBounds().toFloat().reduced (1.0f);
             ancient::theme::fillSurface (g, b, ancient::theme::box.interpolatedWith (colour, 0.07f));
             g.setColour (ancient::theme::boxOutline);
-            g.drawRect (b, 1.0f);
+            ancient::theme::outlineSurface (g, b, 1.0f);
         }
 
         void resized() override
@@ -1656,7 +1670,7 @@ private:
             const auto b = getLocalBounds().toFloat().reduced (1.0f);
             ancient::theme::fillSurface (g, b, ancient::theme::box.interpolatedWith (accent, 0.07f));
             g.setColour (ancient::theme::boxOutline);
-            g.drawRect (b, 1.0f);
+            ancient::theme::outlineSurface (g, b, 1.0f);
         }
 
         void resized() override
@@ -1833,7 +1847,7 @@ private:
             const auto b = getLocalBounds().toFloat().reduced (1.0f);
             ancient::theme::fillSurface (g, b, ancient::theme::box.interpolatedWith (ancient::theme::amber, 0.07f));
             g.setColour (ancient::theme::boxOutline);
-            g.drawRect (b, 1.0f);
+            ancient::theme::outlineSurface (g, b, 1.0f);
         }
 
         void resized() override
@@ -1890,7 +1904,7 @@ private:
             const auto b = getLocalBounds().toFloat().reduced (1.0f);
             ancient::theme::fillSurface (g, b, ancient::theme::box.interpolatedWith (ancient::theme::cyan, 0.10f));
             g.setColour (ancient::theme::cyan.withAlpha (0.75f));
-            g.drawRect (b, 1.5f);
+            ancient::theme::outlineSurface (g, b, 1.5f);
         }
 
         void resized() override
