@@ -5,59 +5,114 @@
 // Visual theme, matching ancient-fx: an old, bugged, glitching CRT terminal.
 namespace ancient::theme
 {
-    inline const juce::Colour background { 0xff070a06 };
-    inline const juce::Colour box        { 0xff0f1810 };
-    inline const juce::Colour boxOutline { 0xff2d4d36 };
-    inline const juce::Colour text       { 0xffc8ffd4 };
-    // Every section accent is set to the same lightness (OKLab L 0.78), so no section looks brighter than another.
-    inline const juce::Colour phosphor   { 0xff51d674 }; // title, envelope, master
-    inline const juce::Colour amber      { 0xfff3a52a }; // MPE finger 1
-    inline const juce::Colour glitch     { 0xffff93a0 }; // MPE finger 3, title glitch
-    inline const juce::Colour cyan       { 0xff00cfde }; // MPE finger 2, MPE knobs
-    inline const juce::Colour purple     { 0xffc7a2ff }; // LFO 1
-    inline const juce::Colour blue       { 0xff94b6ff }; // LFO 2
+    // A skin is a complete palette. The colours below are plain variables that applySkin() overwrites,
+    // so everything that reads them follows the current skin the next time it is built or painted.
+    struct Skin
+    {
+        const char* name;
+        juce::uint32 background, box, boxOutline, text;
+        juce::uint32 phosphor, amber, glitch, cyan, purple, blue;   // phosphor: title, envelope, master
+        juce::uint32 wave[3], filter[3], lfo[3], random[3], adsr[3], macro[4];
+        juce::uint32 keyBlack, keyWhite;
+        float overlay;   // strength of the scanlines and vignette, 0 for none
+    };
+
+    inline const Skin skins[] =
+    {
+        // The original: an old, bugged, glitching CRT terminal. Every accent has the same lightness (OKLab L 0.78).
+        { "CRT",
+          0xff070a06, 0xff0f1810, 0xff2d4d36, 0xffc8ffd4,
+          0xff51d674, 0xfff3a52a, 0xffff93a0, 0xff00cfde, 0xffc7a2ff, 0xff94b6ff,
+          { 0xffff9b55, 0xffddb200, 0xffff977f },
+          { 0xff26d4b4, 0xff17d1d1, 0xff87bfe5 },
+          { 0xffc7a2ff, 0xffa67cf0, 0xffe2d0ff },
+          { 0xffff5a5a, 0xffd13a4c, 0xffff9090 },
+          { 0xff51d674, 0xff2ea35c, 0xffa6f2c0 },
+          { 0xffffa63d, 0xffe8892a, 0xffffc980, 0xffd9772b },
+          0xff050805, 0xff1b2a20, 1.0f },
+
+        // Light: warm paper, ink text, the same hues darkened so they read on a pale ground. No scanlines.
+        { "Paper",
+          0xffe9e6dc, 0xfff6f3ea, 0xff9a9686, 0xff1f2a22,
+          0xff1f8f45, 0xffb5710a, 0xffc2394f, 0xff00808c, 0xff7a4fd0, 0xff3a63c9,
+          { 0xffc2561b, 0xff9a7a00, 0xffc2483a },
+          { 0xff0e8f7a, 0xff0b8a99, 0xff3c78a8 },
+          { 0xff7a4fd0, 0xff5f35b8, 0xff9a78e0 },
+          { 0xffc4272e, 0xff9e1f33, 0xffd4545a },
+          { 0xff1f8f45, 0xff17713a, 0xff40a870 },
+          { 0xffc26a00, 0xffa8560f, 0xffd48a30 },
+          0xff2a2d28, 0xffd8d3c4, 0.0f },
+
+        // Colourful: a deep violet ground with saturated neon sections and a faint scanline.
+        { "Neon",
+          0xff12081f, 0xff1d0f33, 0xff5b2a8c, 0xfff4eaff,
+          0xff39ff88, 0xffffc233, 0xffff4fa3, 0xff2ee6ff, 0xffb26bff, 0xff5c8dff,
+          { 0xffff4fa3, 0xffffe033, 0xffff8a3d },
+          { 0xff2ee6ff, 0xff39ff88, 0xff5c8dff },
+          { 0xffb26bff, 0xff8f5bff, 0xffd9b3ff },
+          { 0xffff4f6a, 0xffff2e93, 0xffff8fa8 },
+          { 0xff39ff88, 0xff7dff3d, 0xffa6ffd0 },
+          { 0xffffb02e, 0xffff8a1f, 0xffffd166, 0xffff6a3d },
+          0xff0a0414, 0xff3a2060, 0.4f },
+    };
+    inline constexpr int numSkins = (int) (sizeof (skins) / sizeof (skins[0]));
+
+    inline juce::Colour background, box, boxOutline, text;
+    inline juce::Colour phosphor, amber, glitch, cyan, purple, blue;
+    inline juce::Colour keyBlack, keyWhite;
+    inline float overlayStrength = 1.0f;
+    inline int currentSkin = -1;
+
+    inline const Skin& skin() { return skins[juce::jlimit (0, numSkins - 1, currentSkin)]; }
+
+    inline void applySkin (int index)
+    {
+        currentSkin = juce::jlimit (0, numSkins - 1, index);
+        const auto& k = skins[currentSkin];
+        background = juce::Colour (k.background);  box = juce::Colour (k.box);
+        boxOutline = juce::Colour (k.boxOutline);  text = juce::Colour (k.text);
+        phosphor = juce::Colour (k.phosphor);      amber = juce::Colour (k.amber);
+        glitch = juce::Colour (k.glitch);          cyan = juce::Colour (k.cyan);
+        purple = juce::Colour (k.purple);          blue = juce::Colour (k.blue);
+        keyBlack = juce::Colour (k.keyBlack);      keyWhite = juce::Colour (k.keyWhite);
+        overlayStrength = k.overlay;
+    }
+
+    // The chosen skin is a user preference shared by every instance, so it lives in a small file, not in the session.
+    inline juce::File skinFile()
+    {
+        return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+                   .getChildFile ("Ancient Synth").getChildFile ("skin.txt");
+    }
+
+    inline int loadSkinChoice()
+    {
+        const auto file = skinFile();
+        return file.existsAsFile() ? juce::jlimit (0, numSkins - 1, file.loadFileAsString().trim().getIntValue()) : 0;
+    }
+
+    inline void saveSkinChoice (int index)
+    {
+        const auto file = skinFile();
+        file.getParentDirectory().createDirectory();
+        file.replaceWithText (juce::String (index));
+    }
+
+    // Applies the saved skin the first time anything asks for colours.
+    inline void ensureSkin()
+    {
+        if (currentSkin < 0)
+            applySkin (loadSkinChoice());
+    }
 
     // Waves are warm (amber, orange, gold); filters are cool (teal, cyan, pale aqua).
-    inline juce::Colour waveColour (int wave)
-    {
-        const juce::Colour colours[] { juce::Colour (0xffff9b55), juce::Colour (0xffddb200), juce::Colour (0xffff977f) };
-        return colours[wave % 3];
-    }
-
-    inline juce::Colour filterColour (int filter)
-    {
-        const juce::Colour colours[] { juce::Colour (0xff26d4b4), juce::Colour (0xff17d1d1), juce::Colour (0xff87bfe5) };
-        return colours[filter % 3];
-    }
-
-    // Each LFO's accent: purple, blue and green. None of them is a wave colour.
-    // LFOs, 1 to 3: tones of purple.
-    inline juce::Colour lfoColour (int lfo)
-    {
-        const juce::Colour colours[] { juce::Colour (0xffc7a2ff), juce::Colour (0xffa67cf0), juce::Colour (0xffe2d0ff) };
-        return colours[lfo % 3];
-    }
-
-    // Random sources, 1 to 3: tones of red.
-    inline juce::Colour randomColour (int i)
-    {
-        const juce::Colour colours[] { juce::Colour (0xffff5a5a), juce::Colour (0xffd13a4c), juce::Colour (0xffff9090) };
-        return colours[i % 3];
-    }
-
-    // ADSR sources, 1 to 3: tones of green.
-    inline juce::Colour adsrColour (int i)
-    {
-        const juce::Colour colours[] { juce::Colour (0xff51d674), juce::Colour (0xff2ea35c), juce::Colour (0xffa6f2c0) };
-        return colours[i % 3];
-    }
-
-    // Macros, 1 to 4: tones of orange.
-    inline juce::Colour macroColour (int i)
-    {
-        const juce::Colour colours[] { juce::Colour (0xffffa63d), juce::Colour (0xffe8892a), juce::Colour (0xffffc980), juce::Colour (0xffd9772b) };
-        return colours[i % 4];
-    }
+    inline juce::Colour waveColour (int wave)   { return juce::Colour (skin().wave[wave % 3]); }
+    inline juce::Colour filterColour (int i)    { return juce::Colour (skin().filter[i % 3]); }
+    // LFOs, 1 to 3: tones of purple. Random sources: tones of red. ADSRs: tones of green. Macros, 1 to 4: tones of orange.
+    inline juce::Colour lfoColour (int i)       { return juce::Colour (skin().lfo[i % 3]); }
+    inline juce::Colour randomColour (int i)    { return juce::Colour (skin().random[i % 3]); }
+    inline juce::Colour adsrColour (int i)      { return juce::Colour (skin().adsr[i % 3]); }
+    inline juce::Colour macroColour (int i)     { return juce::Colour (skin().macro[i % 4]); }
 
     // Every text size in the interface goes through this, so the whole UI's type can be scaled in one place.
     inline constexpr float fontScale = 1.2f;
@@ -266,23 +321,26 @@ namespace ancient::theme
         void paint (juce::Graphics& g) override
         {
             const auto b = getLocalBounds();
+            const float strength = overlayStrength;
+            if (strength <= 0.0f)
+                return;
 
             // Vignette: darker towards the corners.
             juce::ColourGradient vignette (juce::Colours::transparentBlack, b.getCentre().toFloat(),
-                                           juce::Colours::black.withAlpha (0.55f), b.getBottomRight().toFloat(),
+                                           juce::Colours::black.withAlpha (0.55f * strength), b.getBottomRight().toFloat(),
                                            true);
             g.setGradientFill (vignette);
             g.fillRect (b);
 
             // Scanlines, flickering slightly.
-            g.setColour (juce::Colours::black.withAlpha (flicker));
+            g.setColour (juce::Colours::black.withAlpha (flicker * strength));
             for (int y = 0; y < b.getHeight(); y += 3)
                 g.fillRect (0, y, b.getWidth(), 1);
 
             // Occasional rolling bar, like a bad CRT refresh.
             if (random.nextFloat() < 0.04f)
             {
-                g.setColour (phosphor.withAlpha (0.05f));
+                g.setColour (phosphor.withAlpha (0.05f * strength));
                 g.fillRect (0, random.nextInt (juce::jmax (1, b.getHeight())), b.getWidth(), 8);
             }
         }

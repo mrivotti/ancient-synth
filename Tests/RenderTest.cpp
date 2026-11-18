@@ -1,7 +1,7 @@
 // Offline tests. They run the real processor, no host needed.
 //
 //   AncientSynthTests              run every check
-//   AncientSynthTests --snapshot=file.png [--tab=EFFECTS] [--preset=N] [--user=Name] [--search=text]   draw the editor to a PNG
+//   AncientSynthTests --snapshot=file.png [--tab=EFFECTS] [--preset=N] [--user=Name] [--search=text] [--skin=N]   draw the editor to a PNG
 //   AncientSynthTests --dump-presets=file   write every preset's parameter values to a file, to compare versions
 //   AncientSynthTests --headroom   play a six-note chord at full velocity through every preset and report which reach the clipper
 //   AncientSynthTests --loudness   print each preset's loudness, and the master that would hit the target
@@ -2421,7 +2421,7 @@ int main (int argc, char** argv)
     for (int i = 1; i < argc; ++i)
         if (juce::String (argv[i]).startsWith ("--tab="))
             tab = juce::String (argv[i]).fromFirstOccurrenceOf ("=", false, false);
-    int presetNumber = 0;
+    int presetNumber = 0, skinNumber = 0;
     juce::String userName, searchText;
     for (int i = 1; i < argc; ++i)
     {
@@ -2429,7 +2429,9 @@ int main (int argc, char** argv)
         if (arg.startsWith ("--preset="))  presetNumber = arg.fromFirstOccurrenceOf ("=", false, false).getIntValue();
         if (arg.startsWith ("--user="))    userName = arg.fromFirstOccurrenceOf ("=", false, false);
         if (arg.startsWith ("--search="))  searchText = arg.fromFirstOccurrenceOf ("=", false, false);
+        if (arg.startsWith ("--skin="))    skinNumber = arg.fromFirstOccurrenceOf ("=", false, false).getIntValue();
     }
+    ancient::theme::applySkin (skinNumber);   // the tests never read the saved skin, so they are the same on every machine
     for (int i = 1; i < argc; ++i)
         if (juce::String (argv[i]).startsWith ("--snapshot="))
             return runSnapshot (juce::File (juce::String (argv[i]).fromFirstOccurrenceOf ("=", false, false)), tab, presetNumber, userName, searchText);
