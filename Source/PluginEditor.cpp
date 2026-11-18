@@ -412,14 +412,16 @@ void AncientSynthPanel::resized()
     canvas.setBounds (0, 0, designWidth, designHeight);
     auto area = canvas.getLocalBounds().reduced (12);
 
-    // Top row: the glitching title on the left, the tabs on the right, and the loaded preset's name between.
+    // Top row: the title as wide as the preset browser below it, the skin picker beside it, then the loaded
+    // preset's name, and the page tabs on the right.
     auto top = area.removeFromTop (44);
-    auto pageTabs = top.removeFromRight (250).reduced (0, 6);
-    synthTab.setBounds (pageTabs.removeFromLeft (120).reduced (2, 0));
-    effectsTab.setBounds (pageTabs.reduced (2, 0));
+    title.setBounds (top.removeFromLeft (browserWidth - 10));
+    top.removeFromLeft (10);
+    skinBox.setBounds (top.removeFromLeft (150).reduced (0, 6));
 
-    title.setBounds (top.removeFromLeft (330));
-    skinBox.setBounds (top.removeFromRight (130).reduced (0, 6));
+    auto pageTabs = top.removeFromRight (260).withTrimmedTop (10);
+    synthTab.setBounds (pageTabs.removeFromLeft (130).reduced (2, 0));
+    effectsTab.setBounds (pageTabs.reduced (2, 0));
     presetName.setBounds (top.reduced (16, 6));
     area.removeFromTop (8);
 
@@ -452,7 +454,7 @@ void AncientSynthPanel::resized()
         auto tabRow = lfoColumn.removeFromTop (tabHeight);
         const int tabWidth = tabRow.getWidth() / countOfType (t);
         for (int k = 0; k < countOfType (t); ++k)
-            sourceTabs[firstOfType (t) + k].setBounds (tabRow.removeFromLeft (tabWidth).reduced (2, 0));
+            sourceTabs[firstOfType (t) + k].setBounds (tabRow.removeFromLeft (tabWidth).reduced (1, 0));
         lfoColumn.removeFromTop (tabsGap);
 
         const auto panelArea = lfoColumn.removeFromTop (panelHeight);
