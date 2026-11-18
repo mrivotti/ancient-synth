@@ -19,11 +19,13 @@ namespace ancient::theme
         int button;      // ButtonStyle: the on/off pads, the tabs and the drop-downs
         int font;        // FontKind
         float fontScale; // every text size is multiplied by this
+        int pattern;     // PatternKind: the gradient and texture behind the window and on the panels
     };
 
     enum KnobStyle   { tickKnob, dialKnob, glowKnob };
     enum ButtonStyle { padButton, softButton, pillButton };
     enum FontKind    { monoFont, serifFont, sansFont };
+    enum PatternKind { flatPattern, paperPattern, dunePattern };
 
     inline const Skin skins[] =
     {
@@ -38,33 +40,33 @@ namespace ancient::theme
           { 0xff51d674, 0xff2ea35c, 0xffa6f2c0 },
           { 0xffffa63d, 0xffe8892a, 0xffffc980, 0xffd9772b },
           0xff050805, 0xff1b2a20, 1.0f,
-          tickKnob, padButton, monoFont, 1.2f },
+          tickKnob, padButton, monoFont, 1.2f, flatPattern },
 
-        // Light: warm paper, ink text, the same hues darkened so they read on a pale ground. No scanlines.
+        // Light: aged parchment and sepia ink, with ink-blue titles and vermilion stamps. No scanlines.
         { "Paper",
-          0xffe9e6dc, 0xfff6f3ea, 0xff9a9686, 0xff1f2a22,
-          0xff1f8f45, 0xffb5710a, 0xffc2394f, 0xff00808c, 0xff7a4fd0, 0xff3a63c9,
-          { 0xffc2561b, 0xff9a7a00, 0xffc2483a },
-          { 0xff0e8f7a, 0xff0b8a99, 0xff3c78a8 },
-          { 0xff7a4fd0, 0xff5f35b8, 0xff9a78e0 },
-          { 0xffc4272e, 0xff9e1f33, 0xffd4545a },
-          { 0xff1f8f45, 0xff17713a, 0xff40a870 },
-          { 0xffc26a00, 0xffa8560f, 0xffd48a30 },
-          0xff2a2d28, 0xffd8d3c4, 0.0f,
-          dialKnob, softButton, serifFont, 1.25f },
+          0xffefe4cc, 0xfffaf1dc, 0xff8c7a5a, 0xff2b2118,
+          0xff24478a, 0xffa86a10, 0xffb8322a, 0xff1d7a84, 0xff7a4a8c, 0xff2f5aa8,
+          { 0xffb8501a, 0xff8f6f00, 0xffb8322a },
+          { 0xff1d7a84, 0xff2a6f9c, 0xff4a8c8c },
+          { 0xff7a4a8c, 0xff5c3470, 0xff9a70a8 },
+          { 0xffb8322a, 0xff8f2230, 0xffcc5a48 },
+          { 0xff3f7a3a, 0xff2f5f2c, 0xff6a9a58 },
+          { 0xffc26a00, 0xffa8560f, 0xffd48a30, 0xff8f4a14 },
+          0xff2b2118, 0xffe6d8b8, 0.0f,
+          dialKnob, softButton, serifFont, 1.25f, paperPattern },
 
-        // Colourful: a deep violet ground with saturated neon sections and a faint scanline.
-        { "Neon",
-          0xff12081f, 0xff1d0f33, 0xff5b2a8c, 0xfff4eaff,
-          0xff39ff88, 0xffffc233, 0xffff4fa3, 0xff2ee6ff, 0xffb26bff, 0xff5c8dff,
-          { 0xffff4fa3, 0xffffe033, 0xffff8a3d },
-          { 0xff2ee6ff, 0xff39ff88, 0xff5c8dff },
-          { 0xffb26bff, 0xff8f5bff, 0xffd9b3ff },
-          { 0xffff4f6a, 0xffff2e93, 0xffff8fa8 },
-          { 0xff39ff88, 0xff7dff3d, 0xffa6ffd0 },
-          { 0xffffb02e, 0xffff8a1f, 0xffffd166, 0xffff6a3d },
-          0xff0a0414, 0xff3a2060, 0.4f,
-          glowKnob, pillButton, sansFont, 1.15f },
+        // Dune: a sun-baked dusk. Dark rust-brown sand, spice orange and gold, and the blue of Fremen eyes against it.
+        { "Dune",
+          0xff1a0f08, 0xff2b1a0e, 0xff6b4423, 0xfff2d9a8,
+          0xffff9a3c, 0xffe8b04a, 0xffe0603f, 0xff4fb8ff, 0xffc79ad0, 0xff6f9fd8,
+          { 0xffe8b04a, 0xffd48a3a, 0xfff0cf80 },
+          { 0xff4fb8ff, 0xff2e8fd6, 0xff9ad4f2 },
+          { 0xffc79ad0, 0xffa874b8, 0xffe0c4e8 },
+          { 0xffe0603f, 0xffbf4528, 0xffff9a7a },
+          { 0xff9cc47a, 0xff739e58, 0xffc4e0a8 },
+          { 0xffff9a3c, 0xffe07a22, 0xffffc280, 0xffc9611a },
+          0xff140a05, 0xff3d2614, 0.25f,
+          glowKnob, softButton, sansFont, 1.15f, dunePattern },
     };
     inline constexpr int numSkins = (int) (sizeof (skins) / sizeof (skins[0]));
 
@@ -124,6 +126,98 @@ namespace ancient::theme
     inline juce::Colour randomColour (int i)    { return juce::Colour (skin().random[i % 3]); }
     inline juce::Colour adsrColour (int i)      { return juce::Colour (skin().adsr[i % 3]); }
     inline juce::Colour macroColour (int i)     { return juce::Colour (skin().macro[i % 4]); }
+
+    // A panel surface: flat on CRT; a ruled-paper gradient on Paper; a sunlit slope with sand ripples on Dune.
+    // `base` is the flat colour the panel would have had.
+    inline void fillSurface (juce::Graphics& g, juce::Rectangle<float> b, juce::Colour base)
+    {
+        const int kind = skin().pattern;
+        if (kind == flatPattern)
+        {
+            g.setColour (base);
+            g.fillRect (b);
+            return;
+        }
+
+        g.saveState();
+        g.reduceClipRegion (b.getSmallestIntegerContainer());
+        if (kind == paperPattern)
+        {
+            g.setGradientFill (juce::ColourGradient (base.brighter (0.05f), b.getTopLeft(),
+                                                     base.interpolatedWith (juce::Colour (0xffd8c49a), 0.35f), b.getBottomRight(), false));
+            g.fillRect (b);
+            g.setColour (juce::Colour (0xff5a7aa8).withAlpha (0.10f));   // faint blue ruled lines
+            for (float y = b.getY() + 7.0f; y < b.getBottom(); y += 9.0f)
+                g.drawHorizontalLine ((int) y, b.getX(), b.getRight());
+        }
+        else
+        {
+            g.setGradientFill (juce::ColourGradient (base.brighter (0.10f), b.getTopLeft(),
+                                                     base.darker (0.25f), b.getBottomLeft(), false));
+            g.fillRect (b);
+            g.setColour (juce::Colour (0xffe8b04a).withAlpha (0.045f));   // wind ripples in the sand
+            for (float y = b.getY() + 4.0f; y < b.getBottom() + 12.0f; y += 7.0f)
+            {
+                juce::Path ripple;
+                ripple.startNewSubPath (b.getX(), y);
+                for (float x = b.getX(); x <= b.getRight(); x += 6.0f)
+                    ripple.lineTo (x, y + 2.5f * std::sin (x * 0.07f + y * 0.35f));
+                g.strokePath (ripple, juce::PathStrokeType (1.0f));
+            }
+        }
+        g.restoreState();
+    }
+
+    // The window behind everything.
+    inline void paintBackdrop (juce::Graphics& g, juce::Rectangle<float> b)
+    {
+        const int kind = skin().pattern;
+        if (kind == flatPattern)
+        {
+            g.fillAll (background);
+            return;
+        }
+
+        if (kind == paperPattern)
+        {
+            // A warm pool of light in the middle, darkening to old, sun-stained edges, over a pale graph grid.
+            g.setGradientFill (juce::ColourGradient (background.brighter (0.06f), b.getCentre(),
+                                                     background.interpolatedWith (juce::Colour (0xffb89c68), 0.55f),
+                                                     b.getTopLeft(), true));
+            g.fillRect (b);
+            g.setColour (juce::Colour (0xff7a8aa0).withAlpha (0.10f));
+            for (float x = 0.0f; x < b.getWidth(); x += 24.0f)
+                g.drawVerticalLine ((int) x, 0.0f, b.getHeight());
+            for (float y = 0.0f; y < b.getHeight(); y += 24.0f)
+                g.drawHorizontalLine ((int) y, 0.0f, b.getWidth());
+            return;
+        }
+
+        // Dune: dusk sky fading to a hot horizon, with layered ridges rolling across the bottom.
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff1c1022), 0.0f, 0.0f,
+                                                 juce::Colour (0xff3a1c0c), 0.0f, b.getHeight() * 0.75f, false));
+        g.fillRect (b);
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0x00ff9a3c), 0.0f, b.getHeight() * 0.45f,
+                                                 juce::Colour (0x40ff7a22), 0.0f, b.getHeight(), false));
+        g.fillRect (b);
+        const juce::uint32 ridge[] = { 0xff2c1709, 0xff231207, 0xff1a0f08 };
+        for (int layer = 0; layer < 3; ++layer)
+        {
+            const float base = b.getHeight() * (0.72f + 0.10f * (float) layer);
+            const float amp = 26.0f - 6.0f * (float) layer;
+            juce::Path dune;
+            dune.startNewSubPath (0.0f, b.getHeight());
+            for (float x = 0.0f; x <= b.getWidth() + 8.0f; x += 8.0f)
+                dune.lineTo (x, base + amp * std::sin (x * 0.004f * (float) (layer + 1) + (float) layer * 2.0f)
+                                    + 0.4f * amp * std::sin (x * 0.013f + (float) layer));
+            dune.lineTo (b.getWidth(), b.getHeight());
+            dune.closeSubPath();
+            g.setColour (juce::Colour (ridge[layer]));
+            g.fillPath (dune);
+            g.setColour (juce::Colour (0xffff9a3c).withAlpha (0.10f));   // a rim of low sunlight on each crest
+            g.strokePath (dune, juce::PathStrokeType (1.2f));
+        }
+    }
 
     // Every text size in the interface goes through this, so the whole UI's type can be scaled in one place.
     inline juce::Font mono (float size, bool bold = true)
@@ -222,7 +316,7 @@ namespace ancient::theme
                         juce::Justification::centred, false);
         }
 
-        // Paper and Neon: the same pad, rounded (a pill in Neon), with a round lamp. Neon also glows when on.
+        // Paper and Dune: the same pad, rounded (a pill if the skin asks for one), with a round lamp. Pills also glow when on.
         void drawRoundToggle (juce::Graphics& g, juce::ToggleButton& button, bool on, bool highlighted)
         {
             const auto accent = button.findColour (juce::ToggleButton::tickColourId);
@@ -355,7 +449,7 @@ namespace ancient::theme
                                            centre.getPointOnCircumference (cap * 0.9f, angle)), 2.5f);
         }
 
-        // Neon: a thick glowing arc and a bright dot, with no cap.
+        // Dune: a thick glowing arc and a bright dot, with no cap.
         void drawGlowKnob (juce::Graphics& g, int x, int y, int width, int height,
                            float sliderPos, float startAngle, float endAngle, juce::Slider& slider)
         {
@@ -419,8 +513,8 @@ namespace ancient::theme
         }
     };
 
-    // The frame of a header chip. CRT: a square box with a double border. Paper: a rounded card with an accent rule
-    // along its foot. Neon: a pill that glows in its accent.
+    // The frame of a header chip. CRT: a square box with a double border. Paper and Dune: a rounded card with an accent rule
+    // along its foot.
     inline void drawHeaderFrame (juce::Graphics& g, juce::Rectangle<float> b, juce::Colour accent)
     {
         switch (skin().button)
@@ -431,6 +525,8 @@ namespace ancient::theme
                 g.fillRoundedRectangle (b, 4.0f);
                 g.setColour (boxOutline);
                 g.drawRoundedRectangle (b, 4.0f, 1.0f);
+                g.setColour (accent.withAlpha (0.35f));
+                g.drawRoundedRectangle (b.reduced (3.0f), 2.0f, 0.8f);   // a fine inner rule, like letterpress
                 g.setColour (accent);
                 g.fillRoundedRectangle (b.withTrimmedTop (b.getHeight() - 3.0f).reduced (6.0f, 0.0f), 1.5f);
                 break;

@@ -192,8 +192,7 @@ private:
             auto b = getLocalBounds().toFloat().reduced (1.0f);
 
             // Background glows in the section colour as the value rises.
-            g.setColour (ancient::theme::box.interpolatedWith (accent, 0.04f + 0.30f * v));
-            g.fillRect (b);
+            ancient::theme::fillSurface (g, b, ancient::theme::box.interpolatedWith (accent, 0.04f + 0.30f * v));
             g.setColour (ancient::theme::boxOutline.interpolatedWith (accent, 0.15f + 0.6f * v));
             g.drawRect (b, 1.0f);
 
@@ -530,7 +529,7 @@ private:
             const bool on = getToggleState();
             const auto b = getLocalBounds().toFloat().reduced (2.0f);
 
-            // Paper: rounded tabs with a round lamp. Neon: glowing pills. CRT: the square pad below.
+            // Paper and Dune: rounded tabs with a round lamp. CRT: the square pad below.
             if (ancient::theme::skin().button != ancient::theme::padButton)
             {
                 const bool pill = ancient::theme::skin().button == ancient::theme::pillButton;
@@ -757,8 +756,7 @@ private:
         {
             // Dim background tinted with the section colour.
             const auto b = getLocalBounds().toFloat().reduced (1.0f);
-            g.setColour (ancient::theme::box.interpolatedWith (sectionColour, 0.10f));
-            g.fillRect (b);
+            ancient::theme::fillSurface (g, b, ancient::theme::box.interpolatedWith (sectionColour, 0.10f));
             g.setColour (sectionColour.withAlpha (0.75f));
             g.drawRect (b, 1.5f);
         }
@@ -889,8 +887,7 @@ private:
         void paint (juce::Graphics& g) override
         {
             const auto b = getLocalBounds().toFloat().reduced (1.0f);
-            g.setColour (ancient::theme::box.interpolatedWith (sectionColour, 0.10f));
-            g.fillRect (b);
+            ancient::theme::fillSurface (g, b, ancient::theme::box.interpolatedWith (sectionColour, 0.10f));
             g.setColour (sectionColour.withAlpha (0.75f));
             g.drawRect (b, 1.5f);
         }
@@ -1186,8 +1183,7 @@ private:
         void paint (juce::Graphics& g) override
         {
             const auto b = getLocalBounds().toFloat().reduced (1.0f);
-            g.setColour (ancient::theme::box.interpolatedWith (ancient::theme::lfoColour (lfo), 0.07f));
-            g.fillRect (b);
+            ancient::theme::fillSurface (g, b, ancient::theme::box.interpolatedWith (ancient::theme::lfoColour (lfo), 0.07f));
             g.setColour (ancient::theme::boxOutline);
             g.drawRect (b, 1.0f);
         }
@@ -1507,8 +1503,7 @@ private:
         void paint (juce::Graphics& g) override
         {
             const auto b = getLocalBounds().toFloat().reduced (1.0f);
-            g.setColour (ancient::theme::box.interpolatedWith (colour, 0.07f));
-            g.fillRect (b);
+            ancient::theme::fillSurface (g, b, ancient::theme::box.interpolatedWith (colour, 0.07f));
             g.setColour (ancient::theme::boxOutline);
             g.drawRect (b, 1.0f);
         }
@@ -1658,8 +1653,7 @@ private:
         void paint (juce::Graphics& g) override
         {
             const auto b = getLocalBounds().toFloat().reduced (1.0f);
-            g.setColour (ancient::theme::box.interpolatedWith (accent, 0.07f));
-            g.fillRect (b);
+            ancient::theme::fillSurface (g, b, ancient::theme::box.interpolatedWith (accent, 0.07f));
             g.setColour (ancient::theme::boxOutline);
             g.drawRect (b, 1.0f);
         }
@@ -1836,8 +1830,7 @@ private:
         void paint (juce::Graphics& g) override
         {
             const auto b = getLocalBounds().toFloat().reduced (1.0f);
-            g.setColour (ancient::theme::box.interpolatedWith (ancient::theme::amber, 0.07f));
-            g.fillRect (b);
+            ancient::theme::fillSurface (g, b, ancient::theme::box.interpolatedWith (ancient::theme::amber, 0.07f));
             g.setColour (ancient::theme::boxOutline);
             g.drawRect (b, 1.0f);
         }
@@ -1894,8 +1887,7 @@ private:
         void paint (juce::Graphics& g) override
         {
             const auto b = getLocalBounds().toFloat().reduced (1.0f);
-            g.setColour (ancient::theme::box.interpolatedWith (ancient::theme::cyan, 0.10f));
-            g.fillRect (b);
+            ancient::theme::fillSurface (g, b, ancient::theme::box.interpolatedWith (ancient::theme::cyan, 0.10f));
             g.setColour (ancient::theme::cyan.withAlpha (0.75f));
             g.drawRect (b, 1.5f);
         }
