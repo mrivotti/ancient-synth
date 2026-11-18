@@ -21,7 +21,7 @@ AncientSynthPanel::AncientSynthPanel (AncientSynthProcessor& p)
     canvas.addAndMakeVisible (*browser);
 
     presetName.setFont (ancient::theme::mono (18.0f));
-    presetName.setJustificationType (juce::Justification::centred);
+    presetName.setJustificationType (juce::Justification::centredLeft);
     presetName.setMinimumHorizontalScale (0.6f);
     canvas.addAndMakeVisible (presetName);
     for (auto* b : { &prevPresetButton, &nextPresetButton })
@@ -432,8 +432,10 @@ void AncientSynthPanel::resized()
     synthTab.setBounds (pageTabs.removeFromLeft (130).reduced (2, 0));
     effectsTab.setBounds (pageTabs.reduced (2, 0));
     auto nameArea = top.reduced (16, 6);
-    prevPresetButton.setBounds (nameArea.removeFromLeft (34));
-    nextPresetButton.setBounds (nameArea.removeFromRight (34));
+    prevPresetButton.setBounds (nameArea.removeFromLeft (34));   // both buttons stay put, so clicking next
+    nameArea.removeFromLeft (4);                                  // repeatedly never moves the pointer
+    nextPresetButton.setBounds (nameArea.removeFromLeft (34));
+    nameArea.removeFromLeft (10);
     presetName.setBounds (nameArea);
     area.removeFromTop (8);
 
