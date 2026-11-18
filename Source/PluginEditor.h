@@ -2117,8 +2117,8 @@ private:
     std::vector<std::unique_ptr<SourcePanel>> adsrPanels;
     std::vector<std::unique_ptr<SourcePanel>> macroPanels;
     std::vector<juce::Component*> sourcePanels;  // every source's panel, by source index
-    juce::TextButton sourceTabs[ancient::numSources];
-    juce::TextButton synthTab, effectsTab;  // the top-right tabs: the synth, or the effects
+    ancient::theme::TabButton sourceTabs[ancient::numSources];
+    ancient::theme::TabButton synthTab, effectsTab;  // the top-right tabs: the synth, or the effects
     std::unique_ptr<EffectsPage> effectsPage;
     int page = 0;  // 0 synth, 1 effects
     void showPage (int pageIndex);

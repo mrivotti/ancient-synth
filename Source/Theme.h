@@ -135,6 +135,38 @@ namespace ancient::theme
         return juce::Font (juce::FontOptions (name, size * k.fontScale, bold ? juce::Font::bold : juce::Font::plain));
     }
 
+    // A folder-style tab: the selected one is filled in its colour with an accent bar on top, the others are
+    // dim. The colour comes from buttonOnColourId, so each tab keeps its own hue.
+    class TabButton : public juce::TextButton
+    {
+    public:
+        TabButton() { setClickingTogglesState (false); }
+
+        void paintButton (juce::Graphics& g, bool highlighted, bool) override
+        {
+            const bool on = getToggleState();
+            const auto accent = findColour (juce::TextButton::buttonOnColourId).brighter (0.9f);
+            auto r = getLocalBounds().toFloat().withTrimmedBottom (on ? 0.0f : 2.0f);
+
+            juce::Path p;
+            p.addRoundedRectangle (r.getX(), r.getY(), r.getWidth(), r.getHeight(), 6.0f, 6.0f, true, true, false, false);
+            g.setColour (on ? findColour (juce::TextButton::buttonOnColourId)
+                            : ancient::theme::box.darker (0.2f).interpolatedWith (accent, highlighted ? 0.18f : 0.0f));
+            g.fillPath (p);
+            g.setColour (on ? accent : ancient::theme::boxOutline);
+            g.strokePath (p, juce::PathStrokeType (1.0f));
+            if (on)
+                g.fillRect (r.getX() + 4.0f, r.getY(), r.getWidth() - 8.0f, 3.0f);
+
+            // The selected fill is a darkened accent, so on a light skin the skin's dark text vanishes into it:
+            // pick whichever of light or dark reads against the fill.
+            const auto ink = ancient::theme::text;
+            g.setColour (on ? findColour (juce::TextButton::buttonOnColourId).contrasting (1.0f) : ink.withAlpha (0.65f));
+            g.setFont (mono (13.0f));
+            g.drawText (getButtonText(), getLocalBounds().withTrimmedTop (3), juce::Justification::centred);
+        }
+    };
+
     // Tick-ring knobs with a block pointer, and monospace text throughout.
     class LookAndFeel : public juce::LookAndFeel_V4
     {
