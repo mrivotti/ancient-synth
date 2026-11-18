@@ -174,14 +174,9 @@ public:
             g.strokePath (path, juce::PathStrokeType (1.6f));
         }
 
-        static const char* names[] { "Saw", "Square", "Sine", "Triangle", "Wavetable", "Noise" };
-        const int waveIndex = juce::jlimit (0, 5, (int) wave);
-        const juce::String label = useTable
-            ? juce::String (wt::tableNames[table]) + "  pos " + juce::String (juce::roundToInt (100.0f * position.load())) + "%"
-            : isNoise ? juce::String ("Noise  colour ") + juce::String (juce::roundToInt (100.0f * position.load())) + "%"
-                      : juce::String (names[waveIndex]);
-        paintLabel (g, isNoise ? label
-                               : label + "  " + juce::String (voices) + " voice(s)  " + juce::String (detune, 0) + " ct",
+        // Short, because the graph is narrow: the wave's name and Position are in the controls beside it.
+        paintLabel (g, isNoise ? juce::String ("colour ") + juce::String (juce::roundToInt (100.0f * position.load())) + "%"
+                               : juce::String (voices) + "v  " + juce::String (detune, 0) + " ct",
                     getLocalBounds().toFloat().removeFromTop (16.0f).reduced (8.0f, 0.0f),
                     juce::Justification::centredLeft);
     }

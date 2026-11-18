@@ -708,17 +708,17 @@ private:
 
             // The knobs and dropdowns have fixed sizes, the same as the filter's; the graph takes what is left,
             // so a taller window makes the graph bigger, not the knobs.
-            constexpr int knobRowHeight = 100, choicesHeight = 44, fmHeight = 84, gap = 4;
-            const int graphHeight = b.getHeight() - choicesHeight - fmHeight - 2 * knobRowHeight - 3 * gap;
+            constexpr int knobRowHeight = 100, routeHeight = 44, fmHeight = 84, gap = 4, pickerHeight = 44, sideWidth = 150;
+            const int graphHeight = b.getHeight() - routeHeight - fmHeight - 2 * knobRowHeight - 3 * gap;
 
+            // The graph, and to its right the wave type (the buttons and the dropdown) above the Position knob.
             auto graphRow = b.removeFromTop (graphHeight).reduced (0, 3);
-            graphPosition.setBounds (graphRow.removeFromRight (96));
+            auto side = graphRow.removeFromRight (sideWidth);
+            graphRow.removeFromRight (gap);
+            source.setBounds (side.removeFromTop (pickerHeight));
+            side.removeFromTop (gap);
+            graphPosition.setBounds (side);
             waveGraph.setBounds (graphRow);
-
-            auto choices = b.removeFromTop (choicesHeight);
-            source.setBounds (choices.removeFromLeft (choices.getWidth() / 2).reduced (4, 0));
-            route.setBounds (choices.reduced (4, 0));
-            b.removeFromTop (gap);
 
             // Which wave modulates this one, and how far: FM bends its phase, Ring multiplies it.
             auto fmRow = b.removeFromTop (fmHeight);
@@ -732,8 +732,13 @@ private:
             voices.setBounds (top.removeFromLeft (top.getWidth() / 2));
             detune.setBounds (top);
 
-            pitch.setBounds (b.removeFromLeft (b.getWidth() / 2));
-            level.setBounds (b);
+            auto pitchLevel = b.removeFromTop (knobRowHeight);
+            pitch.setBounds (pitchLevel.removeFromLeft (pitchLevel.getWidth() / 2));
+            level.setBounds (pitchLevel);
+
+            // Which filter this wave feeds, at the foot of the card.
+            b.removeFromTop (gap);
+            route.setBounds (b.removeFromTop (routeHeight).reduced (4, 0));
         }
 
         // Adds this panel's modulatable knobs to the list the editor uses for LFO drops.
