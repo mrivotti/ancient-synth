@@ -795,6 +795,7 @@ private:
             power.onStateChange = [this]
             {
                 const float alpha = power.getToggleState() ? 1.0f : 0.4f;
+                titleBox.setAlpha (alpha);
                 for (auto* c : std::initializer_list<juce::Component*> { &type, &slope, &cutoff, &resonance, &keyTrack, &drive })
                     c->setAlpha (alpha);
             };
@@ -824,8 +825,10 @@ private:
         {
             auto b = getLocalBounds().reduced (10);
             auto header = b.removeFromTop (30);
+            // The name and the button are two separate boxes, with a gap between them.
+            power.setBounds (header.removeFromRight (74));
+            header.removeFromRight (4);
             titleBox.setBounds (header);
-            power.setBounds (header.removeFromRight (74).reduced (0, 1));
             b.removeFromTop (6);
 
             // The knobs and dropdowns are fixed; the graph takes what is left.
