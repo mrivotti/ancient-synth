@@ -524,9 +524,9 @@ private:
               waveId (ancient::oscId (oscIndex, "wave")),
               tableId (ancient::oscId (oscIndex, "table"))
         {
-            waveButton.setButtonText ("WAV");   // short, the column is narrow
-            wavetableButton.setButtonText ("TAB");
-            noiseButton.setButtonText ("NOI");
+            waveButton.setButtonText ("WAVE");
+            wavetableButton.setButtonText ("TABLE");
+            noiseButton.setButtonText ("NOISE");
             for (auto* button : { &waveButton, &wavetableButton, &noiseButton })
             {
                 button->setClickingTogglesState (true);
@@ -557,15 +557,18 @@ private:
 
         ~WavePicker() override { stopTimer(); }
 
-        void resized() override
+        // The picker covers its whole parent and lets the parent say where the three buttons and the dropdown go
+        // (in the parent's coordinates), so they can sit in different places: the buttons in the card's header.
+        void setLayout (juce::Rectangle<int> buttonsArea, juce::Rectangle<int> comboArea)
         {
-            auto b = getLocalBounds();
-            auto buttons = b.removeFromTop (18);
-            waveButton.setBounds (buttons.removeFromLeft (buttons.getWidth() / 3).reduced (1, 0));
-            wavetableButton.setBounds (buttons.removeFromLeft (buttons.getWidth() / 2).reduced (1, 0));
-            noiseButton.setBounds (buttons.reduced (1, 0));
-            b.removeFromTop (4);
-            combo.setBounds (b.reduced (2, 0));
+            constexpr int gap = 4;
+            const int w = (buttonsArea.getWidth() - 2 * gap) / 3;
+            waveButton.setBounds (buttonsArea.removeFromLeft (w));
+            buttonsArea.removeFromLeft (gap);
+            wavetableButton.setBounds (buttonsArea.removeFromLeft (w));
+            buttonsArea.removeFromLeft (gap);
+            noiseButton.setBounds (buttonsArea);
+            combo.setBounds (comboArea);
         }
 
     private:
@@ -672,6 +675,7 @@ private:
             addAndMakeVisible (titleBox);
             addAndMakeVisible (waveGraph);
             addAndMakeVisible (graphPosition);
+            source.setInterceptsMouseClicks (false, true);   // it covers the card; only its buttons and dropdown take clicks
             addAndMakeVisible (source);
             addAndMakeVisible (route);
             addAndMakeVisible (fmSource);
@@ -703,22 +707,28 @@ private:
         void resized() override
         {
             auto b = getLocalBounds().reduced (10);
-            titleBox.setBounds (b.removeFromTop (30));
+            // The header: the name, and the three wave type buttons to its right.
+            auto header = b.removeFromTop (30);
+            auto buttonsArea = header.removeFromRight (196);
+            header.removeFromRight (4);
+            titleBox.setBounds (header);
             b.removeFromTop (6);
 
             // The knobs and dropdowns have fixed sizes, the same as the filter's; the graph takes what is left,
             // so a taller window makes the graph bigger, not the knobs.
-            constexpr int knobRowHeight = 100, routeHeight = 44, fmHeight = 84, gap = 4, pickerHeight = 44;
+            constexpr int knobRowHeight = 100, routeHeight = 44, fmHeight = 84, gap = 4, comboHeight = 28;
             const int graphHeight = b.getHeight() - routeHeight - fmHeight - 2 * knobRowHeight - 3 * gap;
 
             // The graph, and to its right the wave type (the buttons and the dropdown) above the Position knob.
             auto graphRow = b.removeFromTop (graphHeight).reduced (0, 3);
-            auto side = graphRow.removeFromRight (graphRow.getWidth() * 33 / 100);   // the graph has about 70% of the row (67%)
+            auto side = graphRow.removeFromRight (graphRow.getWidth() * 30 / 100);   // the graph has 70% of the row
             graphRow.removeFromRight (gap);
-            source.setBounds (side.removeFromTop (pickerHeight));
+            const auto comboArea = side.removeFromTop (comboHeight);
             side.removeFromTop (gap);
             graphPosition.setBounds (side);
             waveGraph.setBounds (graphRow);
+            source.setBounds (getLocalBounds());
+            source.setLayout (buttonsArea, comboArea);
 
             // Which wave modulates this one, and how far: FM bends its phase, Ring multiplies it.
             auto fmRow = b.removeFromTop (fmHeight);
