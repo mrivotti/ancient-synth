@@ -796,7 +796,7 @@ private:
             {
                 const float alpha = power.getToggleState() ? 1.0f : 0.4f;
                 titleBox.setAlpha (alpha);
-                for (auto* c : std::initializer_list<juce::Component*> { &type, &slope, &cutoff, &resonance, &keyTrack, &drive })
+                for (auto* c : std::initializer_list<juce::Component*> { &filterGraph, &type, &slope, &cutoff, &resonance, &keyTrack, &drive })
                     c->setAlpha (alpha);
             };
 
