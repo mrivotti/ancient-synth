@@ -473,13 +473,20 @@ void AncientSynthPanel::resized()
     auto filterRow = area.removeFromBottom (430);
     area.removeFromBottom (10);
 
-    const int filterWidth = filterRow.getWidth() / ancient::numOscs;
-    for (auto& panel : filterPanels)
-        panel->setBounds (filterRow.removeFromLeft (filterWidth).reduced (6));
-
-    const int panelWidth = area.getWidth() / ancient::numOscs;
-    for (auto& panel : oscPanels)
-        panel->setBounds (area.removeFromLeft (panelWidth).reduced (6));
+    // Panels run flush to the edges of the section, with a gap only between neighbours.
+    constexpr int panelGap = 12;
+    auto placeRow = [] (auto& panels, juce::Rectangle<int> row)
+    {
+        const int n = (int) panels.size();
+        const int w = (row.getWidth() - (n - 1) * panelGap) / n;
+        for (int i = 0; i < n; ++i)
+        {
+            panels[(size_t) i]->setBounds (i == n - 1 ? row : row.removeFromLeft (w));
+            row.removeFromLeft (panelGap);
+        }
+    };
+    placeRow (filterPanels, filterRow);
+    placeRow (oscPanels, area);
 
     // Master on the far left, wider so its dial is larger. Then the envelope graph, then the
     // envelope knobs. Master is the last of bottomKnobs.
