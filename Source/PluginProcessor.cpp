@@ -29,7 +29,9 @@ void applyPreset (juce::AudioProcessorValueTreeState& apvts, const ancient::Pres
         setParam (apvts, oscId (o, "detune"),      s.detune);
         setParam (apvts, oscId (o, "pitch"),       s.pitch);
         setParam (apvts, oscId (o, "level"),       s.level);
-        setParam (apvts, oscId (o, "filter_type"), (float) s.filter);
+        // A preset with no filter has the button off and the type at Low Pass, ready for when it is turned on.
+        setParam (apvts, oscId (o, "filter_on"),   s.filter != (int) FilterType::Off ? 1.0f : 0.0f);
+        setParam (apvts, oscId (o, "filter_type"), s.filter != (int) FilterType::Off ? (float) s.filter : (float) FilterType::LowPass);
         setParam (apvts, oscId (o, "cutoff"),      s.cutoff);
         setParam (apvts, oscId (o, "resonance"),   s.resonance);
         setParam (apvts, oscId (o, "table"),       (float) s.table);
@@ -260,6 +262,7 @@ void AncientSynthProcessor::cacheParameters()
         p.wave       = raw (oscId (o, "wave"));
         p.route      = raw (oscRouteId (o));
         p.filterType = raw (oscId (o, "filter_type"));
+        p.filterOn   = raw (oscId (o, "filter_on"));
         p.table      = raw (oscId (o, "table"));
         p.slope      = raw (oscId (o, "slope"));
         p.keyTrack   = raw (oscId (o, "keytrack"));
@@ -1218,7 +1221,7 @@ SynthSettings AncientSynthProcessor::readSettings (const std::array<float, numSo
         os.pitchSemitones = modded (p.pitch, values);
         os.level          = modded (p.level, values);
         os.route          = juce::jlimit (0, numOscs - 1, juce::roundToInt (p.route->load()));
-        os.filterType     = static_cast<FilterType> (juce::roundToInt (p.filterType->load()));
+        os.filterType     = p.filterOn->load() >= 0.5f ? static_cast<FilterType> (juce::roundToInt (p.filterType->load())) : FilterType::Off;
         os.cutoffHz       = modded (p.cutoff, values);
         os.resonance      = modded (p.resonance, values);
         os.table          = juce::roundToInt (p.table->load());

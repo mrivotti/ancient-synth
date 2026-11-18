@@ -217,6 +217,9 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
                                                             StringArray { "Filter 1", "Filter 2", "Filter 3" }, o));
         layout.add (std::make_unique<AudioParameterChoice> (pid (oscId (o, "filter_type")), "Filter " + String (o + 1) + " Type",
                                                             filterNames, defaultFilter[o]));
+        // The filter's power button: off, the waves routed to it pass through unfiltered. The type is kept.
+        layout.add (std::make_unique<AudioParameterBool> (pid (oscId (o, "filter_on")), "Filter " + String (o + 1) + " On",
+                                                          defaultFilter[o] != 0));
         layout.add (std::make_unique<AudioParameterChoice> (pid (oscId (o, "slope")), "Filter " + String (o + 1) + " Slope",
                                                             StringArray { "12 dB", "24 dB" }, 0));
         // Key tracking: how far the cutoff follows the note. 1 moves it an octave for every octave played,

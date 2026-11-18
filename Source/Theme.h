@@ -86,6 +86,39 @@ namespace ancient::theme
             setColour (juce::PopupMenu::highlightedTextColourId, text);
         }
 
+        // On/off button, as on the ancient-fx freeze: a pad that lights up in its colour (the tick colour) when on,
+        // with a status lamp and the word ON or OFF. A wide button puts the lamp beside the word, a square one above it.
+        void drawToggleButton (juce::Graphics& g, juce::ToggleButton& button, bool highlighted, bool /*down*/) override
+        {
+            const bool on = button.getToggleState();
+            const auto accent = button.findColour (juce::ToggleButton::tickColourId);
+            const auto b = button.getLocalBounds().toFloat().reduced (3.0f);
+
+            if (on)
+            {
+                g.setColour (accent.withAlpha (0.25f));
+                g.fillRect (b.expanded (2.0f));
+            }
+
+            g.setColour (on ? accent : background);
+            g.fillRect (b);
+            g.setColour (on ? accent : boxOutline.brighter (highlighted ? 0.6f : 0.3f));
+            g.drawRect (b, 2.0f);
+
+            const bool wide = b.getWidth() > b.getHeight() * 1.4f;
+            const auto lamp = juce::Rectangle<float> (8.0f, 8.0f).withCentre (
+                wide ? juce::Point<float> (b.getX() + b.getHeight() * 0.5f, b.getCentreY())
+                     : juce::Point<float> (b.getCentreX(), b.getY() + b.getHeight() * 0.3f));
+            g.setColour (on ? background : boxOutline.brighter (0.4f));
+            g.fillRect (lamp);
+
+            g.setFont (mono (13.0f));
+            g.setColour (on ? background : text.withAlpha (0.6f));
+            g.drawText (on ? "ON" : "OFF",
+                        wide ? b.withTrimmedLeft (b.getHeight()) : b.withTrimmedTop (b.getHeight() * 0.45f),
+                        juce::Justification::centred, false);
+        }
+
         juce::Font getComboBoxFont (juce::ComboBox&) override { return mono (14.0f); }
         juce::Font getPopupMenuFont() override { return mono (14.0f); }
 

@@ -498,6 +498,9 @@ private:
             attachment = std::make_unique<ComboAttachment> (apvts, paramId, combo);
         }
 
+        // Greys out an entry so it can't be picked (it still shows if the parameter holds it).
+        void disableItem (int itemId) { combo.setItemEnabled (itemId, false); }
+
         void resized() override
         {
             auto b = getLocalBounds();
@@ -782,6 +785,7 @@ private:
             : titleBox ("FILTER " + juce::String (index + 1), accent, 14.0f),
               sectionColour (accent),
               filterGraph (processor.apvts, index, accent),
+              powerAttachment (processor.apvts, ancient::oscId (index, "filter_on"), power),
               type (processor.apvts, ancient::oscId (index, "filter_type"), "Type"),
               slope (processor.apvts, ancient::oscId (index, "slope"), "Slope"),
               cutoff (processor, ancient::oscId (index, "cutoff"), "Cutoff", accent),
@@ -789,7 +793,19 @@ private:
               keyTrack (processor, ancient::oscId (index, "keytrack"), "Key", accent, false),
               drive (processor, ancient::oscId (index, "drive"), "Drive", accent, false)
         {
+            type.disableItem (1);   // "Off" is the power button's job now
+
+            // The power button sits in the header. Off, the controls are dimmed (they still take clicks).
+            power.setColour (juce::ToggleButton::tickColourId, accent);
+            power.onStateChange = [this]
+            {
+                const float alpha = power.getToggleState() ? 1.0f : 0.4f;
+                for (auto* c : std::initializer_list<juce::Component*> { &type, &slope, &cutoff, &resonance, &keyTrack, &drive })
+                    c->setAlpha (alpha);
+            };
+
             addAndMakeVisible (titleBox);
+            addAndMakeVisible (power);
             addAndMakeVisible (filterGraph);
             addAndMakeVisible (type);
             addAndMakeVisible (slope);
@@ -797,6 +813,7 @@ private:
             addAndMakeVisible (resonance);
             addAndMakeVisible (keyTrack);
             addAndMakeVisible (drive);
+            power.onStateChange();
         }
 
         void paint (juce::Graphics& g) override
@@ -811,7 +828,9 @@ private:
         void resized() override
         {
             auto b = getLocalBounds().reduced (10);
-            titleBox.setBounds (b.removeFromTop (30));
+            auto header = b.removeFromTop (30);
+            titleBox.setBounds (header);
+            power.setBounds (header.removeFromRight (74).reduced (0, 1));
             b.removeFromTop (6);
 
             // The knobs and dropdowns are fixed; the graph takes what is left.
@@ -841,6 +860,8 @@ private:
         ancient::theme::Box titleBox;
         juce::Colour sectionColour;
         ancient::ui::FilterGraph filterGraph;
+        juce::ToggleButton power;
+        juce::AudioProcessorValueTreeState::ButtonAttachment powerAttachment;
         Choice type;
         Choice slope;
         Knob cutoff;

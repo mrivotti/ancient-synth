@@ -161,6 +161,7 @@ private:
         std::atomic<float>* wave = nullptr;
         std::atomic<float>* route = nullptr;
         std::atomic<float>* filterType = nullptr;
+        std::atomic<float>* filterOn = nullptr;
         std::atomic<float>* table = nullptr;
         std::atomic<float>* slope = nullptr;
         std::atomic<float>* keyTrack = nullptr;

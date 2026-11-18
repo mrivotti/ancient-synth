@@ -2053,6 +2053,51 @@ void testMacros()
     check (proc.apvts.getRawParameterValue (ancient::macroId (2))->load() > 0.99f, "a macro can be driven from a hardware knob");
 }
 
+void testFilterPower()
+{
+    std::printf ("Filter power button\n");
+    const int second = 48000;
+
+    // A saw through a low pass at 300 Hz; with the button off it is the bright saw again.
+    auto brightness = [&] (bool on)
+    {
+        AncientSynthProcessor proc;
+        proc.loadPreset (0);
+        setParam (proc, "osc1_wave", 0);
+        setParam (proc, "osc1_voices", 1);
+        setParam (proc, "osc1_level", 0.5f);
+        setParam (proc, "osc2_level", 0.0f);
+        setParam (proc, "osc3_level", 0.0f);
+        setParam (proc, "osc1_filter_type", 1);
+        setParam (proc, "osc1_cutoff", 300.0f);
+        setParam (proc, "osc1_filter_on", on ? 1.0f : 0.0f);
+        const auto a = render (proc, 512, second, { { 0, true, 57, 100 } });
+        const std::vector<float> tail (a.left.begin() + 24000, a.left.begin() + 40000);
+        return levelAt (tail, 220.0 * 11.0);
+    };
+    check (brightness (false) > 5.0 * brightness (true), "off, the filter lets the high harmonics through");
+
+    // The type is kept when it is turned off; a preset with no filter has the button off.
+    AncientSynthProcessor proc;
+    setParam (proc, "osc1_filter_type", 3);
+    setParam (proc, "osc1_filter_on", 0.0f);
+    check (proc.apvts.getRawParameterValue ("osc1_filter_type")->load() == 3.0f, "turning it off keeps the type");
+
+    int off = 0, wrong = 0;
+    for (int i = 0; i < ancient::numPresets; ++i)
+    {
+        proc.loadPreset (i);
+        for (int o = 0; o < ancient::numOscs; ++o)
+        {
+            const bool on = proc.apvts.getRawParameterValue (ancient::oscId (o, "filter_on"))->load() > 0.5f;
+            const int type = juce::roundToInt (proc.apvts.getRawParameterValue (ancient::oscId (o, "filter_type"))->load());
+            off += on ? 0 : 1;
+            wrong += (on == (ancient::presetList[i].osc[o].filter != 0) && (! on || type == ancient::presetList[i].osc[o].filter)) ? 0 : 1;
+        }
+    }
+    check (wrong == 0, "every preset's filters are on or off as the table says (" + std::to_string (off) + " are off)");
+}
+
 void testWindowResize()
 {
     std::printf ("Window resize\n");
@@ -2349,6 +2394,7 @@ int main (int argc, char** argv)
     testWindowResize();
     testMidiLearn();
     testMacros();
+    testFilterPower();
     testVoiceModes();
     testVelocity();
     testPresetTable();
