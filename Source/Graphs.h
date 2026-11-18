@@ -207,7 +207,7 @@ public:
         const auto area = getLocalBounds().toFloat().reduced (10.0f, 12.0f);
         const auto type = getParam (apvts, oscId (osc, "filter_on")) < 0.5f
                               ? FilterType::Off
-                              : static_cast<FilterType> (juce::roundToInt (getParam (apvts, oscId (osc, "filter_type"))));
+                              : static_cast<FilterType> (juce::roundToInt (getParam (apvts, oscId (osc, "filter_type"))) + 1);
         const float cutoff = getParam (apvts, oscId (osc, "cutoff"));
         const float q      = qFromResonance (getParam (apvts, oscId (osc, "resonance")));
 

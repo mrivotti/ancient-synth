@@ -498,9 +498,6 @@ private:
             attachment = std::make_unique<ComboAttachment> (apvts, paramId, combo);
         }
 
-        // Greys out an entry so it can't be picked (it still shows if the parameter holds it).
-        void disableItem (int itemId) { combo.setItemEnabled (itemId, false); }
-
         void resized() override
         {
             auto b = getLocalBounds();
@@ -793,8 +790,6 @@ private:
               keyTrack (processor, ancient::oscId (index, "keytrack"), "Key", accent, false),
               drive (processor, ancient::oscId (index, "drive"), "Drive", accent, false)
         {
-            type.disableItem (1);   // "Off" is the power button's job now
-
             // The power button sits in the header. Off, the controls are dimmed (they still take clicks).
             power.setColour (juce::ToggleButton::tickColourId, accent);
             power.onStateChange = [this]
