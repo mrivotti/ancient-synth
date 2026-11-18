@@ -25,7 +25,7 @@ namespace ancient::theme
     enum KnobStyle   { tickKnob, dialKnob, glowKnob };
     enum ButtonStyle { padButton, softButton, pillButton };
     enum FontKind    { monoFont, serifFont, sansFont };
-    enum PatternKind { flatPattern, paperPattern, dunePattern };
+    enum PatternKind { flatPattern, paperPattern, dunePattern, saberPattern, glassPattern, waterPattern };
 
     inline const Skin skins[] =
     {
@@ -67,6 +67,45 @@ namespace ancient::theme
           { 0xffff9a3c, 0xffe07a22, 0xffffc280, 0xffc9611a },
           0xff140a05, 0xff3d2614, 0.25f,
           glowKnob, softButton, sansFont, 1.15f, dunePattern },
+
+        // Sith: near-black with a blood-red saber, ember orange, dark-side violet and cold steel.
+        { "Sith",
+          0xff0a0506, 0xff170a0c, 0xff5a1a1e, 0xfff0d8d8,
+          0xffff2a35, 0xffff8a3a, 0xffff4a5a, 0xffb060ff, 0xff8a3aff, 0xff7a7aa0,
+          { 0xffff3a3a, 0xffd82a2a, 0xffff7a6a },
+          { 0xffb0b8d0, 0xff8a94b0, 0xffd8dcea },
+          { 0xffb060ff, 0xff8a3aff, 0xffd09aff },
+          { 0xffff2a5a, 0xffd81a48, 0xffff7a98 },
+          { 0xffff8a3a, 0xffd86a22, 0xffffb078 },
+          { 0xffff5a2a, 0xffd83a1a, 0xffff8a68, 0xffa82a14 },
+          0xff050203, 0xff2a1014, 0.35f,
+          tickKnob, padButton, monoFont, 1.2f, saberPattern },
+
+        // Glass: frosted panes over a pale, bright ground with soft coloured light blooming behind them.
+        { "Glass",
+          0xffdfe9f2, 0xfff2f8fc, 0xff9db4c8, 0xff1b2a38,
+          0xff1f6ae0, 0xffc2740a, 0xffd2384e, 0xff0a8a9a, 0xff7a52d8, 0xff3a63d0,
+          { 0xffd2661a, 0xffb08400, 0xffd24a4a },
+          { 0xff0a8a9a, 0xff1a7ab8, 0xff3a9ab0 },
+          { 0xff7a52d8, 0xff5f3ac0, 0xff9a7ae8 },
+          { 0xffd2384e, 0xffb02a40, 0xffe0586a },
+          { 0xff1f9a55, 0xff187a42, 0xff3ab070 },
+          { 0xffd27200, 0xffb05a10, 0xffe0902e, 0xff9a4a14 },
+          0xff1c2832, 0xffe4eef6, 0.0f,
+          dialKnob, padButton, sansFont, 1.2f, glassPattern },
+
+        // Water: the deep end of a sunlit sea. Dark blue-green, aqua light, coral and gold.
+        { "Water",
+          0xff04161f, 0xff0a2a3a, 0xff1f6a80, 0xffd8f6ff,
+          0xff3ae0d0, 0xffffd479, 0xffff8a7a, 0xff5ad8ff, 0xff9a8aff, 0xff4a90ff,
+          { 0xffff8a6a, 0xffffc07a, 0xffffa89a },
+          { 0xff3ae0d0, 0xff1ab8c8, 0xff8af0e6 },
+          { 0xff9a8aff, 0xff7a6ae0, 0xffc4baff },
+          { 0xffff6a8a, 0xffd84a6a, 0xffff9ab0 },
+          { 0xff5af0a0, 0xff3ac880, 0xffa0ffd0 },
+          { 0xffffc05a, 0xffe8a03a, 0xffffd890, 0xffc98020 },
+          0xff031018, 0xff1c4a5c, 0.0f,
+          glowKnob, softButton, sansFont, 1.15f, waterPattern },
     };
     inline constexpr int numSkins = (int) (sizeof (skins) / sizeof (skins[0]));
 
@@ -150,6 +189,46 @@ namespace ancient::theme
             for (float y = b.getY() + 7.0f; y < b.getBottom(); y += 9.0f)
                 g.drawHorizontalLine ((int) y, b.getX(), b.getRight());
         }
+        else if (kind == glassPattern)
+        {
+            // Frosted glass: a milky gradient, a diagonal sheen across the upper left and a bright top edge.
+            g.setGradientFill (juce::ColourGradient (base.brighter (0.04f), b.getX(), b.getY(),
+                                                     base.interpolatedWith (juce::Colour (0xffc4d8ea), 0.45f), b.getX(), b.getBottom(), false));
+            g.fillRect (b);
+            juce::Path sheen;
+            sheen.addTriangle (b.getX(), b.getY(), b.getX() + b.getWidth() * 0.7f, b.getY(), b.getX(), b.getY() + b.getHeight() * 0.7f);
+            g.setColour (juce::Colours::white.withAlpha (0.32f));
+            g.fillPath (sheen);
+            g.setColour (juce::Colours::white.withAlpha (0.9f));
+            g.drawHorizontalLine ((int) b.getY(), b.getX(), b.getRight());
+        }
+        else if (kind == waterPattern)
+        {
+            // Light filters down from the top; slow ripples run across.
+            g.setGradientFill (juce::ColourGradient (base.interpolatedWith (juce::Colour (0xff3ae0d0), 0.16f), b.getX(), b.getY(),
+                                                     base.darker (0.3f), b.getX(), b.getBottom(), false));
+            g.fillRect (b);
+            g.setColour (juce::Colour (0xff8af0e6).withAlpha (0.06f));
+            for (float y = b.getY() + 6.0f; y < b.getBottom() + 10.0f; y += 11.0f)
+            {
+                juce::Path wave;
+                wave.startNewSubPath (b.getX(), y);
+                for (float x = b.getX(); x <= b.getRight(); x += 5.0f)
+                    wave.lineTo (x, y + 3.0f * std::sin (x * 0.05f + y * 0.2f));
+                g.strokePath (wave, juce::PathStrokeType (1.2f));
+            }
+        }
+        else if (kind == saberPattern)
+        {
+            // A dark panel lit from one edge by the saber colour, with fine vertical hologram lines.
+            const auto glow = phosphor;
+            g.setGradientFill (juce::ColourGradient (base.interpolatedWith (glow, 0.10f), b.getX(), b.getY(),
+                                                     base.darker (0.2f), b.getRight(), b.getBottom(), false));
+            g.fillRect (b);
+            g.setColour (glow.withAlpha (0.05f));
+            for (float x = b.getX() + 3.0f; x < b.getRight(); x += 5.0f)
+                g.drawVerticalLine ((int) x, b.getY(), b.getBottom());
+        }
         else
         {
             g.setGradientFill (juce::ColourGradient (base.brighter (0.10f), b.getTopLeft(),
@@ -190,6 +269,83 @@ namespace ancient::theme
                 g.drawVerticalLine ((int) x, 0.0f, b.getHeight());
             for (float y = 0.0f; y < b.getHeight(); y += 24.0f)
                 g.drawHorizontalLine ((int) y, 0.0f, b.getWidth());
+            return;
+        }
+
+        if (kind == glassPattern)
+        {
+            g.setGradientFill (juce::ColourGradient (juce::Colour (0xffeaf2fa), 0.0f, 0.0f,
+                                                     juce::Colour (0xffc9dbee), b.getWidth(), b.getHeight(), false));
+            g.fillRect (b);
+            // Soft blooms of coloured light behind the panes.
+            struct Bloom { float x, y, r; juce::uint32 c; };
+            const Bloom blooms[] = { { 0.12f, 0.18f, 0.35f, 0xff7ab4ff }, { 0.85f, 0.10f, 0.30f, 0xffc09aff },
+                                     { 0.60f, 0.55f, 0.32f, 0xff7ae0d0 }, { 0.10f, 0.85f, 0.30f, 0xffffc09a },
+                                     { 0.92f, 0.88f, 0.34f, 0xff9ab4ff } };
+            for (const auto& m : blooms)
+            {
+                const auto c = juce::Point<float> (m.x * b.getWidth(), m.y * b.getHeight());
+                g.setGradientFill (juce::ColourGradient (juce::Colour (m.c).withAlpha (0.55f), c,
+                                                         juce::Colour (m.c).withAlpha (0.0f), c.translated (m.r * b.getWidth(), 0.0f), true));
+                g.fillRect (b);
+            }
+            return;
+        }
+
+        if (kind == waterPattern)
+        {
+            g.setGradientFill (juce::ColourGradient (juce::Colour (0xff0b4a5c), 0.0f, 0.0f,
+                                                     juce::Colour (0xff020c14), 0.0f, b.getHeight(), false));
+            g.fillRect (b);
+            // Caustics: crossing ripple bands of light.
+            for (int layer = 0; layer < 6; ++layer)
+            {
+                juce::Path band;
+                const float y0 = b.getHeight() * (0.08f + 0.17f * (float) layer);
+                band.startNewSubPath (0.0f, y0);
+                for (float x = 0.0f; x <= b.getWidth() + 8.0f; x += 8.0f)
+                    band.lineTo (x, y0 + 16.0f * std::sin (x * 0.006f * (float) (1 + layer % 3) + (float) layer * 1.7f)
+                                       + 6.0f * std::sin (x * 0.021f + (float) layer));
+                g.setColour (juce::Colour (0xff8af0e6).withAlpha (0.07f - 0.008f * (float) layer));
+                g.strokePath (band, juce::PathStrokeType (10.0f - (float) layer));
+            }
+            // Bubbles, fixed so they do not shimmer on every repaint.
+            juce::Random r (11);
+            for (int i = 0; i < 40; ++i)
+            {
+                const float d = 4.0f + 14.0f * r.nextFloat() * r.nextFloat();
+                const auto c = juce::Point<float> (r.nextFloat() * b.getWidth(), r.nextFloat() * b.getHeight());
+                g.setColour (juce::Colour (0xffa8f4ff).withAlpha (0.10f));
+                g.drawEllipse (juce::Rectangle<float> (d, d).withCentre (c), 1.0f);
+                g.setColour (juce::Colour (0xffa8f4ff).withAlpha (0.05f));
+                g.fillEllipse (juce::Rectangle<float> (d * 0.3f, d * 0.3f).withCentre (c.translated (-d * 0.2f, -d * 0.2f)));
+            }
+            return;
+        }
+
+        if (kind == saberPattern)
+        {
+            // Dark space, a saber-coloured haze rising from the bottom edge and a hex-ish grid fading out upwards.
+            g.setGradientFill (juce::ColourGradient (background.darker (0.3f), 0.0f, 0.0f,
+                                                     background.interpolatedWith (phosphor, 0.18f), 0.0f, b.getHeight(), false));
+            g.fillRect (b);
+            for (float y = 0.0f; y < b.getHeight(); y += 20.0f)
+            {
+                g.setColour (phosphor.withAlpha (0.10f * (y / b.getHeight())));
+                g.drawHorizontalLine ((int) y, 0.0f, b.getWidth());
+            }
+            for (float x = 0.0f; x < b.getWidth(); x += 20.0f)
+            {
+                g.setGradientFill (juce::ColourGradient (phosphor.withAlpha (0.0f), x, 0.0f,
+                                                         phosphor.withAlpha (0.10f), x, b.getHeight(), false));
+                g.fillRect (x, 0.0f, 1.0f, b.getHeight());
+            }
+            // The blade: a bright core with a soft halo along the very bottom.
+            for (float w : { 18.0f, 10.0f, 4.0f })
+            {
+                g.setColour (phosphor.withAlpha (w > 5.0f ? 0.10f : 0.55f));
+                g.fillRect (0.0f, b.getHeight() - w, b.getWidth(), w);
+            }
             return;
         }
 
