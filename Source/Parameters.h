@@ -100,6 +100,16 @@ inline juce::String lfoDivisionId (int lfo)
     return lfo == 0 ? juce::String ("lfo_division") : "lfo" + juce::String (lfo + 1) + "_division";
 }
 
+// Older sessions and preset files stored the filter type with "Off" as its first entry (0 Off, 1 Low Pass, 2 High Pass,
+// 3 Band Pass) and had no power button. This converts one old type to the new type index (0 Low Pass, 1 High Pass,
+// 2 Band Pass) and works out whether the filter is on: Off is off, and anything else is on unless a power button
+// from an interim build said otherwise.
+struct FilterPowerAndType { bool on; int type; };
+inline FilterPowerAndType migrateOldFilterType (int oldType, bool previousOn = true) noexcept
+{
+    return { previousOn && oldType != 0, oldType > 0 ? oldType - 1 : 0 };
+}
+
 // The display name of a modulation source, by its index.
 inline juce::String sourceName (int s)
 {
@@ -174,7 +184,8 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
     AudioProcessorValueTreeState::ParameterLayout layout;
 
     const StringArray waveNames   { "Saw", "Square", "Sine", "Triangle", "Wavetable", "Noise" };
-    const StringArray filterNames { "Off", "Low Pass", "High Pass", "Band Pass" };
+    // The filter's power is its own button (filter_on), so the types are just these three: index + 1 is the FilterType.
+    const StringArray filterNames { "Low Pass", "High Pass", "Band Pass" };
 
     const int   defaultWave[numOscs]    { 0, 1, 2 };
     const int   defaultVoices[numOscs]  { 3, 1, 1 };
@@ -216,7 +227,10 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
         layout.add (std::make_unique<AudioParameterChoice> (pid (oscRouteId (o)), name + "Route",
                                                             StringArray { "Filter 1", "Filter 2", "Filter 3" }, o));
         layout.add (std::make_unique<AudioParameterChoice> (pid (oscId (o, "filter_type")), "Filter " + String (o + 1) + " Type",
-                                                            filterNames, defaultFilter[o]));
+                                                            filterNames, 0));
+        // The filter's power button: off, the waves routed to it pass through unfiltered. The type is kept.
+        layout.add (std::make_unique<AudioParameterBool> (pid (oscId (o, "filter_on")), "Filter " + String (o + 1) + " On",
+                                                          defaultFilter[o] != 0));
         layout.add (std::make_unique<AudioParameterChoice> (pid (oscId (o, "slope")), "Filter " + String (o + 1) + " Slope",
                                                             StringArray { "12 dB", "24 dB" }, 0));
         // Key tracking: how far the cutoff follows the note. 1 moves it an octave for every octave played,

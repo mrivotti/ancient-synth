@@ -297,7 +297,7 @@ void makeSine (AncientSynthProcessor& proc)
     setParam (proc, "master", 0.5f);
     setParam (proc, "osc2_level", 0.0f);
     setParam (proc, "osc3_level", 0.0f);
-    setParam (proc, "osc1_filter_type", 0);
+    setParam (proc, "osc1_filter_on", 0);
     setParam (proc, "amp_attack", 0.001f);
     setParam (proc, "amp_sustain", 1.0f);
     setParam (proc, "amp_release", 0.05f);
@@ -420,7 +420,8 @@ void testSpeed()
     {
         setParam (proc, "osc" + juce::String (o) + "_voices", 7);
         setParam (proc, "osc" + juce::String (o) + "_level", 0.3f);
-        setParam (proc, "osc" + juce::String (o) + "_filter_type", 1);
+        setParam (proc, "osc" + juce::String (o) + "_filter_on", 1);
+        setParam (proc, "osc" + juce::String (o) + "_filter_type", 0);
     }
     for (const char* id : { "reverb_mix", "delay_mix", "chorus_mix", "drive_mix" })
         setParam (proc, id, 0.3f);
@@ -948,7 +949,7 @@ void testNoiseWave()
         setParam (proc, "osc1_wave", 5);
         setParam (proc, "osc1_level", 0.5f);
         setParam (proc, "osc1_position", colour);
-        setParam (proc, "osc1_filter_type", 0);
+        setParam (proc, "osc1_filter_on", 0);
         setParam (proc, "osc2_level", 0.0f);
         setParam (proc, "osc3_level", 0.0f);
         setParam (proc, "master", 0.5f);
@@ -1061,7 +1062,7 @@ void testFm()
         setParam (proc, "osc2_voices", 1);
         setParam (proc, "osc2_pitch", 12);
         setParam (proc, "osc2_level", modLevel);
-        setParam (proc, "osc2_filter_type", 0);
+        setParam (proc, "osc2_filter_on", 0);
         setParam (proc, "osc1_fm_source", (float) source);
         setParam (proc, "osc1_fm", amount);
         return render (proc, blockSize, second, { { 0, true, 69 } });
@@ -1097,7 +1098,7 @@ void testFm()
             setParam (proc, "osc2_voices", 1);
             setParam (proc, "osc2_pitch", 0);
             setParam (proc, "osc2_level", 0.0f);
-            setParam (proc, "osc2_filter_type", 0);
+            setParam (proc, "osc2_filter_on", 0);
             setParam (proc, "osc1_fm_source", 2);
             setParam (proc, "osc1_fm", amount);
             const auto a = render (proc, 512, second, { { 0, true, note } });
@@ -1161,7 +1162,7 @@ void testRingMod()
         setParam (proc, "osc2_voices", 1);
         setParam (proc, "osc2_pitch", (float) pitch);
         setParam (proc, "osc2_level", 0.0f);
-        setParam (proc, "osc2_filter_type", 0);
+        setParam (proc, "osc2_filter_on", 0);
         setParam (proc, "osc1_fm_source", (float) source);
         setParam (proc, "osc1_ring", amount);
         return render (proc, blockSize, second, { { 0, true, 69 } });
@@ -1322,7 +1323,8 @@ void testFilter()
         AncientSynthProcessor proc;
         makeSine (proc);
         setParam (proc, "osc1_level", 0.5f);
-        setParam (proc, "osc1_filter_type", 1);
+        setParam (proc, "osc1_filter_on", 1);
+        setParam (proc, "osc1_filter_type", 0);
         setParam (proc, "osc1_cutoff", 12000.0f);
         setParam (proc, "osc1_resonance", 0.0f);
         setParam (proc, "osc1_drive", drive);
@@ -2053,6 +2055,125 @@ void testMacros()
     check (proc.apvts.getRawParameterValue (ancient::macroId (2))->load() > 0.99f, "a macro can be driven from a hardware knob");
 }
 
+void testFilterPower()
+{
+    std::printf ("Filter power button\n");
+    const int second = 48000;
+
+    // A saw through a low pass at 300 Hz; with the button off it is the bright saw again.
+    auto brightness = [&] (bool on)
+    {
+        AncientSynthProcessor proc;
+        proc.loadPreset (0);
+        setParam (proc, "osc1_wave", 0);
+        setParam (proc, "osc1_voices", 1);
+        setParam (proc, "osc1_level", 0.5f);
+        setParam (proc, "osc2_level", 0.0f);
+        setParam (proc, "osc3_level", 0.0f);
+        setParam (proc, "osc1_filter_on", 1);
+        setParam (proc, "osc1_filter_type", 0);
+        setParam (proc, "osc1_cutoff", 300.0f);
+        setParam (proc, "osc1_filter_on", on ? 1.0f : 0.0f);
+        const auto a = render (proc, 512, second, { { 0, true, 57, 100 } });
+        const std::vector<float> tail (a.left.begin() + 24000, a.left.begin() + 40000);
+        return levelAt (tail, 220.0 * 11.0);
+    };
+    check (brightness (false) > 5.0 * brightness (true), "off, the filter lets the high harmonics through");
+
+    // The type is kept when it is turned off; a preset with no filter has the button off.
+    AncientSynthProcessor proc;
+    setParam (proc, "osc1_filter_type", 2);
+    setParam (proc, "osc1_filter_on", 0.0f);
+    check (proc.apvts.getRawParameterValue ("osc1_filter_type")->load() == 2.0f, "turning it off keeps the type");
+
+    int off = 0, wrong = 0;
+    for (int i = 0; i < ancient::numPresets; ++i)
+    {
+        proc.loadPreset (i);
+        for (int o = 0; o < ancient::numOscs; ++o)
+        {
+            const bool on = proc.apvts.getRawParameterValue (ancient::oscId (o, "filter_on"))->load() > 0.5f;
+            const int type = juce::roundToInt (proc.apvts.getRawParameterValue (ancient::oscId (o, "filter_type"))->load());
+            off += on ? 0 : 1;
+            wrong += (on == (ancient::presetList[i].osc[o].filter != 0) && (! on || type + 1 == ancient::presetList[i].osc[o].filter)) ? 0 : 1;
+        }
+    }
+    check (wrong == 0, "every preset's filters are on or off as the table says (" + std::to_string (off) + " are off)");
+}
+
+// Sessions and preset files saved before the power button have the filter types with Off first.
+void testFilterTypeMigration()
+{
+    std::printf ("Old filter types\n");
+
+    // Rewrites a list of PARAM elements into the old form: types with Off first (HP, Off, BP here), no power buttons.
+    auto makeOld = [] (juce::XmlElement& xml)
+    {
+        const std::map<juce::String, int> oldTypes { { "osc1_filter_type", 2 }, { "osc2_filter_type", 0 }, { "osc3_filter_type", 3 } };
+        juce::Array<juce::XmlElement*> remove;
+        for (auto* e : xml.getChildIterator())
+        {
+            const auto id = e->getStringAttribute ("id");
+            if (oldTypes.count (id) > 0)
+                e->setAttribute ("value", oldTypes.at (id));
+            if (id.endsWith ("_filter_on"))
+                remove.add (e);
+        }
+        for (auto* e : remove)
+            xml.removeChildElement (e, true);
+    };
+
+    auto check3 = [] (AncientSynthProcessor& proc, const std::string& what)
+    {
+        auto v = [&] (const char* id) { return juce::roundToInt (proc.apvts.getRawParameterValue (id)->load()); };
+        check (v ("osc1_filter_on") == 1 && v ("osc1_filter_type") == 1, what + ": an old High Pass is High Pass, on");
+        check (v ("osc2_filter_on") == 0, what + ": an old Off is off");
+        check (v ("osc3_filter_on") == 1 && v ("osc3_filter_type") == 2, what + ": an old Band Pass is Band Pass, on");
+    };
+
+    {
+        AncientSynthProcessor source;
+        juce::MemoryBlock block;
+        source.getStateInformation (block);
+        std::unique_ptr<juce::XmlElement> xml (AncientSynthProcessor::getXmlFromBinary (block.getData(), (int) block.getSize()));
+        xml->removeAttribute ("filterTypes");
+        makeOld (*xml);
+        juce::MemoryBlock old;
+        AncientSynthProcessor::copyXmlToBinary (*xml, old);
+
+        AncientSynthProcessor proc;
+        proc.setStateInformation (old.getData(), (int) old.getSize());
+        check3 (proc, "an old session");
+
+        // Saved again, it is the new form and opens the same.
+        juce::MemoryBlock again;
+        proc.getStateInformation (again);
+        AncientSynthProcessor next;
+        next.setStateInformation (again.getData(), (int) again.getSize());
+        check3 (next, "a session saved again");
+    }
+
+    {
+        AncientSynthProcessor source;
+        auto xml = source.createPresetXml ("x", "");
+        xml->setAttribute ("version", 1);
+        makeOld (*xml);
+
+        const auto folder = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("ancient-synth-migration-test");
+        folder.deleteRecursively();
+        folder.createDirectory();
+        xml->setAttribute ("name", "Old");
+        xml->writeTo (folder.getChildFile ("Old.ancientpreset"));
+
+        AncientSynthProcessor proc;
+        proc.library.setDirectory (folder);
+        const auto index = proc.library.find (true, "old");
+        check (index >= 0 && proc.loadEntry (proc.library.entries()[(size_t) index]), "an old preset file loads");
+        check3 (proc, "an old preset file");
+        folder.deleteRecursively();
+    }
+}
+
 void testWindowResize()
 {
     std::printf ("Window resize\n");
@@ -2349,6 +2470,8 @@ int main (int argc, char** argv)
     testWindowResize();
     testMidiLearn();
     testMacros();
+    testFilterPower();
+    testFilterTypeMigration();
     testVoiceModes();
     testVelocity();
     testPresetTable();

@@ -29,7 +29,9 @@ void applyPreset (juce::AudioProcessorValueTreeState& apvts, const ancient::Pres
         setParam (apvts, oscId (o, "detune"),      s.detune);
         setParam (apvts, oscId (o, "pitch"),       s.pitch);
         setParam (apvts, oscId (o, "level"),       s.level);
-        setParam (apvts, oscId (o, "filter_type"), (float) s.filter);
+        // A preset with no filter has the button off and the type at Low Pass, ready for when it is turned on.
+        setParam (apvts, oscId (o, "filter_on"),   s.filter != (int) FilterType::Off ? 1.0f : 0.0f);
+        setParam (apvts, oscId (o, "filter_type"), (float) migrateOldFilterType (s.filter).type);
         setParam (apvts, oscId (o, "cutoff"),      s.cutoff);
         setParam (apvts, oscId (o, "resonance"),   s.resonance);
         setParam (apvts, oscId (o, "table"),       (float) s.table);
@@ -260,6 +262,7 @@ void AncientSynthProcessor::cacheParameters()
         p.wave       = raw (oscId (o, "wave"));
         p.route      = raw (oscRouteId (o));
         p.filterType = raw (oscId (o, "filter_type"));
+        p.filterOn   = raw (oscId (o, "filter_on"));
         p.table      = raw (oscId (o, "table"));
         p.slope      = raw (oscId (o, "slope"));
         p.keyTrack   = raw (oscId (o, "keytrack"));
@@ -1218,7 +1221,7 @@ SynthSettings AncientSynthProcessor::readSettings (const std::array<float, numSo
         os.pitchSemitones = modded (p.pitch, values);
         os.level          = modded (p.level, values);
         os.route          = juce::jlimit (0, numOscs - 1, juce::roundToInt (p.route->load()));
-        os.filterType     = static_cast<FilterType> (juce::roundToInt (p.filterType->load()));
+        os.filterType     = p.filterOn->load() >= 0.5f ? static_cast<FilterType> (juce::roundToInt (p.filterType->load()) + 1) : FilterType::Off;
         os.cutoffHz       = modded (p.cutoff, values);
         os.resonance      = modded (p.resonance, values);
         os.table          = juce::roundToInt (p.table->load());
@@ -1332,7 +1335,7 @@ AncientSynthProcessor::CurrentPreset AncientSynthProcessor::getCurrentPreset() c
 std::unique_ptr<juce::XmlElement> AncientSynthProcessor::createPresetXml (const juce::String& name, const juce::String& category) const
 {
     auto root = std::make_unique<juce::XmlElement> (ancient::userPresetTag);
-    root->setAttribute ("version", 1);
+    root->setAttribute ("version", 2);   // 2: the filter types no longer include Off (see migrateOldFilterType)
     root->setAttribute ("name", name);
     root->setAttribute ("category", category);
 
@@ -1354,6 +1357,20 @@ void AncientSynthProcessor::applyPresetXml (const juce::XmlElement& xml)
     std::map<juce::String, float> saved;
     for (auto* element : xml.getChildWithTagNameIterator ("PARAM"))
         saved[element->getStringAttribute ("id")] = (float) element->getDoubleAttribute ("value");
+
+    // Files saved before version 2 have the filter types with Off first.
+    if (xml.getIntAttribute ("version", 1) < 2)
+        for (int o = 0; o < numOscs; ++o)
+        {
+            const auto typeId = oscId (o, "filter_type"), onId = oscId (o, "filter_on");
+            const auto type = saved.find (typeId);
+            if (type == saved.end())
+                continue;
+            const auto on = saved.find (onId);
+            const auto fixed = migrateOldFilterType (juce::roundToInt (type->second), on == saved.end() || on->second > 0.5f);
+            saved[typeId] = (float) fixed.type;
+            saved[onId] = fixed.on ? 1.0f : 0.0f;
+        }
 
     for (auto* parameter : getParameters())
         if (auto* p = dynamic_cast<juce::RangedAudioParameter*> (parameter))
@@ -1415,6 +1432,7 @@ void AncientSynthProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     auto state = apvts.copyState();
     state.setProperty ("preset", currentPreset.load(), nullptr);
+    state.setProperty ("filterTypes", 2, nullptr);   // 2: the types no longer include Off (see migrateOldFilterType)
     {
         const juce::ScopedLock lock (presetLock);
         state.setProperty ("userPreset", userPresetActive ? userPresetName : juce::String(), nullptr);
@@ -1439,7 +1457,29 @@ void AncientSynthProcessor::setStateInformation (const void* data, int sizeInByt
     std::unique_ptr<juce::XmlElement> xml (getXmlFromBinary (data, sizeInBytes));
     if (xml != nullptr && xml->hasTagName (apvts.state.getType()))
     {
-        const auto state = juce::ValueTree::fromXml (*xml);
+        auto state = juce::ValueTree::fromXml (*xml);
+
+        // Sessions saved before the filters had a power button have the types with Off first.
+        if ((int) state.getProperty ("filterTypes", 1) < 2)
+            for (int o = 0; o < numOscs; ++o)
+            {
+                auto type = state.getChildWithProperty ("id", oscId (o, "filter_type"));
+                if (! type.isValid())
+                    continue;
+                auto on = state.getChildWithProperty ("id", oscId (o, "filter_on"));
+                const auto fixed = migrateOldFilterType (juce::roundToInt ((float) type.getProperty ("value")),
+                                                         ! on.isValid() || (float) on.getProperty ("value") > 0.5f);
+                type.setProperty ("value", fixed.type, nullptr);
+                if (on.isValid())
+                    on.setProperty ("value", fixed.on ? 1.0f : 0.0f, nullptr);
+                else
+                {
+                    juce::ValueTree added ("PARAM");
+                    added.setProperty ("id", oscId (o, "filter_on"), nullptr);
+                    added.setProperty ("value", fixed.on ? 1.0f : 0.0f, nullptr);
+                    state.appendChild (added, nullptr);
+                }
+            }
 
         changeWhileMuted ([this, &state]
         {
