@@ -23,11 +23,12 @@ namespace ancient::theme
         float radius;    // corner radius of the panels, 0 for square corners
         const char* typeface; // preferred typefaces, comma separated; the first one installed is used (null: the generic family)
         bool bold;       // text is bold (CRT, Paper); off for a lighter face
-        float chamfer;   // size of the cut corners of the panels and buttons (top left and bottom right), 0 for none
+        float chamfer;   // size of the cut corners of the panels (top left and bottom right; negative: top right and bottom left), 0 for none
+        float notch;     // radius of the concave ticket-corner notches of the panels, 0 for none
     };
 
-    enum KnobStyle   { tickKnob, dialKnob, glowKnob, bubbleKnob, sunKnob };
-    enum ButtonStyle { padButton, softButton, pillButton, chiselButton };
+    enum KnobStyle   { tickKnob, dialKnob, glowKnob, bubbleKnob, sunKnob, bladeKnob, lensKnob, gaugeKnob };
+    enum ButtonStyle { padButton, softButton, pillButton, chiselButton, slashButton, glassButton, stampButton };
     enum FontKind    { monoFont, serifFont, sansFont };
     enum PatternKind { flatPattern, paperPattern, dunePattern, saberPattern, glassPattern, waterPattern };
 
@@ -44,7 +45,7 @@ namespace ancient::theme
           { 0xff51d674, 0xff2ea35c, 0xffa6f2c0 },
           { 0xffffa63d, 0xffe8892a, 0xffffc980, 0xffd9772b },
           0xff050805, 0xff1b2a20, 1.0f,
-          tickKnob, padButton, monoFont, 1.2f, flatPattern, 0.0f, nullptr, true, 0.0f },
+          tickKnob, padButton, monoFont, 1.2f, flatPattern, 0.0f, nullptr, true, 0.0f, 0.0f },
 
         // Dune: carved sandstone and hammered brass under a low orange sun. Slabs with cut corners and engraved rules,
         // brass sundial knobs ringed with jewels, chiselled buttons, and an engraver's capitals.
@@ -58,7 +59,7 @@ namespace ancient::theme
           { 0xff9cc47a, 0xff739e58, 0xffc4e0a8 },
           { 0xffff9a3c, 0xffe07a22, 0xffffc280, 0xffc9611a },
           0xff140a05, 0xff3d2614, 0.0f,
-          sunKnob, chiselButton, sansFont, 1.0f, dunePattern, 0.0f, "Copperplate,Copperplate Gothic Light,Optima,Gill Sans,Trebuchet MS", false, 10.0f },
+          sunKnob, chiselButton, sansFont, 1.0f, dunePattern, 0.0f, "Copperplate,Copperplate Gothic Light,Optima,Gill Sans,Trebuchet MS", false, 10.0f, 0.0f },
 
         // Sith: near-black with a blood-red saber, ember orange, dark-side violet and cold steel.
         { "Sith",
@@ -70,8 +71,8 @@ namespace ancient::theme
           { 0xffff2a5a, 0xffd81a48, 0xffff7a98 },
           { 0xffff8a3a, 0xffd86a22, 0xffffb078 },
           { 0xffff5a2a, 0xffd83a1a, 0xffff8a68, 0xffa82a14 },
-          0xff050203, 0xff2a1014, 0.35f,
-          tickKnob, padButton, monoFont, 1.2f, saberPattern, 0.0f, nullptr, true, 0.0f },
+          0xff050203, 0xff2a1014, 0.0f,
+          bladeKnob, slashButton, sansFont, 1.3f, saberPattern, 0.0f, "DIN Condensed,Bahnschrift,Arial Narrow,Impact", true, -14.0f, 0.0f },
 
         // Glass: frosted panes over a pale, bright ground with soft coloured light blooming behind them.
         { "Glass",
@@ -84,7 +85,7 @@ namespace ancient::theme
           { 0xff1f9a55, 0xff187a42, 0xff3ab070 },
           { 0xffd27200, 0xffb05a10, 0xffe0902e, 0xff9a4a14 },
           0xff1c2832, 0xffe4eef6, 0.0f,
-          dialKnob, padButton, sansFont, 1.2f, glassPattern, 0.0f, nullptr, true, 0.0f },
+          lensKnob, glassButton, sansFont, 1.12f, glassPattern, 9.0f, "Helvetica Neue,Segoe UI,Avenir Next", false, 0.0f, 0.0f },
 
         // Water: a lagoon seen from just under the surface. Deep teal, with aqua light, sea-glass and a little coral and sand.
         // Beads for knobs, glossy pills for buttons, a light face, and glassy rounded panels.
@@ -98,7 +99,7 @@ namespace ancient::theme
           { 0xff7af0b4, 0xff52cf92, 0xffb0ffd8 },
           { 0xfff2c27a, 0xffe0a455, 0xffffdc9e, 0xffc98a3a },
           0xff03121a, 0xff1f5668, 0.0f,
-          bubbleKnob, pillButton, sansFont, 1.12f, waterPattern, 12.0f, "Avenir Next,Avenir,Segoe UI,Helvetica Neue", false, 0.0f },
+          bubbleKnob, pillButton, sansFont, 1.12f, waterPattern, 12.0f, "Avenir Next,Avenir,Segoe UI,Helvetica Neue", false, 0.0f, 0.0f },
 
         // Light: aged parchment and sepia ink, with ink-blue titles and vermilion stamps. No scanlines.
         { "Paper",
@@ -111,7 +112,7 @@ namespace ancient::theme
           { 0xff3f7a3a, 0xff2f5f2c, 0xff6a9a58 },
           { 0xffc26a00, 0xffa8560f, 0xffd48a30, 0xff8f4a14 },
           0xff2b2118, 0xffe6d8b8, 0.0f,
-          dialKnob, softButton, serifFont, 1.25f, paperPattern, 0.0f, nullptr, true, 0.0f },
+          gaugeKnob, stampButton, serifFont, 1.15f, paperPattern, 0.0f, "Baskerville,Hoefler Text,Palatino,Palatino Linotype,Georgia", false, 0.0f, 7.0f },
     };
     inline constexpr int numSkins = (int) (sizeof (skins) / sizeof (skins[0]));
 
@@ -124,20 +125,90 @@ namespace ancient::theme
     inline const Skin& skin() { return skins[juce::jlimit (0, numSkins - 1, currentSkin)]; }
 
     // True when panels and buttons have plain square corners (the CRT, Sith, Glass and Paper skins).
-    inline bool squareCorners() { return skin().radius <= 0.0f && skin().chamfer <= 0.0f; }
+    inline bool squareCorners() { return skin().radius <= 0.0f && skin().chamfer == 0.0f && skin().notch <= 0.0f; }
 
     // A rectangle with its top left and bottom right corners cut off, like a carved tablet.
+    // A negative cut mirrors it: the top right and bottom left corners are cut instead.
     inline juce::Path chamferPath (juce::Rectangle<float> b, float cut)
     {
-        cut = juce::jmin (cut, b.getHeight() * 0.35f, b.getWidth() * 0.35f);
+        const bool flipped = cut < 0.0f;
+        cut = juce::jmin (std::abs (cut), b.getHeight() * 0.35f, b.getWidth() * 0.35f);
         juce::Path p;
-        p.startNewSubPath (b.getX() + cut, b.getY());
-        p.lineTo (b.getRight(), b.getY());
-        p.lineTo (b.getRight(), b.getBottom() - cut);
-        p.lineTo (b.getRight() - cut, b.getBottom());
-        p.lineTo (b.getX(), b.getBottom());
-        p.lineTo (b.getX(), b.getY() + cut);
+        if (! flipped)
+        {
+            p.startNewSubPath (b.getX() + cut, b.getY());
+            p.lineTo (b.getRight(), b.getY());
+            p.lineTo (b.getRight(), b.getBottom() - cut);
+            p.lineTo (b.getRight() - cut, b.getBottom());
+            p.lineTo (b.getX(), b.getBottom());
+            p.lineTo (b.getX(), b.getY() + cut);
+        }
+        else
+        {
+            p.startNewSubPath (b.getX(), b.getY());
+            p.lineTo (b.getRight() - cut, b.getY());
+            p.lineTo (b.getRight(), b.getY() + cut);
+            p.lineTo (b.getRight(), b.getBottom());
+            p.lineTo (b.getX() + cut, b.getBottom());
+            p.lineTo (b.getX(), b.getBottom() - cut);
+        }
         p.closeSubPath();
+        return p;
+    }
+
+    // A parallelogram: the top edge is shifted right by `slant`, like a blade.
+    inline juce::Path slantPath (juce::Rectangle<float> b, float slant)
+    {
+        slant = juce::jmin (slant, b.getWidth() * 0.3f);
+        juce::Path p;
+        p.startNewSubPath (b.getX() + slant, b.getY());
+        p.lineTo (b.getRight(), b.getY());
+        p.lineTo (b.getRight() - slant, b.getBottom());
+        p.lineTo (b.getX(), b.getBottom());
+        p.closeSubPath();
+        return p;
+    }
+
+    // A ticket: a rectangle with a quarter-circle bitten out of each corner.
+    inline juce::Path notchPath (juce::Rectangle<float> b, float r)
+    {
+        r = juce::jmin (r, b.getHeight() * 0.3f, b.getWidth() * 0.3f);
+        juce::Path p;
+        const float pi = juce::MathConstants<float>::pi;
+        auto corner = [&] (float cx, float cy, float from, float to)
+        {
+            for (int i = 0; i <= 8; ++i)
+            {
+                const float a = from + (to - from) * (float) i / 8.0f;
+                p.lineTo (cx + r * std::cos (a), cy + r * std::sin (a));
+            }
+        };
+        p.startNewSubPath (b.getX() + r, b.getY());
+        p.lineTo (b.getRight() - r, b.getY());
+        corner (b.getRight(), b.getY(), pi, pi * 0.5f);
+        p.lineTo (b.getRight(), b.getBottom() - r);
+        corner (b.getRight(), b.getBottom(), pi * 1.5f, pi);
+        p.lineTo (b.getX() + r, b.getBottom());
+        corner (b.getX(), b.getBottom(), 0.0f, -pi * 0.5f);
+        p.lineTo (b.getX(), b.getY() + r);
+        corner (b.getX(), b.getY(), pi * 0.5f, 0.0f);
+        p.closeSubPath();
+        return p;
+    }
+
+    // The outline of a panel in the current skin.
+    inline juce::Path panelPath (juce::Rectangle<float> b)
+    {
+        const auto& k = skin();
+        juce::Path p;
+        if (k.radius > 0.0f)
+            p.addRoundedRectangle (b, juce::jmin (k.radius, b.getHeight() * 0.3f, b.getWidth() * 0.3f));
+        else if (k.chamfer != 0.0f)
+            p = chamferPath (b, k.chamfer);
+        else if (k.notch > 0.0f)
+            p = notchPath (b, k.notch);
+        else
+            p.addRectangle (b);
         return p;
     }
 
@@ -204,27 +275,50 @@ namespace ancient::theme
 
         g.saveState();
         g.reduceClipRegion (b.getSmallestIntegerContainer());
+        if (! squareCorners())
+            g.reduceClipRegion (panelPath (b));
         if (kind == paperPattern)
         {
+            // Printed paper: a warm gradient, ruled lines, fibres in the stock, and a hairline printed border inside the edge.
             g.setGradientFill (juce::ColourGradient (base.brighter (0.05f), b.getTopLeft(),
                                                      base.interpolatedWith (juce::Colour (0xffd8c49a), 0.35f), b.getBottomRight(), false));
             g.fillRect (b);
-            g.setColour (juce::Colour (0xff5a7aa8).withAlpha (0.10f));   // faint blue ruled lines
+            g.setColour (juce::Colour (0xff5a7aa8).withAlpha (0.09f));   // faint blue ruled lines
             for (float y = b.getY() + 7.0f; y < b.getBottom(); y += 9.0f)
                 g.drawHorizontalLine ((int) y, b.getX(), b.getRight());
+
+            juce::Random rnd ((int) b.getWidth() * 13 + (int) b.getHeight());
+            const int fibres = juce::jmin (160, (int) (b.getWidth() * b.getHeight() / 500.0f));
+            for (int i = 0; i < fibres; ++i)
+            {
+                const float px = b.getX() + b.getWidth() * rnd.nextFloat(), py = b.getY() + b.getHeight() * rnd.nextFloat();
+                const float len = 3.0f + 7.0f * rnd.nextFloat(), ang = rnd.nextFloat() * 6.28f;
+                g.setColour (((i & 1) != 0 ? juce::Colour (0xff8c6a3a) : juce::Colours::white).withAlpha (0.06f + 0.06f * rnd.nextFloat()));
+                g.drawLine (px, py, px + len * std::cos (ang), py + len * std::sin (ang), 0.7f);
+            }
+
+            g.setColour (text.withAlpha (0.30f));
+            g.strokePath (notchPath (b.reduced (3.5f), juce::jmax (2.0f, skin().notch - 3.0f)), juce::PathStrokeType (0.8f));
         }
         else if (kind == glassPattern)
         {
-            // Frosted glass: a milky gradient, a diagonal sheen across the upper left and a bright top edge.
-            g.setGradientFill (juce::ColourGradient (base.brighter (0.04f), b.getX(), b.getY(),
-                                                     base.interpolatedWith (juce::Colour (0xffc4d8ea), 0.45f), b.getX(), b.getBottom(), false));
+            // Frosted glass: a milky gradient, a soft sheen across the upper left, a bright rim just inside the edge
+            // and a faint shadow gathering at the foot.
+            g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.82f), b.getX(), b.getY(),
+                                                     base.interpolatedWith (juce::Colour (0xffc4d8ea), 0.55f).withAlpha (0.9f), b.getX(), b.getBottom(), false));
             g.fillRect (b);
             juce::Path sheen;
-            sheen.addTriangle (b.getX(), b.getY(), b.getX() + b.getWidth() * 0.7f, b.getY(), b.getX(), b.getY() + b.getHeight() * 0.7f);
-            g.setColour (juce::Colours::white.withAlpha (0.32f));
+            sheen.startNewSubPath (b.getX(), b.getY());
+            sheen.lineTo (b.getX() + b.getWidth() * 0.75f, b.getY());
+            sheen.quadraticTo (b.getX() + b.getWidth() * 0.3f, b.getY() + b.getHeight() * 0.3f, b.getX(), b.getY() + b.getHeight() * 0.65f);
+            sheen.closeSubPath();
+            g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.55f), b.getX(), b.getY(),
+                                                     juce::Colours::white.withAlpha (0.0f), b.getX() + b.getWidth() * 0.6f, b.getY() + b.getHeight() * 0.6f, false));
             g.fillPath (sheen);
-            g.setColour (juce::Colours::white.withAlpha (0.9f));
-            g.drawHorizontalLine ((int) b.getY(), b.getX(), b.getRight());
+            g.setGradientFill (juce::ColourGradient (juce::Colour (0x0070a0c8), b.getX(), b.getBottom() - 16.0f, juce::Colour (0x2270a0c8), b.getX(), b.getBottom(), false));
+            g.fillRect (b);
+            g.setColour (juce::Colours::white.withAlpha (0.95f));
+            g.strokePath (panelPath (b.reduced (1.5f)), juce::PathStrokeType (1.2f));
         }
         else if (kind == waterPattern)
         {
@@ -268,14 +362,25 @@ namespace ancient::theme
         }
         else if (kind == saberPattern)
         {
-            // A dark panel lit from one edge by the saber colour, with fine vertical hologram lines.
+            // Obsidian: black glass with a carbon-fibre weave, a catch-light along the top, and the dark side glowing
+            // through from the foot.
             const auto glow = phosphor;
-            g.setGradientFill (juce::ColourGradient (base.interpolatedWith (glow, 0.10f), b.getX(), b.getY(),
-                                                     base.darker (0.2f), b.getRight(), b.getBottom(), false));
+            g.setGradientFill (juce::ColourGradient (base.interpolatedWith (glow, 0.07f).brighter (0.1f), b.getX(), b.getY(),
+                                                     base.darker (0.45f), b.getRight(), b.getBottom(), false));
             g.fillRect (b);
-            g.setColour (glow.withAlpha (0.05f));
-            for (float x = b.getX() + 3.0f; x < b.getRight(); x += 5.0f)
-                g.drawVerticalLine ((int) x, b.getY(), b.getBottom());
+            g.setColour (juce::Colours::white.withAlpha (0.022f));
+            for (float k = -b.getHeight(); k < b.getWidth(); k += 6.0f)
+                g.drawLine (b.getX() + k, b.getY(), b.getX() + k + b.getHeight(), b.getBottom(), 1.0f);
+            g.setColour (juce::Colours::black.withAlpha (0.12f));
+            for (float k = 0.0f; k < b.getWidth() + b.getHeight(); k += 6.0f)
+                g.drawLine (b.getX() + k, b.getY(), b.getX() + k - b.getHeight(), b.getBottom(), 1.0f);
+
+            g.setGradientFill (juce::ColourGradient (glow.withAlpha (0.0f), b.getX(), b.getBottom() - 30.0f, glow.withAlpha (0.20f), b.getX(), b.getBottom(), false));
+            g.fillRect (b);
+            g.setColour (juce::Colours::white.withAlpha (0.10f));
+            g.drawHorizontalLine ((int) b.getY() + 1, b.getX() + 10.0f, b.getRight());
+            g.setColour (glow.withAlpha (0.30f));
+            g.strokePath (panelPath (b.reduced (1.0f)), juce::PathStrokeType (1.0f));
         }
         else
         {
@@ -323,18 +428,12 @@ namespace ancient::theme
     // The outline of a surface drawn by fillSurface: rounded when the skin has rounded panels.
     inline void outlineSurface (juce::Graphics& g, juce::Rectangle<float> b, float thickness = 1.0f)
     {
-        const float radius = skin().radius;
-        if (skin().chamfer > 0.0f)
-        {
-            g.strokePath (chamferPath (b.reduced (thickness * 0.5f), skin().chamfer), juce::PathStrokeType (thickness));
-            return;
-        }
-        if (radius <= 0.0f)
+        if (squareCorners())
         {
             g.drawRect (b, thickness);
             return;
         }
-        g.drawRoundedRectangle (b.reduced (thickness * 0.5f), juce::jmin (radius, b.getHeight() * 0.3f, b.getWidth() * 0.3f), thickness);
+        g.strokePath (panelPath (b.reduced (thickness * 0.5f)), juce::PathStrokeType (thickness));
     }
 
     // The window behind everything.
@@ -349,12 +448,29 @@ namespace ancient::theme
 
         if (kind == paperPattern)
         {
-            // A warm pool of light in the middle, darkening to old, sun-stained edges, over a pale graph grid.
+            // Old paper: a warm pool of light darkening to sun-stained edges, mottled with age, fibres through the stock,
+            // and a faint printed graph grid.
             g.setGradientFill (juce::ColourGradient (background.brighter (0.06f), b.getCentre(),
-                                                     background.interpolatedWith (juce::Colour (0xffb89c68), 0.55f),
+                                                     background.interpolatedWith (juce::Colour (0xffb89c68), 0.60f),
                                                      b.getTopLeft(), true));
             g.fillRect (b);
-            g.setColour (juce::Colour (0xff7a8aa0).withAlpha (0.10f));
+            juce::Random r (23);
+            for (int i = 0; i < 14; ++i)   // stains and foxing
+            {
+                const auto c = juce::Point<float> (r.nextFloat() * b.getWidth(), r.nextFloat() * b.getHeight());
+                const float rad = 40.0f + 120.0f * r.nextFloat();
+                g.setGradientFill (juce::ColourGradient (juce::Colour (0xff8c6a3a).withAlpha (0.07f * r.nextFloat() + 0.02f), c,
+                                                         juce::Colour (0x008c6a3a), c.translated (rad, 0.0f), true));
+                g.fillRect (b);
+            }
+            for (int i = 0; i < 700; ++i)  // fibres
+            {
+                const float px = r.nextFloat() * b.getWidth(), py = r.nextFloat() * b.getHeight();
+                const float len = 4.0f + 12.0f * r.nextFloat(), ang = r.nextFloat() * 6.28f;
+                g.setColour (((i & 1) != 0 ? juce::Colour (0xff7a5a2a) : juce::Colours::white).withAlpha (0.05f + 0.05f * r.nextFloat()));
+                g.drawLine (px, py, px + len * std::cos (ang), py + len * std::sin (ang), 0.7f);
+            }
+            g.setColour (juce::Colour (0xff7a8aa0).withAlpha (0.08f));
             for (float x = 0.0f; x < b.getWidth(); x += 24.0f)
                 g.drawVerticalLine ((int) x, 0.0f, b.getHeight());
             for (float y = 0.0f; y < b.getHeight(); y += 24.0f)
@@ -379,6 +495,19 @@ namespace ancient::theme
                                                          juce::Colour (m.c).withAlpha (0.0f), c.translated (m.r * b.getWidth(), 0.0f), true));
                 g.fillRect (b);
             }
+            // Light refracted through a pane: long white bands crossing the window, and rings of light like lens flare.
+            for (const float x0 : { 0.18f, 0.52f, 0.80f })
+            {
+                juce::Path band;
+                band.addQuadrilateral (b.getWidth() * x0, 0.0f, b.getWidth() * (x0 + 0.07f), 0.0f,
+                                       b.getWidth() * (x0 - 0.20f + 0.07f), b.getHeight(), b.getWidth() * (x0 - 0.20f), b.getHeight());
+                g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.38f), 0.0f, 0.0f,
+                                                         juce::Colours::white.withAlpha (0.0f), 0.0f, b.getHeight(), false));
+                g.fillPath (band);
+            }
+            g.setColour (juce::Colours::white.withAlpha (0.30f));
+            for (const float rr : { 0.16f, 0.24f, 0.31f })
+                g.drawEllipse (juce::Rectangle<float> (b.getHeight() * rr * 2.0f, b.getHeight() * rr * 2.0f).withCentre ({ b.getWidth() * 0.9f, b.getHeight() * 0.95f }), 1.2f);
             return;
         }
 
@@ -450,26 +579,38 @@ namespace ancient::theme
 
         if (kind == saberPattern)
         {
-            // Dark space, a saber-coloured haze rising from the bottom edge and a hex-ish grid fading out upwards.
-            g.setGradientFill (juce::ColourGradient (background.darker (0.3f), 0.0f, 0.0f,
-                                                     background.interpolatedWith (phosphor, 0.18f), 0.0f, b.getHeight(), false));
+            // The dark side: black, with a red haze rising from below, long slashes of light that cut across the
+            // window, and embers drifting up.
+            g.setGradientFill (juce::ColourGradient (juce::Colour (0xff030102), 0.0f, 0.0f,
+                                                     juce::Colour (0xff1c0508), 0.0f, b.getHeight(), false));
             g.fillRect (b);
-            for (float y = 0.0f; y < b.getHeight(); y += 20.0f)
+            const auto haze = juce::Point<float> (b.getWidth() * 0.5f, b.getHeight() * 1.05f);
+            g.setGradientFill (juce::ColourGradient (phosphor.withAlpha (0.30f), haze, phosphor.withAlpha (0.0f), haze.translated (b.getWidth() * 0.7f, 0.0f), true));
+            g.fillRect (b);
+
+            for (const auto& s : { juce::Line<float> (b.getWidth() * 0.05f, b.getHeight() * 1.0f, b.getWidth() * 0.55f, 0.0f),
+                                   juce::Line<float> (b.getWidth() * 0.40f, b.getHeight() * 1.0f, b.getWidth() * 1.00f, b.getHeight() * 0.1f),
+                                   juce::Line<float> (b.getWidth() * 0.78f, b.getHeight() * 1.0f, b.getWidth() * 1.05f, b.getHeight() * 0.45f) })
             {
-                g.setColour (phosphor.withAlpha (0.10f * (y / b.getHeight())));
-                g.drawHorizontalLine ((int) y, 0.0f, b.getWidth());
+                g.setColour (phosphor.withAlpha (0.05f));
+                g.drawLine (s, 14.0f);
+                g.setColour (phosphor.withAlpha (0.10f));
+                g.drawLine (s, 4.0f);
+                g.setColour (juce::Colour (0xffff8a8a).withAlpha (0.35f));
+                g.drawLine (s, 1.0f);
             }
-            for (float x = 0.0f; x < b.getWidth(); x += 20.0f)
+
+            juce::Random r (9);
+            for (int i = 0; i < 110; ++i)
             {
-                g.setGradientFill (juce::ColourGradient (phosphor.withAlpha (0.0f), x, 0.0f,
-                                                         phosphor.withAlpha (0.10f), x, b.getHeight(), false));
-                g.fillRect (x, 0.0f, 1.0f, b.getHeight());
-            }
-            // The blade: a bright core with a soft halo along the very bottom.
-            for (float w : { 18.0f, 10.0f, 4.0f })
-            {
-                g.setColour (phosphor.withAlpha (w > 5.0f ? 0.10f : 0.55f));
-                g.fillRect (0.0f, b.getHeight() - w, b.getWidth(), w);
+                const float py = b.getHeight() * (1.0f - r.nextFloat() * r.nextFloat());
+                const float px = r.nextFloat() * b.getWidth();
+                const float heat = (py / b.getHeight());
+                const float s = 1.0f + 2.0f * r.nextFloat();
+                g.setColour (juce::Colour (0xffff6a3a).withAlpha (0.15f + 0.55f * heat * r.nextFloat()));
+                g.fillEllipse (px, py, s, s);
+                if (i % 5 == 0)
+                    g.drawLine (px, py, px + 2.0f, py + 9.0f * heat, 0.8f);
             }
             return;
         }
@@ -554,48 +695,180 @@ namespace ancient::theme
         return juce::Font (juce::FontOptions (name, size * k.fontScale, bold && k.bold ? juce::Font::bold : juce::Font::plain));
     }
 
-    // A small jewel set in a chiselled button: a dark pit when off, a glowing sun when on.
-    inline void drawSunLamp (juce::Graphics& g, juce::Rectangle<float> r, bool on, juce::Colour accent)
+    // The styles that draw their whole button through drawPad and drawLamp below.
+    inline bool usesPads()
     {
-        if (on)
+        const auto s = skin().button;
+        return s == chiselButton || s == slashButton || s == glassButton || s == stampButton;
+    }
+
+    // The outline of a button in the current skin.
+    inline juce::Path buttonPath (juce::Rectangle<float> b)
+    {
+        switch (skin().button)
         {
-            g.setColour (background.withAlpha (0.25f));
-            g.fillEllipse (r.expanded (3.0f));
-            g.setColour (juce::Colour (0xffffe9b8));
-            g.fillEllipse (r);
-            g.setColour (accent.darker (0.2f));
-            g.drawEllipse (r, 1.2f);
-        }
-        else
-        {
-            g.setColour (juce::Colours::black.withAlpha (0.55f));
-            g.fillEllipse (r);
-            g.setColour (juce::Colour (0xfff0cf80).withAlpha (0.2f));
-            g.drawEllipse (r.translated (0.0f, 0.8f), 1.0f);
+            case slashButton:  return slantPath (b, 6.0f);
+            case stampButton:  return notchPath (b, 3.5f);
+            case glassButton:  { juce::Path p; p.addRoundedRectangle (b, 7.0f); return p; }
+            default:           return chamferPath (b, 5.0f);
         }
     }
 
-    // The body of a chiselled button: a small slab with two cut corners. Pressed or on, it is lit from within in the
-    // accent colour; off, it is carved stone with a shadowed top edge.
-    inline void drawChiselPad (juce::Graphics& g, juce::Rectangle<float> b, bool on, juce::Colour accent, bool highlighted)
+    // A small indicator set in a button: a jewel (Dune), a red diamond (Sith), a glowing bead (Glass), an ink dot (Paper).
+    inline void drawLamp (juce::Graphics& g, juce::Rectangle<float> r, bool on, juce::Colour accent)
     {
-        const auto shape = chamferPath (b, 5.0f);
-        const auto top = on ? accent.brighter (0.3f) : box.brighter (highlighted ? 0.28f : 0.16f);
-        const auto bottom = on ? accent.darker (0.35f) : box.darker (0.25f);
-        g.setGradientFill (juce::ColourGradient (top, b.getX(), b.getY(), bottom, b.getX(), b.getBottom(), false));
-        g.fillPath (shape);
+        switch (skin().button)
+        {
+            case slashButton:
+            {
+                juce::Path d;
+                d.addQuadrilateral (r.getCentreX(), r.getY(), r.getRight(), r.getCentreY(), r.getCentreX(), r.getBottom(), r.getX(), r.getCentreY());
+                if (on)
+                {
+                    g.setColour (juce::Colours::white.withAlpha (0.25f));
+                    g.fillPath (d, juce::AffineTransform::scale (1.8f, 1.8f, r.getCentreX(), r.getCentreY()));
+                    g.setColour (juce::Colour (0xffffe0dc));
+                }
+                else
+                    g.setColour (juce::Colours::black.withAlpha (0.6f));
+                g.fillPath (d);
+                break;
+            }
+            case glassButton:
+            {
+                if (on)
+                {
+                    g.setColour (juce::Colours::white.withAlpha (0.35f));
+                    g.fillEllipse (r.expanded (3.0f));
+                }
+                g.setGradientFill (juce::ColourGradient (on ? juce::Colours::white : box.brighter (0.2f), r.getX(), r.getY(),
+                                                         on ? accent.brighter (0.4f) : boxOutline, r.getRight(), r.getBottom(), false));
+                g.fillEllipse (r);
+                g.setColour (juce::Colours::white.withAlpha (0.8f));
+                g.drawEllipse (r, 1.0f);
+                break;
+            }
+            case stampButton:
+            {
+                g.setColour (on ? box : text.withAlpha (0.55f));
+                g.fillEllipse (r.reduced (1.0f));
+                if (! on)
+                {
+                    g.setColour (box);
+                    g.fillEllipse (r.reduced (2.6f));
+                }
+                break;
+            }
+            default:
+                if (on)
+                {
+                    g.setColour (background.withAlpha (0.25f));
+                    g.fillEllipse (r.expanded (3.0f));
+                    g.setColour (juce::Colour (0xffffe9b8));
+                    g.fillEllipse (r);
+                    g.setColour (accent.darker (0.2f));
+                    g.drawEllipse (r, 1.2f);
+                }
+                else
+                {
+                    g.setColour (juce::Colours::black.withAlpha (0.55f));
+                    g.fillEllipse (r);
+                    g.setColour (juce::Colour (0xfff0cf80).withAlpha (0.2f));
+                    g.drawEllipse (r.translated (0.0f, 0.8f), 1.0f);
+                }
+                break;
+        }
+    }
 
-        // A carved edge: dark across the top, a pale lip along the bottom.
-        g.saveState();
-        g.reduceClipRegion (shape);
-        g.setColour (juce::Colours::black.withAlpha (on ? 0.18f : 0.38f));
-        g.fillRect (b.getX(), b.getY(), b.getWidth(), 2.0f);
-        g.setColour (juce::Colour (0xfff0cf80).withAlpha (on ? 0.35f : 0.16f));
-        g.fillRect (b.getX(), b.getBottom() - 1.5f, b.getWidth(), 1.5f);
-        g.restoreState();
+    // The body of a button: carved stone on Dune, a dark blade on Sith, lit glass on Glass, a printed stamp on Paper.
+    // On or pressed, it is lit in the accent colour.
+    inline void drawPad (juce::Graphics& g, juce::Rectangle<float> b, bool on, juce::Colour accent, bool highlighted)
+    {
+        const auto shape = buttonPath (b);
+        switch (skin().button)
+        {
+            case slashButton:
+            {
+                if (on)
+                {
+                    g.setColour (accent.withAlpha (0.22f));
+                    g.strokePath (shape, juce::PathStrokeType (5.0f));
+                }
+                g.setGradientFill (juce::ColourGradient (on ? accent.brighter (0.15f) : box.brighter (highlighted ? 0.3f : 0.12f), b.getX(), b.getY(),
+                                                         on ? accent.darker (0.55f) : box.darker (0.4f), b.getX(), b.getBottom(), false));
+                g.fillPath (shape);
+                g.saveState();
+                g.reduceClipRegion (shape);
+                g.setColour (accent.withAlpha (on ? 0.9f : 0.65f));     // the edge-light along the foot
+                g.fillRect (b.getX(), b.getBottom() - 2.0f, b.getWidth(), 2.0f);
+                g.setColour (juce::Colours::white.withAlpha (on ? 0.3f : 0.08f));
+                g.fillRect (b.getX(), b.getY(), b.getWidth(), 1.0f);
+                g.restoreState();
+                g.setColour (on ? accent.brighter (0.7f) : boxOutline.brighter (highlighted ? 0.5f : 0.1f));
+                g.strokePath (shape, juce::PathStrokeType (1.2f));
+                break;
+            }
+            case glassButton:
+            {
+                g.setColour (juce::Colours::black.withAlpha (0.10f));    // a soft shadow beneath
+                g.fillPath (shape, juce::AffineTransform::translation (0.0f, 1.5f));
+                g.setGradientFill (juce::ColourGradient (on ? accent.brighter (0.45f) : juce::Colours::white.withAlpha (highlighted ? 1.0f : 0.92f), b.getX(), b.getY(),
+                                                         on ? accent.darker (0.1f) : box.darker (0.05f), b.getX(), b.getBottom(), false));
+                g.fillPath (shape);
+                g.saveState();
+                g.reduceClipRegion (shape);
+                g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (on ? 0.5f : 0.7f), b.getX(), b.getY(),
+                                                         juce::Colours::white.withAlpha (0.0f), b.getX(), b.getCentreY(), false));
+                g.fillRect (b.withHeight (b.getHeight() * 0.5f));
+                g.restoreState();
+                g.setColour (on ? accent.darker (0.15f) : boxOutline.withAlpha (0.8f));
+                g.strokePath (shape, juce::PathStrokeType (1.0f));
+                g.setColour (juce::Colours::white.withAlpha (0.9f));      // the bright inner edge
+                g.strokePath (buttonPath (b.reduced (1.5f)), juce::PathStrokeType (1.0f));
+                break;
+            }
+            case stampButton:
+            {
+                // A rubber stamp: ruled in ink, and when on, printed solid with the rule reversed out.
+                g.setColour (on ? accent.darker (0.25f) : box.brighter (highlighted ? 0.15f : 0.0f));
+                g.fillPath (shape);
+                g.setColour (on ? accent.darker (0.5f) : text.withAlpha (0.75f));
+                g.strokePath (shape, juce::PathStrokeType (1.5f));
+                g.setColour (on ? box.withAlpha (0.7f) : text.withAlpha (0.35f));
+                g.strokePath (buttonPath (b.reduced (3.5f)), juce::PathStrokeType (0.9f));
+                break;
+            }
+            default:
+            {
+                const auto top = on ? accent.brighter (0.3f) : box.brighter (highlighted ? 0.28f : 0.16f);
+                const auto bottom = on ? accent.darker (0.35f) : box.darker (0.25f);
+                g.setGradientFill (juce::ColourGradient (top, b.getX(), b.getY(), bottom, b.getX(), b.getBottom(), false));
+                g.fillPath (shape);
 
-        g.setColour (on ? accent.brighter (0.5f) : boxOutline.brighter (highlighted ? 0.5f : 0.15f));
-        g.strokePath (shape, juce::PathStrokeType (1.4f));
+                // A carved edge: dark across the top, a pale lip along the bottom.
+                g.saveState();
+                g.reduceClipRegion (shape);
+                g.setColour (juce::Colours::black.withAlpha (on ? 0.18f : 0.38f));
+                g.fillRect (b.getX(), b.getY(), b.getWidth(), 2.0f);
+                g.setColour (juce::Colour (0xfff0cf80).withAlpha (on ? 0.35f : 0.16f));
+                g.fillRect (b.getX(), b.getBottom() - 1.5f, b.getWidth(), 1.5f);
+                g.restoreState();
+
+                g.setColour (on ? accent.brighter (0.5f) : boxOutline.brighter (highlighted ? 0.5f : 0.15f));
+                g.strokePath (shape, juce::PathStrokeType (1.4f));
+                break;
+            }
+        }
+    }
+
+    // The colour of the text on a lit or unlit pad.
+    inline juce::Colour padTextColour (bool on, bool highlighted)
+    {
+        if (skin().button == glassButton && ! on)
+            return text.withAlpha (highlighted ? 1.0f : 0.8f);
+        if (skin().button == stampButton && on)
+            return box;
+        return on ? (skin().button == glassButton ? juce::Colours::white : background) : text.withAlpha (highlighted ? 0.9f : 0.65f);
     }
 
     // A folder-style tab: the selected one is filled in its colour with an accent bar on top, the others are
@@ -621,8 +894,18 @@ namespace ancient::theme
                 p.lineTo (r.getX(), r.getY() + 8.0f);
                 p.closeSubPath();
             }
+            else if (skin().button == slashButton)
+            {
+                p.startNewSubPath (r.getX(), r.getBottom());   // a blade: both sides slanted
+                p.lineTo (r.getX() + 9.0f, r.getY());
+                p.lineTo (r.getRight(), r.getY());
+                p.lineTo (r.getRight() - 9.0f, r.getBottom());
+                p.closeSubPath();
+            }
+            else if (skin().button == stampButton)
+                p.addRectangle (r);
             else
-                p.addRoundedRectangle (r.getX(), r.getY(), r.getWidth(), r.getHeight(), 6.0f, 6.0f, true, true, false, false);
+                p.addRoundedRectangle (r.getX(), r.getY(), r.getWidth(), r.getHeight(), skin().button == glassButton ? 9.0f : 6.0f, skin().button == glassButton ? 9.0f : 6.0f, true, true, false, false);
             g.setColour (on ? findColour (juce::TextButton::buttonOnColourId)
                             : ancient::theme::box.darker (0.2f).interpolatedWith (accent, highlighted ? 0.18f : 0.0f));
             g.fillPath (p);
@@ -646,6 +929,8 @@ namespace ancient::theme
     public:
         LookAndFeel()
         {
+            setColour (juce::TextButton::textColourOffId, text);   // the default is light, which vanishes on a light skin's buttons
+            setColour (juce::TextButton::textColourOnId, text);
             setColour (juce::ComboBox::backgroundColourId, box.brighter (0.05f));
             setColour (juce::ComboBox::textColourId, text);
             setColour (juce::ComboBox::outlineColourId, boxOutline.brighter (0.2f));
@@ -700,16 +985,16 @@ namespace ancient::theme
         {
             const auto accent = button.findColour (juce::ToggleButton::tickColourId);
             const auto b = button.getLocalBounds().toFloat().reduced (3.0f);
-            if (skin().button == chiselButton)
+            if (usesPads())
             {
-                drawChiselPad (g, b, on, accent, highlighted);
+                drawPad (g, b, on, accent, highlighted);
                 const bool wideChisel = b.getWidth() > b.getHeight() * 1.4f;
                 const auto sunLamp = juce::Rectangle<float> (10.0f, 10.0f).withCentre (
                     wideChisel ? juce::Point<float> (b.getX() + b.getHeight() * 0.5f, b.getCentreY())
                                : juce::Point<float> (b.getCentreX(), b.getY() + b.getHeight() * 0.3f));
-                drawSunLamp (g, sunLamp, on, accent);
+                drawLamp (g, sunLamp, on, accent);
                 g.setFont (mono (13.0f));
-                g.setColour (on ? background : text.withAlpha (0.65f));
+                g.setColour (padTextColour (on, highlighted));
                 g.drawText (on ? "ON" : "OFF",
                             wideChisel ? b.withTrimmedLeft (b.getHeight()) : b.withTrimmedTop (b.getHeight() * 0.45f),
                             juce::Justification::centred, false);
@@ -788,9 +1073,9 @@ namespace ancient::theme
                 return;
             }
 
-            if (skin().button == chiselButton)
+            if (usesPads())
             {
-                drawChiselPad (g, b, on || down, on ? findAccent (fill) : fill, highlighted);
+                drawPad (g, b, on || down, on ? findAccent (fill) : fill, highlighted);
                 return;
             }
 
@@ -819,12 +1104,13 @@ namespace ancient::theme
 
             const auto b = juce::Rectangle<float> ((float) width, (float) height).reduced (0.5f);
             const float r = skin().button == pillButton ? b.getHeight() * 0.5f : 4.0f;
-            if (skin().button == chiselButton)
+            if (usesPads())
             {
-                // A recessed slot: dark and sunken, with a lit lip along the bottom.
-                const auto slot = chamferPath (b, 4.0f);
-                g.setGradientFill (juce::ColourGradient (juce::Colours::black.withAlpha (0.45f), b.getX(), b.getY(),
-                                                         box_.findColour (juce::ComboBox::backgroundColourId), b.getX(), b.getBottom(), false));
+                // A slot in the same shape as the buttons: sunken on Dune and Sith, frosted on Glass, ruled on Paper.
+                const auto slot = buttonPath (b);
+                const bool light = skin().button == glassButton;
+                g.setGradientFill (juce::ColourGradient (light ? juce::Colours::white.withAlpha (0.85f) : (skin().button == stampButton ? box_.findColour (juce::ComboBox::backgroundColourId) : juce::Colours::black.withAlpha (0.45f)),
+                                                         b.getX(), b.getY(), box_.findColour (juce::ComboBox::backgroundColourId), b.getX(), b.getBottom(), false));
                 g.fillPath (slot);
                 g.setColour (box_.findColour (juce::ComboBox::outlineColourId));
                 g.strokePath (slot, juce::PathStrokeType (1.4f));
@@ -852,21 +1138,44 @@ namespace ancient::theme
         // The value under a knob: on skins with rounded panels, a soft dark capsule instead of a hard black box.
         void drawLabel (juce::Graphics& g, juce::Label& label) override
         {
-            if (squareCorners() || dynamic_cast<juce::Slider*> (label.getParentComponent()) == nullptr)
+            if (skin().button == padButton || skin().button == softButton || dynamic_cast<juce::Slider*> (label.getParentComponent()) == nullptr)
             {
                 LookAndFeel_V4::drawLabel (g, label);
                 return;
             }
 
             const auto b = label.getLocalBounds().toFloat().reduced (0.5f);
-            if (skin().chamfer > 0.0f)
+            if (skin().button != pillButton)
             {
-                // Engraved into the stone: a dark recess with a pale lip below.
-                const auto slot = chamferPath (b, 3.0f);
-                g.setColour (juce::Colours::black.withAlpha (0.4f));
-                g.fillPath (slot);
-                g.setColour (juce::Colour (0xfff0cf80).withAlpha (0.18f));
-                g.strokePath (slot, juce::PathStrokeType (1.0f), juce::AffineTransform::translation (0.0f, 0.8f));
+                // The value under a knob, set into the surface in the style of the skin.
+                switch (skin().button)
+                {
+                    case chiselButton:   // engraved into the stone: a dark recess with a pale lip below
+                    {
+                        const auto slot = chamferPath (b, 3.0f);
+                        g.setColour (juce::Colours::black.withAlpha (0.4f));
+                        g.fillPath (slot);
+                        g.setColour (juce::Colour (0xfff0cf80).withAlpha (0.18f));
+                        g.strokePath (slot, juce::PathStrokeType (1.0f), juce::AffineTransform::translation (0.0f, 0.8f));
+                        break;
+                    }
+                    case slashButton:    // a black cut with a red hairline
+                        g.setColour (juce::Colours::black.withAlpha (0.5f));
+                        g.fillPath (slantPath (b, 4.0f));
+                        g.setColour (boxOutline.withAlpha (0.8f));
+                        g.fillRect (b.getX() + 2.0f, b.getBottom() - 1.0f, b.getWidth() - 4.0f, 1.0f);
+                        break;
+                    case glassButton:    // a frosted pill with a hairline
+                        g.setColour (juce::Colours::white.withAlpha (0.55f));
+                        g.fillRoundedRectangle (b, 5.0f);
+                        g.setColour (boxOutline.withAlpha (0.5f));
+                        g.drawRoundedRectangle (b, 5.0f, 1.0f);
+                        break;
+                    default:             // printed: just a rule under the figures
+                        g.setColour (text.withAlpha (0.45f));
+                        g.fillRect (b.getX() + 6.0f, b.getBottom() - 1.0f, b.getWidth() - 12.0f, 1.0f);
+                        break;
+                }
                 g.setColour (label.findColour (juce::Label::textColourId));
                 g.setFont (label.getFont());
                 g.drawText (label.getText(), label.getLocalBounds().reduced (4, 0), juce::Justification::centred, false);
@@ -889,6 +1198,9 @@ namespace ancient::theme
             {
                 case dialKnob: drawDialKnob (g, x, y, width, height, sliderPos, startAngle, endAngle, slider); return;
                 case glowKnob: drawGlowKnob (g, x, y, width, height, sliderPos, startAngle, endAngle, slider); return;
+                case bladeKnob:  drawBladeKnob (g, x, y, width, height, sliderPos, startAngle, endAngle, slider); return;
+                case lensKnob:   drawLensKnob (g, x, y, width, height, sliderPos, startAngle, endAngle, slider); return;
+                case gaugeKnob:  drawGaugeKnob (g, x, y, width, height, sliderPos, startAngle, endAngle, slider); return;
                 case sunKnob:    drawSunKnob (g, x, y, width, height, sliderPos, startAngle, endAngle, slider); return;
                 case bubbleKnob: drawBubbleKnob (g, x, y, width, height, sliderPos, startAngle, endAngle, slider); return;
                 default:       drawTickKnob (g, x, y, width, height, sliderPos, startAngle, endAngle, slider); return;
@@ -957,6 +1269,182 @@ namespace ancient::theme
             g.fillEllipse (juce::Rectangle<float> (7.0f, 7.0f).withCentre (tip));
             g.setColour (accent.withAlpha (0.9f));
             g.fillEllipse (juce::Rectangle<float> (radius * 0.3f, radius * 0.3f).withCentre (centre));
+        }
+
+        // Sith: a blade of light. The value is a glowing arc that thickens towards its white-hot tip, over a black
+        // obsidian cap with a red rim light and a sharp pointer.
+        void drawBladeKnob (juce::Graphics& g, int x, int y, int width, int height,
+                            float sliderPos, float startAngle, float endAngle, juce::Slider& slider)
+        {
+            auto bounds = juce::Rectangle<float> ((float) x, (float) y, (float) width, (float) height).reduced (4.0f);
+            const auto centre = bounds.getCentre();
+            const float radius = juce::jmin (bounds.getWidth(), bounds.getHeight()) * 0.5f;
+            const auto accent = slider.findColour (juce::Slider::rotarySliderFillColourId);
+            const float angle = startAngle + sliderPos * (endAngle - startAngle);
+            const float arcRadius = radius * 0.86f;
+
+            juce::Path track;
+            track.addCentredArc (centre.x, centre.y, arcRadius, arcRadius, 0.0f, startAngle, endAngle, true);
+            g.setColour (boxOutline.withAlpha (0.8f));
+            g.strokePath (track, juce::PathStrokeType (1.5f));
+
+            if (sliderPos > 0.003f)
+            {
+                // The blade: a ribbon whose width grows from a hair to a thick tip.
+                juce::Path blade;
+                const int steps = 40;
+                for (int i = 0; i <= steps; ++i)
+                {
+                    const float p = (float) i / (float) steps;
+                    const float a = startAngle + p * (angle - startAngle);
+                    const float w = 0.6f + 3.6f * p * p;
+                    const auto pt = centre.getPointOnCircumference (arcRadius + w, a);
+                    i == 0 ? blade.startNewSubPath (pt) : blade.lineTo (pt);
+                }
+                for (int i = steps; i >= 0; --i)
+                {
+                    const float p = (float) i / (float) steps;
+                    const float a = startAngle + p * (angle - startAngle);
+                    blade.lineTo (centre.getPointOnCircumference (arcRadius - (0.6f + 3.6f * p * p), a));
+                }
+                blade.closeSubPath();
+                g.setColour (accent.withAlpha (0.22f));
+                g.strokePath (blade, juce::PathStrokeType (6.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+                g.setColour (accent);
+                g.fillPath (blade);
+                const auto tip = centre.getPointOnCircumference (arcRadius, angle);
+                g.setColour (juce::Colours::white.withAlpha (0.5f));
+                g.fillEllipse (juce::Rectangle<float> (11.0f, 11.0f).withCentre (tip));
+                g.setColour (juce::Colour (0xfffff0ee));
+                g.fillEllipse (juce::Rectangle<float> (5.0f, 5.0f).withCentre (tip));
+            }
+
+            // The cap: black glass, a faint reflection upper left, a red rim light low right, and a needle.
+            const float cap = radius * 0.6f;
+            const auto capBox = juce::Rectangle<float> (cap * 2.0f, cap * 2.0f).withCentre (centre);
+            g.setGradientFill (juce::ColourGradient (box.brighter (0.5f), centre.x - cap * 0.5f, centre.y - cap * 0.6f,
+                                                     juce::Colours::black, centre.x + cap * 0.5f, centre.y + cap * 0.7f, true));
+            g.fillEllipse (capBox);
+            juce::Path rim;
+            rim.addCentredArc (centre.x, centre.y, cap, cap, 0.0f, 1.2f, 2.9f, true);
+            g.setColour (accent.withAlpha (0.8f));
+            g.strokePath (rim, juce::PathStrokeType (1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            g.setColour (boxOutline.withAlpha (0.9f));
+            g.drawEllipse (capBox, 1.0f);
+            g.setColour (juce::Colours::white.withAlpha (0.14f));
+            g.fillEllipse (juce::Rectangle<float> (cap * 0.9f, cap * 0.4f).withCentre (centre.translated (-cap * 0.3f, -cap * 0.55f)));
+
+            juce::Path needle;
+            needle.startNewSubPath (centre.getPointOnCircumference (cap * 0.94f, angle));
+            needle.lineTo (centre.getPointOnCircumference (cap * 0.3f, angle + 0.28f));
+            needle.lineTo (centre.getPointOnCircumference (cap * 0.3f, angle - 0.28f));
+            needle.closeSubPath();
+            g.setColour (accent);
+            g.fillPath (needle);
+        }
+
+        // Glass: a clear lens. A hairline track with the value drawn over it, and a glass disc that reflects the sky
+        // in a bright crescent, with a fine line to show the position.
+        void drawLensKnob (juce::Graphics& g, int x, int y, int width, int height,
+                           float sliderPos, float startAngle, float endAngle, juce::Slider& slider)
+        {
+            auto bounds = juce::Rectangle<float> ((float) x, (float) y, (float) width, (float) height).reduced (4.0f);
+            const auto centre = bounds.getCentre();
+            const float radius = juce::jmin (bounds.getWidth(), bounds.getHeight()) * 0.5f;
+            const auto accent = slider.findColour (juce::Slider::rotarySliderFillColourId);
+            const float angle = startAngle + sliderPos * (endAngle - startAngle);
+            const float arcRadius = radius * 0.92f;
+            const auto round = juce::PathStrokeType::rounded;
+
+            juce::Path track, value;
+            track.addCentredArc (centre.x, centre.y, arcRadius, arcRadius, 0.0f, startAngle, endAngle, true);
+            value.addCentredArc (centre.x, centre.y, arcRadius, arcRadius, 0.0f, startAngle, angle, true);
+            g.setColour (boxOutline.withAlpha (0.5f));
+            g.strokePath (track, juce::PathStrokeType (1.2f, juce::PathStrokeType::curved, round));
+            g.setColour (accent);
+            g.strokePath (value, juce::PathStrokeType (2.6f, juce::PathStrokeType::curved, round));
+
+            const float cap = radius * 0.68f;
+            const auto capBox = juce::Rectangle<float> (cap * 2.0f, cap * 2.0f).withCentre (centre);
+            for (float grow : { 4.0f, 2.0f, 0.0f })   // a soft shadow under the lens
+            {
+                g.setColour (juce::Colours::black.withAlpha (0.05f));
+                g.fillEllipse (capBox.expanded (grow).translated (0.0f, 2.5f));
+            }
+            g.setGradientFill (juce::ColourGradient (juce::Colours::white, centre.x, centre.y - cap,
+                                                     box.interpolatedWith (accent, 0.14f).darker (0.04f), centre.x, centre.y + cap, false));
+            g.fillEllipse (capBox);
+
+            // The reflection: a bright crescent across the top of the lens.
+            g.saveState();
+            juce::Path lens;
+            lens.addEllipse (capBox);
+            g.reduceClipRegion (lens);
+            g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.95f), centre.x, centre.y - cap,
+                                                     juce::Colours::white.withAlpha (0.0f), centre.x, centre.y, false));
+            g.fillEllipse (juce::Rectangle<float> (cap * 1.7f, cap * 1.1f).withCentre (centre.translated (0.0f, -cap * 0.55f)));
+            g.setColour (accent.withAlpha (0.10f));   // light bent through the glass at the foot
+            g.fillEllipse (juce::Rectangle<float> (cap * 1.4f, cap * 0.7f).withCentre (centre.translated (0.0f, cap * 0.75f)));
+            g.restoreState();
+
+            g.setColour (juce::Colours::white);
+            g.drawEllipse (capBox.reduced (1.0f), 1.5f);
+            g.setColour (boxOutline.withAlpha (0.7f));
+            g.drawEllipse (capBox, 1.0f);
+
+            g.setColour (accent.darker (0.1f));
+            g.drawLine (juce::Line<float> (centre.getPointOnCircumference (cap * 0.42f, angle),
+                                           centre.getPointOnCircumference (cap * 0.86f, angle)), 2.6f);
+        }
+
+        // Paper: a vintage gauge. An ivory face in an ink bezel, printed ticks with every fifth one longer, and a
+        // thin needle with a tail, set on a hub.
+        void drawGaugeKnob (juce::Graphics& g, int x, int y, int width, int height,
+                            float sliderPos, float startAngle, float endAngle, juce::Slider& slider)
+        {
+            auto bounds = juce::Rectangle<float> ((float) x, (float) y, (float) width, (float) height).reduced (3.0f);
+            const auto centre = bounds.getCentre();
+            const float radius = juce::jmin (bounds.getWidth(), bounds.getHeight()) * 0.5f;
+            const auto accent = slider.findColour (juce::Slider::rotarySliderFillColourId);
+            const float angle = startAngle + sliderPos * (endAngle - startAngle);
+
+            const auto outer = juce::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre (centre);
+            g.setColour (juce::Colours::black.withAlpha (0.18f));
+            g.fillEllipse (outer.translated (0.0f, 1.5f));
+            g.setGradientFill (juce::ColourGradient (text.brighter (0.4f), outer.getX(), outer.getY(), text.darker (0.2f), outer.getRight(), outer.getBottom(), false));
+            g.fillEllipse (outer);
+            const auto face = outer.reduced (radius * 0.12f);
+            g.setGradientFill (juce::ColourGradient (box.brighter (0.2f), centre.x, centre.y - radius * 0.3f, box.darker (0.1f), face.getX(), face.getBottom(), true));
+            g.fillEllipse (face);
+
+            const int ticks = 21;
+            for (int i = 0; i < ticks; ++i)
+            {
+                const float p = (float) i / (float) (ticks - 1);
+                const float a = startAngle + p * (endAngle - startAngle);
+                const bool major = i % 5 == 0;
+                g.setColour (text.withAlpha (major ? 0.9f : 0.6f));
+                g.drawLine (juce::Line<float> (centre.getPointOnCircumference (radius * (major ? 0.62f : 0.70f), a),
+                                               centre.getPointOnCircumference (radius * 0.80f, a)), major ? 1.8f : 1.0f);
+            }
+
+            // The needle, with a soft shadow, and its short tail.
+            const auto tip = centre.getPointOnCircumference (radius * 0.74f, angle);
+            const auto tail = centre.getPointOnCircumference (radius * 0.18f, angle + juce::MathConstants<float>::pi);
+            g.setColour (juce::Colours::black.withAlpha (0.22f));
+            g.drawLine (juce::Line<float> (tail.translated (1.0f, 1.5f), tip.translated (1.0f, 1.5f)), 2.0f);
+            g.setColour (accent);
+            g.drawLine (juce::Line<float> (tail, tip), 2.0f);
+            g.setColour (text);
+            g.fillEllipse (juce::Rectangle<float> (radius * 0.2f, radius * 0.2f).withCentre (centre));
+            g.setColour (box.brighter (0.3f));
+            g.fillEllipse (juce::Rectangle<float> (radius * 0.07f, radius * 0.07f).withCentre (centre));
+
+            // Glass over the face: a faint highlight in the upper left.
+            g.setColour (juce::Colours::white.withAlpha (0.18f));
+            g.fillEllipse (juce::Rectangle<float> (radius * 0.9f, radius * 0.45f).withCentre (centre.translated (-radius * 0.2f, -radius * 0.55f)));
+            g.setColour (text.withAlpha (0.7f));
+            g.drawEllipse (face, 0.8f);
         }
 
         // Dune: a brass sundial. A ring of jewels lit up to the value, and a toothed brass disc with a dark wedge
@@ -1132,6 +1620,61 @@ namespace ancient::theme
                 g.drawRoundedRectangle (b.reduced (3.0f), 2.0f, 0.8f);   // a fine inner rule, like letterpress
                 g.setColour (accent);
                 g.fillRoundedRectangle (b.withTrimmedTop (b.getHeight() - 3.0f).reduced (6.0f, 0.0f), 1.5f);
+                break;
+            }
+            case slashButton:
+            {
+                // A blade of black glass: slanted ends, a hot red edge along the foot that glows, and slash marks at the right.
+                const auto blade = slantPath (b, 14.0f);
+                g.setGradientFill (juce::ColourGradient (box.brighter (0.25f), b.getX(), b.getY(), box.darker (0.5f), b.getX(), b.getBottom(), false));
+                g.fillPath (blade);
+                g.saveState();
+                g.reduceClipRegion (blade);
+                g.setColour (accent.withAlpha (0.20f));
+                g.fillRect (b.getX(), b.getBottom() - 9.0f, b.getWidth(), 9.0f);
+                g.setColour (accent);
+                g.fillRect (b.getX(), b.getBottom() - 2.5f, b.getWidth(), 2.5f);
+                g.setColour (accent.withAlpha (0.5f));
+                for (float x = b.getRight() - 34.0f; x < b.getRight() - 8.0f; x += 8.0f)
+                    g.drawLine (x + 8.0f, b.getY() + 6.0f, x, b.getBottom() - 8.0f, 1.2f);
+                g.restoreState();
+                g.setColour (boxOutline.brighter (0.2f));
+                g.strokePath (blade, juce::PathStrokeType (1.2f));
+                break;
+            }
+            case glassButton:
+            {
+                // A frosted pane: milky, with a bright rim, a sheen across the top and a hairline of colour at the foot.
+                juce::Path pane;
+                pane.addRoundedRectangle (b, 9.0f);
+                g.setColour (juce::Colours::black.withAlpha (0.08f));
+                g.fillPath (pane, juce::AffineTransform::translation (0.0f, 2.0f));
+                g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.95f), b.getX(), b.getY(), box.interpolatedWith (accent, 0.12f), b.getX(), b.getBottom(), false));
+                g.fillPath (pane);
+                g.saveState();
+                g.reduceClipRegion (pane);
+                g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.7f), b.getX(), b.getY(), juce::Colours::white.withAlpha (0.0f), b.getX(), b.getCentreY(), false));
+                g.fillRect (b);
+                g.setColour (accent.withAlpha (0.8f));
+                g.fillRect (b.getX() + 14.0f, b.getBottom() - 2.0f, b.getWidth() - 28.0f, 2.0f);
+                g.restoreState();
+                g.setColour (boxOutline.withAlpha (0.8f));
+                g.strokePath (pane, juce::PathStrokeType (1.0f));
+                break;
+            }
+            case stampButton:
+            {
+                // A printed label: a ticket with a double ink rule, and a pair of fine rules under the title.
+                const auto ticket = notchPath (b, 7.0f);
+                g.setColour (box);
+                g.fillPath (ticket);
+                g.setColour (text.withAlpha (0.8f));
+                g.strokePath (ticket, juce::PathStrokeType (1.6f));
+                g.setColour (text.withAlpha (0.4f));
+                g.strokePath (notchPath (b.reduced (4.0f), 4.0f), juce::PathStrokeType (0.9f));
+                g.setColour (accent.withAlpha (0.8f));
+                g.fillRect (b.getX() + 16.0f, b.getBottom() - 9.0f, b.getWidth() - 32.0f, 1.0f);
+                g.fillRect (b.getX() + 16.0f, b.getBottom() - 7.0f, b.getWidth() - 32.0f, 0.6f);
                 break;
             }
             case chiselButton:
