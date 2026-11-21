@@ -473,8 +473,13 @@ void AncientSynthPanel::showSettings()
             if (safe != nullptr && safe->onSkinChosen)
                 safe->onSkinChosen (index);
         });
+    // Inside the editor, so the pop-up stays within the plugin window instead of spilling over its edges.
+    auto* editor = findParentComponentOfClass<juce::AudioProcessorEditor>();
+    auto area = settingsButton.getScreenBounds();
+    if (editor != nullptr)
+        area = editor->getLocalArea (nullptr, area);
     auto* look = &content->getLookAndFeel();
-    auto& box = juce::CallOutBox::launchAsynchronously (std::move (content), settingsButton.getScreenBounds(), nullptr);
+    auto& box = juce::CallOutBox::launchAsynchronously (std::move (content), area, editor);
     box.setLookAndFeel (look);
 }
 
