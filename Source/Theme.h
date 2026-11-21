@@ -1132,6 +1132,18 @@ namespace ancient::theme
             g.strokePath (chevron, juce::PathStrokeType (1.8f));
         }
 
+        // The pop-up's frame: the skin's own backdrop inside the callout's outline, with its arrow.
+        void drawCallOutBoxBackground (juce::CallOutBox& box, juce::Graphics& g, const juce::Path& path, juce::Image&) override
+        {
+            {
+                juce::Graphics::ScopedSaveState state (g);
+                g.reduceClipRegion (path);
+                paintBackdrop (g, box.getLocalBounds().toFloat());
+            }
+            g.setColour (boxOutline.brighter (0.2f));
+            g.strokePath (path, juce::PathStrokeType (1.5f));
+        }
+
         juce::Font getComboBoxFont (juce::ComboBox&) override { return mono (14.0f); }
         juce::Font getPopupMenuFont() override { return mono (14.0f); }
 

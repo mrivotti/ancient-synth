@@ -442,6 +442,15 @@ public:
         setLookAndFeel (nullptr);
     }
 
+    // A panel in the skin's own surface, like the sections of the main window.
+    void paint (juce::Graphics& g) override
+    {
+        const auto b = getLocalBounds().toFloat().reduced (1.0f);
+        ancient::theme::fillSurface (g, b, ancient::theme::box.interpolatedWith (ancient::theme::amber, 0.07f));
+        g.setColour (ancient::theme::boxOutline);
+        ancient::theme::outlineSurface (g, b, 1.0f);
+    }
+
     void resized() override
     {
         auto r = getLocalBounds().reduced (10);
