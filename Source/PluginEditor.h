@@ -533,18 +533,18 @@ private:
             const bool on = getToggleState();
             const auto b = getLocalBounds().toFloat().reduced (2.0f);
 
-            // Dune: a chiselled slab with a jewel lamp.
-            if (ancient::theme::skin().button == ancient::theme::chiselButton)
+            // The skins with their own button shapes: the pad, a lamp and the name.
+            if (ancient::theme::usesPads())
             {
-                ancient::theme::drawChiselPad (g, b, on, accent, highlighted);
-                ancient::theme::drawSunLamp (g, juce::Rectangle<float> (9.0f, 9.0f).withCentre ({ b.getX() + 12.0f, b.getCentreY() }), on, accent);
+                ancient::theme::drawPad (g, b, on, accent, highlighted);
+                ancient::theme::drawLamp (g, juce::Rectangle<float> (9.0f, 9.0f).withCentre ({ b.getX() + 12.0f, b.getCentreY() }), on, accent);
                 g.setFont (ancient::theme::mono (11.0f));
-                g.setColour (on ? ancient::theme::background : ancient::theme::text.withAlpha (highlighted ? 0.9f : 0.6f));
+                g.setColour (ancient::theme::padTextColour (on, highlighted));
                 g.drawText (getButtonText(), b.withTrimmedLeft (16.0f), juce::Justification::centred, false);
                 return;
             }
 
-            // Paper and Water: rounded tabs with a round lamp. CRT: the square pad below.
+            // Water: rounded tabs with a round lamp. CRT: the square pad below.
             if (ancient::theme::skin().button != ancient::theme::padButton)
             {
                 const bool pill = ancient::theme::skin().button == ancient::theme::pillButton;
