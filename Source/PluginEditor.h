@@ -19,6 +19,7 @@ public:
     ~AncientSynthPanel() override;
 
     std::function<void (int skin)> onSkinChosen;   // a skin was picked in the settings
+    std::function<void (int size)> onFontSizeChosen;   // a font size was picked in the settings
 
     static constexpr int browserWidth = 290;   // the preset browser down the left, plus the gap beside it
     static constexpr int designWidth = 1500 + browserWidth;
