@@ -34,18 +34,11 @@ AncientSynthPanel::AncientSynthPanel (AncientSynthProcessor& p)
     prevPresetButton.onClick = [this] { browser->step (-1); };
     nextPresetButton.onClick = [this] { browser->step (1); };
 
-    // The skin picker, beside the preset name. Picking one saves the choice and lets the owner rebuild this panel.
-    for (int i = 0; i < ancient::theme::numSkins; ++i)
-        skinBox.addItem (juce::String (ancient::theme::skins[i].name), i + 1);
-    skinBox.setSelectedId (ancient::theme::currentSkin + 1, juce::dontSendNotification);
-    skinBox.setTooltip ("Skin");
-    skinBox.onChange = [this]
-    {
-        const int index = skinBox.getSelectedId() - 1;
-        if (index >= 0 && onSkinChosen)
-            onSkinChosen (index);
-    };
-    canvas.addAndMakeVisible (skinBox);
+    // The settings button, at the right of the top row. Its panel holds the skin picker.
+    settingsButton.setWantsKeyboardFocus (false);
+    settingsButton.setTooltip ("Settings");
+    settingsButton.onClick = [this] { showSettings(); };
+    canvas.addAndMakeVisible (settingsButton);
 
     // Left and right arrows step through the presets, so the editor needs the keyboard.
     setWantsKeyboardFocus (true);
@@ -409,6 +402,62 @@ bool AncientSynthPanel::keyPressed (const juce::KeyPress& key)
     return false;
 }
 
+namespace
+{
+// The content of the settings pop-up. Add a row here for each new setting.
+class SettingsContent : public juce::Component
+{
+public:
+    explicit SettingsContent (std::function<void (int)> onSkin)
+    {
+        skinLabel.setText ("Skin", juce::dontSendNotification);
+        skinLabel.setColour (juce::Label::textColourId, ancient::theme::text);
+        addAndMakeVisible (skinLabel);
+
+        for (int i = 0; i < ancient::theme::numSkins; ++i)
+            skinBox.addItem (juce::String (ancient::theme::skins[i].name), i + 1);
+        skinBox.setSelectedId (ancient::theme::currentSkin + 1, juce::dontSendNotification);
+        skinBox.setColour (juce::ComboBox::backgroundColourId, ancient::theme::box.brighter (0.05f));
+        skinBox.setColour (juce::ComboBox::textColourId, ancient::theme::text);
+        skinBox.setColour (juce::ComboBox::outlineColourId, ancient::theme::boxOutline.brighter (0.2f));
+        skinBox.setColour (juce::ComboBox::arrowColourId, ancient::theme::phosphor);
+        skinBox.onChange = [this, onSkin = std::move (onSkin)]
+        {
+            const int index = skinBox.getSelectedId() - 1;
+            if (index < 0)
+                return;
+            onSkin (index);   // the panel is rebuilt after this returns, so close the pop-up with it
+            if (auto* box = findParentComponentOfClass<juce::CallOutBox>())
+                box->dismiss();
+        };
+        addAndMakeVisible (skinBox);
+        setSize (260, 52);
+    }
+
+    void resized() override
+    {
+        auto r = getLocalBounds().reduced (10);
+        skinLabel.setBounds (r.removeFromLeft (60));
+        skinBox.setBounds (r);
+    }
+
+private:
+    juce::Label skinLabel;
+    juce::ComboBox skinBox;
+};
+}
+
+void AncientSynthPanel::showSettings()
+{
+    auto content = std::make_unique<SettingsContent> (
+        [safe = juce::Component::SafePointer<AncientSynthPanel> (this)] (int index)
+        {
+            if (safe != nullptr && safe->onSkinChosen)
+                safe->onSkinChosen (index);
+        });
+    juce::CallOutBox::launchAsynchronously (std::move (content), settingsButton.getScreenBounds(), nullptr);
+}
+
 void AncientSynthPanel::paint (juce::Graphics& g)
 {
     ancient::theme::paintBackdrop (g, getLocalBounds().toFloat());
@@ -421,13 +470,14 @@ void AncientSynthPanel::resized()
     canvas.setBounds (0, 0, designWidth, designHeight);
     auto area = canvas.getLocalBounds().reduced (12);
 
-    // Top row: the title as wide as the preset browser below it, the skin picker beside it, then the loaded
-    // preset's name, and the page tabs on the right.
+    // Top row: the title as wide as the preset browser below it, then the loaded preset's name, the page tabs
+    // and the settings button on the right.
     auto top = area.removeFromTop (44);
     title.setBounds (top.removeFromLeft (browserWidth - 10));
     top.removeFromLeft (10);
-    skinBox.setBounds (top.removeFromLeft (150).reduced (0, 6));
 
+    settingsButton.setBounds (top.removeFromRight (110).reduced (2, 8));
+    top.removeFromRight (8);
     auto pageTabs = top.removeFromRight (260).withTrimmedTop (10);
     synthTab.setBounds (pageTabs.removeFromLeft (130).reduced (2, 0));
     effectsTab.setBounds (pageTabs.reduced (2, 0));

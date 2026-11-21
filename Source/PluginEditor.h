@@ -18,7 +18,7 @@ public:
     explicit AncientSynthPanel (AncientSynthProcessor&);
     ~AncientSynthPanel() override;
 
-    std::function<void (int skin)> onSkinChosen;   // the skin picker was used
+    std::function<void (int skin)> onSkinChosen;   // a skin was picked in the settings
 
     static constexpr int browserWidth = 290;   // the preset browser down the left, plus the gap beside it
     static constexpr int designWidth = 1500 + browserWidth;
@@ -39,7 +39,8 @@ private:
     // down if the screen is too small for the whole window. Declared before every
     // control so the controls are destroyed first.
     juce::Component canvas;
-    juce::ComboBox skinBox;
+    juce::TextButton settingsButton { "Settings" };   // opens a small panel with the skin picker (more settings to come)
+    void showSettings();
     juce::TextButton prevPresetButton { "<" }, nextPresetButton { ">" };   // step through the presets, beside the name
 
     // Called by a source tile while it is dragged (dropped == false) and when released (dropped == true).
