@@ -410,6 +410,7 @@ class SettingsContent : public juce::Component
 public:
     explicit SettingsContent (std::function<void (int)> onSkin)
     {
+        setLookAndFeel (&laf);   // the pop-up is its own window, so it does not inherit the panel's look
         skinLabel.setText ("Skin", juce::dontSendNotification);
         skinLabel.setColour (juce::Label::textColourId, ancient::theme::text);
         addAndMakeVisible (skinLabel);
@@ -434,6 +435,13 @@ public:
         setSize (260, 52);
     }
 
+    ~SettingsContent() override
+    {
+        if (auto* box = findParentComponentOfClass<juce::CallOutBox>())
+            box->setLookAndFeel (nullptr);   // the box borrowed our look, which goes away with us
+        setLookAndFeel (nullptr);
+    }
+
     void resized() override
     {
         auto r = getLocalBounds().reduced (10);
@@ -442,6 +450,7 @@ public:
     }
 
 private:
+    ancient::theme::LookAndFeel laf;
     juce::Label skinLabel;
     juce::ComboBox skinBox;
 };
@@ -455,7 +464,9 @@ void AncientSynthPanel::showSettings()
             if (safe != nullptr && safe->onSkinChosen)
                 safe->onSkinChosen (index);
         });
-    juce::CallOutBox::launchAsynchronously (std::move (content), settingsButton.getScreenBounds(), nullptr);
+    auto* look = &content->getLookAndFeel();
+    auto& box = juce::CallOutBox::launchAsynchronously (std::move (content), settingsButton.getScreenBounds(), nullptr);
+    box.setLookAndFeel (look);
 }
 
 void AncientSynthPanel::paint (juce::Graphics& g)
