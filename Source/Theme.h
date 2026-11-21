@@ -1144,6 +1144,19 @@ namespace ancient::theme
             g.strokePath (path, juce::PathStrokeType (1.5f));
         }
 
+        // The text of a dropdown, clear of the slanted or cut ends of the slot and the full height of it.
+        void positionComboBoxText (juce::ComboBox& box_, juce::Label& label) override
+        {
+            if (skin().button == padButton)
+            {
+                LookAndFeel_V4::positionComboBoxText (box_, label);
+                return;
+            }
+            label.setBounds (juce::Rectangle<int> (0, 0, box_.getWidth(), box_.getHeight()).withTrimmedLeft (14).withTrimmedRight (28));
+            label.setBorderSize ({ 0, 0, 0, 0 });
+            label.setFont (getComboBoxFont (box_));
+        }
+
         juce::Font getComboBoxFont (juce::ComboBox&) override { return mono (14.0f); }
         juce::Font getPopupMenuFont() override { return mono (14.0f); }
 
