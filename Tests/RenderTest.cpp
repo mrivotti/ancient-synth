@@ -665,6 +665,121 @@ void testDelaySync()
            "the echo arrives 250 ms after the note (note " + std::to_string (note).substr (0, 6) + ", gap " + std::to_string (gap).substr (0, 6) + ", echo " + std::to_string (echo).substr (0, 6) + ")");
 }
 
+void testModEffectsAndPingPong()
+{
+    std::printf ("Flanger, phaser and ping-pong delay\n");
+
+    const double sr = 48000.0;
+    const size_t n = (size_t) (4 * sr);
+    const auto sine = [&] (double freq)
+    {
+        std::vector<float> x (n);
+        for (size_t i = 0; i < n; ++i)
+            x[i] = 0.5f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * freq * (double) i / sr);
+        return x;
+    };
+    const auto finite = [] (const std::vector<float>& x, float limit)
+    {
+        for (float v : x)
+            if (! std::isfinite (v) || std::abs (v) > limit)
+                return false;
+        return true;
+    };
+
+    // The chorus ignores Feedback, so it sounds as it always did.
+    {
+        ancient::StereoChorus a, b;
+        a.prepare (sr);
+        b.prepare (sr);
+        auto x = sine (440.0), y = x;
+        auto x2 = x, y2 = x;
+        a.process (x.data(), x2.data(), (int) n, 0.5f, 0.9f, 0.6f, 0, 0.0f);
+        b.process (y.data(), y2.data(), (int) n, 0.5f, 0.9f, 0.6f, 0, 0.9f);
+        check (x == y && x2 == y2, "the chorus type ignores Feedback");
+    }
+
+    // The flanger and phaser stay bounded at maximum feedback, even on a loud input.
+    for (int type : { 1, 2 })
+    {
+        ancient::StereoChorus fx;
+        fx.prepare (sr);
+        auto l = sine (220.0), r = l;
+        for (auto& v : l) v *= 2.0f;
+        for (auto& v : r) v *= 2.0f;
+        fx.process (l.data(), r.data(), (int) n, 1.0f, 0.2f, 1.0f, type, 0.9f);
+        check (finite (l, 6.0f) && finite (r, 6.0f), std::string (type == 1 ? "flanger" : "phaser") + " stays bounded at full feedback");
+    }
+
+    // The phaser sweeps a notch through 1 kHz, so the level of a 1 kHz sine rises and falls with the sweep.
+    {
+        ancient::StereoChorus fx;
+        fx.prepare (sr);
+        auto l = sine (1000.0), r = l;
+        fx.process (l.data(), r.data(), (int) n, 1.0f, 1.0f, 0.7f, 2, 0.6f);
+        double lo = 1.0e9, hi = 0.0;
+        for (size_t at = (size_t) sr; at + 2400 < n; at += 2400)
+        {
+            const double v = rmsOf (l, at, at + 2400);
+            lo = std::min (lo, v);
+            hi = std::max (hi, v);
+        }
+        check (hi > 2.0 * lo, "the phaser's notch sweeps through the sound (level " + std::to_string (lo).substr (0, 5) + " to " + std::to_string (hi).substr (0, 5) + ")");
+    }
+
+    // The flanger is a comb: with its delay swept, a steady sine is amplitude-modulated.
+    {
+        ancient::StereoChorus fx;
+        fx.prepare (sr);
+        auto l = sine (1000.0), r = l;
+        fx.process (l.data(), r.data(), (int) n, 1.0f, 1.0f, 0.7f, 1, 0.5f);
+        double lo = 1.0e9, hi = 0.0;
+        for (size_t at = (size_t) sr; at + 2400 < n; at += 2400)
+        {
+            const double v = rmsOf (l, at, at + 2400);
+            lo = std::min (lo, v);
+            hi = std::max (hi, v);
+        }
+        check (hi > 2.0 * lo, "the flanger's comb sweeps through the sound (level " + std::to_string (lo).substr (0, 5) + " to " + std::to_string (hi).substr (0, 5) + ")");
+    }
+
+    // Ping-pong: a click on the left repeats first on the left, then on the right, then on the left...
+    for (int pingPong = 0; pingPong < 2; ++pingPong)
+    {
+        ancient::StereoDelay delay;
+        delay.prepare (sr);
+        std::vector<float> l (n, 0.0f), r (n, 0.0f);
+        l[100] = 1.0f;
+        r[100] = 1.0f;
+        delay.process (l.data(), r.data(), (int) n, 1.0f, 100.0f, 0.6f, 1.0f, pingPong != 0);
+        const auto at = [&] (const std::vector<float>& x, int k)
+        {
+            const size_t c = 100 + (size_t) (k * 0.1 * sr);
+            return rmsOf (x, c - 20, c + 20);
+        };
+        if (pingPong)
+        {
+            // Both inputs are summed into the left line: left echoes at 1 and 3, right at 2 and 4.
+            check (at (l, 1) > 0.05 && at (r, 1) < 1.0e-4, "ping-pong: the first repeat is on the left only");
+            check (at (r, 2) > 0.05 && at (l, 2) < 1.0e-4, "ping-pong: the second repeat is on the right only");
+            check (at (l, 3) > 0.05 && at (r, 3) < 1.0e-4, "ping-pong: the third repeat is back on the left");
+        }
+        else
+            check (at (l, 1) > 0.05 && at (r, 1) > 0.05 && at (l, 2) > 0.05 && at (r, 2) > 0.05,
+                   "stereo delay: both sides repeat together");
+    }
+
+    // The effects page's presets set the new settings, and every factory preset returns to Chorus and Stereo.
+    {
+        AncientSynthProcessor proc;
+        setParam (proc, "chorus_type", 2);
+        setParam (proc, "delay_mode", 1);
+        proc.setCurrentProgram (1);
+        check (proc.apvts.getRawParameterValue ("chorus_type")->load() == 0.0f
+                   && proc.apvts.getRawParameterValue ("delay_mode")->load() == 0.0f,
+               "loading a preset resets the chorus type and the delay mode");
+    }
+}
+
 void testAmpEnvelope()
 {
     std::printf ("Amp envelope\n");
@@ -2540,6 +2655,7 @@ int main (int argc, char** argv)
     testWavetables();
     testReverb();
     testDelaySync();
+    testModEffectsAndPingPong();
     testAmpEnvelope();
     testPerNoteLfo();
     testPerNoteRandom();

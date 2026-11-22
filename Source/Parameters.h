@@ -374,6 +374,8 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
                                                        NormalisableRange<float> (0.0f, 0.95f), 0.4f));
     layout.add (std::make_unique<AudioParameterFloat> (pid ("delay_tone"), "Delay Tone",
                                                        NormalisableRange<float> (0.0f, 1.0f), 0.6f));
+    layout.add (std::make_unique<AudioParameterChoice> (pid ("delay_mode"), "Delay Mode",
+                                                        StringArray { "Stereo", "Ping-Pong" }, 0));
 
     layout.add (std::make_unique<AudioParameterFloat> (pid ("chorus_mix"), "Chorus Mix",
                                                        NormalisableRange<float> (0.0f, 1.0f), 0.0f));
@@ -381,6 +383,10 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
                                                        NormalisableRange<float> (0.05f, 5.0f, 0.0f, 0.5f), 0.8f));
     layout.add (std::make_unique<AudioParameterFloat> (pid ("chorus_depth"), "Chorus Depth",
                                                        NormalisableRange<float> (0.0f, 1.0f), 0.5f));
+    layout.add (std::make_unique<AudioParameterChoice> (pid ("chorus_type"), "Chorus Type",
+                                                        StringArray { "Chorus", "Flanger", "Phaser" }, 0));
+    layout.add (std::make_unique<AudioParameterFloat> (pid ("chorus_feedback"), "Chorus Feedback",
+                                                       NormalisableRange<float> (0.0f, 0.9f), 0.3f));
 
     layout.add (std::make_unique<AudioParameterFloat> (pid ("drive_mix"), "Drive Mix",
                                                        NormalisableRange<float> (0.0f, 1.0f), 0.0f));

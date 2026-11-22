@@ -177,8 +177,8 @@ private:
     struct FxParams
     {
         std::atomic<float>* driveMix; std::atomic<float>* driveAmount;
-        std::atomic<float>* chorusMix; std::atomic<float>* chorusRate; std::atomic<float>* chorusDepth;
-        std::atomic<float>* delayMix; std::atomic<float>* delayTime; std::atomic<float>* delaySync; std::atomic<float>* delayFeedback; std::atomic<float>* delayTone;
+        std::atomic<float>* chorusMix; std::atomic<float>* chorusRate; std::atomic<float>* chorusDepth; std::atomic<float>* chorusType; std::atomic<float>* chorusFeedback;
+        std::atomic<float>* delayMix; std::atomic<float>* delayTime; std::atomic<float>* delaySync; std::atomic<float>* delayFeedback; std::atomic<float>* delayTone; std::atomic<float>* delayMode;
         std::atomic<float>* reverbMix; std::atomic<float>* reverbSize; std::atomic<float>* reverbDamping;
     };
     struct VoiceParams { std::atomic<float>* mode; std::atomic<float>* glide; std::atomic<float>* velAmp; std::atomic<float>* velCutoff; };

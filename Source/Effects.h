@@ -32,7 +32,7 @@ public:
         smoothedDelay = -1.0;  // the next block starts at its time instead of gliding from the old one
     }
 
-    void process (float* left, float* right, int numSamples, float mix, float timeMs, float feedback, float tone)
+    void process (float* left, float* right, int numSamples, float mix, float timeMs, float feedback, float tone, bool pingPong = false)
     {
         if (size == 0)
             return;
@@ -52,25 +52,40 @@ public:
             smoothedDelay += (targetDelay - smoothedDelay) * glide;
             const double delaySamples = smoothedDelay;
 
+            // The delayed sample of each side, read between the two nearest stored samples.
+            float wet[2];
             for (int c = 0; c < 2; ++c)
             {
                 auto& ch = channels[c];
-                const float in = data[c][i];
-
-                // The delayed sample, read between the two nearest stored samples.
                 double readPos = (double) ch.write - delaySamples;
                 if (readPos < 0.0)
                     readPos += size;
                 const int i0 = (int) readPos;
                 const int i1 = (i0 + 1) % size;
                 const float frac = (float) (readPos - (double) i0);
-                const float wet = ch.buffer[(size_t) i0] + (ch.buffer[(size_t) i1] - ch.buffer[(size_t) i0]) * frac;
+                wet[c] = ch.buffer[(size_t) i0] + (ch.buffer[(size_t) i1] - ch.buffer[(size_t) i0]) * frac;
+                ch.lowpass += damping * (wet[c] - ch.lowpass);
+            }
 
-                ch.lowpass += damping * (wet - ch.lowpass);
-                ch.buffer[(size_t) ch.write] = in + ch.lowpass * feedback;
-                ch.write = (ch.write + 1) % size;
+            const float in[2] { data[0][i], data[1][i] };
 
-                data[c][i] = in * (1.0f - mix) + wet * mix;
+            if (pingPong)
+            {
+                // The input (left and right summed) enters the left line only, and each line's repeats feed the
+                // other one, so the echoes bounce: left, right, left...
+                channels[0].buffer[(size_t) channels[0].write] = 0.5f * (in[0] + in[1]) + channels[1].lowpass * feedback;
+                channels[1].buffer[(size_t) channels[1].write] = channels[0].lowpass * feedback;
+            }
+            else
+            {
+                for (int c = 0; c < 2; ++c)
+                    channels[c].buffer[(size_t) channels[c].write] = in[c] + channels[c].lowpass * feedback;
+            }
+
+            for (int c = 0; c < 2; ++c)
+            {
+                channels[c].write = (channels[c].write + 1) % size;
+                data[c][i] = in[c] * (1.0f - mix) + wet[c] * mix;
             }
         }
     }
@@ -89,11 +104,20 @@ private:
     Channel channels[2];
 };
 
-// A stereo chorus: two short delays, each swept by a slow sine. The two sweeps are a quarter
-// cycle apart, so the left and right sides move differently and the sound widens.
+// A stereo modulation effect with three types, all swept by a slow sine whose left and right sides are a
+// quarter cycle apart, so the sound widens:
+//
+//   Chorus  a short delay (about 15 ms) swept by a few ms, mixed with the dry sound; Feedback is not used
+//   Flanger a very short delay (0.3 to 6 ms) with feedback: a comb filter whose notches sweep, the jet sound
+//   Phaser  six all-pass stages swept from about 250 Hz up to several kHz, with feedback: softer, vowel-like notches
+//
+// Mix is wet against dry for the chorus. For the flanger and the phaser the notches come from adding the dry
+// and the wet sound, so Mix 1 is the deepest effect (half dry, half wet) and the level stays about the same.
 class StereoChorus
 {
 public:
+    enum Type { chorus = 0, flanger = 1, phaser = 2 };
+
     void prepare (double sr)
     {
         sampleRate = sr;
@@ -102,17 +126,25 @@ public:
         {
             ch.buffer.assign ((size_t) size, 0.0f);
             ch.write = 0;
+            ch.phaserState.fill (0.0);
+            ch.feedbackSample = 0.0;
         }
         phase = 0.0;
     }
 
-    void process (float* left, float* right, int numSamples, float mix, float rateHz, float depth)
+    void process (float* left, float* right, int numSamples, float mix, float rateHz, float depth,
+                  int type = chorus, float feedback = 0.0f)
     {
         if (size == 0)
             return;
 
+        depth = juce::jlimit (0.0f, 1.0f, depth);
+        feedback = juce::jlimit (0.0f, 0.9f, feedback);
         const double baseMs = 15.0;
-        const double sweepMs = 0.5 + 5.0 * juce::jlimit (0.0f, 1.0f, depth);
+        const double sweepMs = 0.5 + 5.0 * depth;
+        const double octaves = 1.5 + 3.0 * depth;   // the phaser sweeps this far up from 250 Hz
+        const float dryGain = type == chorus ? 1.0f - mix : 1.0f - 0.5f * mix;
+        const float wetGain = type == chorus ? mix : 0.5f * mix;
         float* data[2] { left, right };
 
         for (int i = 0; i < numSamples; ++i)
@@ -125,21 +157,44 @@ public:
             {
                 auto& ch = channels[c];
                 const double lfo = std::sin (2.0 * juce::MathConstants<double>::pi * (phase + 0.25 * c));
-                const double delaySamples = (baseMs + sweepMs * lfo) * 0.001 * sampleRate;
                 const float in = data[c][i];
+                float wet;
 
-                double readPos = (double) ch.write - delaySamples;
-                if (readPos < 0.0)
-                    readPos += size;
-                const int i0 = (int) readPos;
-                const int i1 = (i0 + 1) % size;
-                const float frac = (float) (readPos - (double) i0);
-                const float wet = ch.buffer[(size_t) i0] + (ch.buffer[(size_t) i1] - ch.buffer[(size_t) i0]) * frac;
+                if (type == phaser)
+                {
+                    // A first-order all-pass per stage; the swept corner frequency sets all six coefficients.
+                    const double freq = 250.0 * std::exp2 (octaves * (0.5 + 0.5 * lfo));
+                    const double t = std::tan (juce::MathConstants<double>::pi * std::min (freq, 0.45 * sampleRate) / sampleRate);
+                    const double a = (t - 1.0) / (t + 1.0);
+                    double x = (double) in + (double) feedback * ch.feedbackSample;
+                    for (auto& z : ch.phaserState)
+                    {
+                        const double y = a * x + z;
+                        z = x - a * y;
+                        x = y;
+                    }
+                    ch.feedbackSample = std::tanh (x);   // keeps the loop from ever running away
+                    wet = (float) x;
+                }
+                else
+                {
+                    const double delayMs = type == flanger ? 0.3 + (0.7 + 5.0 * depth) * (0.5 + 0.5 * lfo)
+                                                           : baseMs + sweepMs * lfo;
+                    const double delaySamples = delayMs * 0.001 * sampleRate;
 
-                ch.buffer[(size_t) ch.write] = in;
-                ch.write = (ch.write + 1) % size;
+                    double readPos = (double) ch.write - delaySamples;
+                    if (readPos < 0.0)
+                        readPos += size;
+                    const int i0 = (int) readPos;
+                    const int i1 = (i0 + 1) % size;
+                    const float frac = (float) (readPos - (double) i0);
+                    wet = ch.buffer[(size_t) i0] + (ch.buffer[(size_t) i1] - ch.buffer[(size_t) i0]) * frac;
 
-                data[c][i] = in * (1.0f - mix) + wet * mix;
+                    ch.buffer[(size_t) ch.write] = type == flanger ? in + feedback * wet : in;
+                    ch.write = (ch.write + 1) % size;
+                }
+
+                data[c][i] = in * dryGain + wet * wetGain;
             }
         }
     }
@@ -149,6 +204,8 @@ private:
     {
         std::vector<float> buffer;
         int write = 0;
+        std::array<double, 6> phaserState {};
+        double feedbackSample = 0.0;
     };
 
     double sampleRate = 44100.0;
@@ -538,6 +595,7 @@ struct DelayPreset
     const char* name;
     float mix, timeMs, feedback, tone;
     int sync;   // 0 Free, otherwise an index into delaySyncNames, and timeMs is not used
+    int mode = 0;   // 0 Stereo, 1 Ping-Pong
 };
 
 inline const ReverbPreset reverbPresets[] {
@@ -553,6 +611,8 @@ struct ChorusPreset
 {
     const char* name;
     float mix, rate, depth;
+    int type = 0;           // 0 Chorus, 1 Flanger, 2 Phaser
+    float feedback = 0.3f;  // used by the flanger and the phaser
 };
 
 inline const ChorusPreset chorusPresets[] {
@@ -561,6 +621,10 @@ inline const ChorusPreset chorusPresets[] {
     { "Classic Chorus",   0.50f, 0.90f, 0.60f },
     { "Lush Wide",        0.60f, 0.40f, 0.80f },
     { "Slow Shimmer",     0.45f, 0.15f, 0.70f },
+    { "Soft Flanger",     0.50f, 0.20f, 0.40f, 1, 0.35f },
+    { "Jet Flanger",      0.80f, 0.12f, 0.85f, 1, 0.75f },
+    { "Soft Phaser",      0.60f, 0.30f, 0.50f, 2, 0.30f },
+    { "Deep Phaser",      0.90f, 0.15f, 0.80f, 2, 0.70f },
 };
 
 struct DrivePreset
@@ -583,6 +647,9 @@ inline const DelayPreset delayPresets[] {
     { "Dotted Eighth",   0.30f,   375.0f, 0.40f, 0.60f, 4 },   // 1/8 dotted, in time with the song
     { "Tape Echo",       0.35f,   300.0f, 0.55f, 0.35f, 0 },
     { "Long Dub",        0.40f,   620.0f, 0.70f, 0.25f, 0 },
+    { "Ping-Pong",       0.30f,   400.0f, 0.45f, 0.55f, 0, 1 },
+    { "Ping-Pong Eighth", 0.30f,  375.0f, 0.50f, 0.50f, 3, 1 },   // 1/8 at the host's tempo
+    { "Ping-Pong Dotted", 0.30f,  375.0f, 0.45f, 0.60f, 4, 1 },   // 1/8 dotted, bouncing
 };
 
 }
