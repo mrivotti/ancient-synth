@@ -649,6 +649,7 @@ inline const DelayPreset delayPresets[] {
     { "Long Dub",        0.40f,   620.0f, 0.70f, 0.25f, 0 },
     { "Ping-Pong",       0.30f,   400.0f, 0.45f, 0.55f, 0, 1 },
     { "Ping-Pong Eighth", 0.30f,  375.0f, 0.50f, 0.50f, 3, 1 },   // 1/8 at the host's tempo
+    { "Ping-Pong Dotted", 0.30f,  375.0f, 0.45f, 0.60f, 4, 1 },   // 1/8 dotted, bouncing
 };
 
 }

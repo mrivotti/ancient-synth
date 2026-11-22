@@ -253,11 +253,11 @@ inline const Preset presetList[] {
     // ---- Pad ----------------------------------------------------------------
 
     // The filter waits 0.4 s, then opens slowly: the pad blooms after the note starts.
-    { "Pad", "Warm Pad", { 2, 0, 2, 0 },
+    { "Pad", "Warm Pad", { 2, 0, 5, 0 },
       { { 3, 5, 25.0f,   0.0f, 0.5f,  1, 1800.0f, 0.15f },
         { 2, 1,  0.0f,  12.0f, 0.25f, 0, 1800.0f, 0.15f },
         { 0, 3, 20.0f, -12.0f, 0.2f,  1,  900.0f, 0.1f } },
-      0.8f, 1.0f, 0.8f, 1.5f, 0.48f,
+      0.8f, 1.0f, 0.8f, 1.5f, 0.39f,
       { 1.0f, 1.0f, 1.0f, 0.0f, 0.5f }, {}, { 0, 1, 2 },
       {},
       { { true, 0.4f, 0.8f, 1.0f, 0.8f, 1.5f, { { "osc1_cutoff", 0.2f } } } } },
@@ -296,11 +296,11 @@ inline const Preset presetList[] {
 
     // Seven detuned saws, slow attack: a wide string section. A delayed swell
     // opens the filter for each note.
-    { "Pad", "String Ensemble", { 2, 0, 2, 0 },
+    { "Pad", "String Ensemble", { 2, 0, 7, 0 },
       { { 0, 7, 12.0f, 0.0f, 0.4f,  1, 2500.0f, 0.1f },
         { 0, 5, 15.0f, 0.0f, 0.25f, 1, 2500.0f, 0.1f },
         { 2, 1,  0.0f, 0.0f, 0.0f,  0, 2500.0f, 0.1f } },
-      0.4f, 0.8f, 0.85f, 0.9f, 0.60f,
+      0.4f, 0.8f, 0.85f, 0.9f, 0.58f,
       { 1.0f, 1.0f, 1.0f, 0.0f, 0.5f }, {}, { 0, 1, 2 },
       {},
       { { true, 0.2f, 0.4f, 0.8f, 0.85f, 0.9f, { { "osc1_cutoff", 0.3f } } } } },
@@ -412,11 +412,11 @@ inline const Preset presetList[] {
 
     // Grainy ghost voices that stutter. A triangle LFO on 1/8 notes jumps the table
     // position, so each note flutters like a choir breathing in time.
-    { "Pad", "Ghost Choir", { 3, 3, 0, 4 },
+    { "Pad", "Ghost Choir", { 3, 3, 5, 4 },
       { { 4, 5, 25.0f,   0.0f, 0.45f, 3, 1100.0f, 0.55f, 5, 0.00f },
         { 4, 1,  0.0f,  12.0f, 0.30f, 1, 2400.0f, 0.30f, 1, 0.30f },
         { 2, 1,  0.0f, -12.0f, 0.20f, 0,  900.0f, 0.10f } },
-      0.2f, 0.6f, 0.7f, 1.0f, 0.19f,
+      0.2f, 0.6f, 0.7f, 1.0f, 0.24f,
       { 0.25f, 0.90f, 0.80f, 1.00f, 0.3f },
       { { false, 0, 0, 1.0f, 4, {} },
         { true, 1, 2, 1.0f, 5, { { "osc1_position", 0.50f } } } },
@@ -470,11 +470,11 @@ inline const Preset presetList[] {
 
     // A thin, pitchy, sci-fi lead: the Fold wavetable through a resonant high pass, with a square an octave up.
     // A fast random jump on the fold position gives the zap.
-    { "Lead", "Laser Lead", { 0, 3, 0, 3 },
+    { "Lead", "Laser Lead", { 0, 5, 0, 3 },
       { { 4, 1,  0.0f,  0.0f, 0.5f, 2,  800.0f, 0.5f, 4, 0.70f },
         { 0, 1,  0.0f, 12.0f, 0.3f, 0, 4000.0f, 0.3f },
         { 2, 1,  0.0f,  0.0f, 0.0f, 0,  800.0f, 0.3f } },
-      0.001f, 0.8f, 0.3f, 0.4f, 0.19f,
+      0.001f, 0.8f, 0.3f, 0.4f, 0.18f,
       { 1.0f, 1.0f, 1.0f, 0.0f, 0.1f }, {}, { 0, 1, 2 },
       { { true, 12.0f, 0.1f, { { "osc1_position", 0.3f } } } },
       {} },
@@ -638,7 +638,7 @@ inline const Preset presetList[] {
 
     // A sine with a triangle octave: the glassy tone of a kalimba. A tiny random
     // level flutter gives the tone its shimmer.
-    { "Pluck", "Kalimba", { 2, 2, 1, 0 },
+    { "Pluck", "Kalimba", { 2, 5, 1, 0 },
       { { 2, 1,  0.0f, 12.0f, 0.6f,  0, 4000.0f, 0.2f },
         { 3, 1,  0.0f, 24.0f, 0.25f, 0, 4000.0f, 0.2f },
         { 2, 1,  0.0f,  0.0f, 0.0f,  0, 4000.0f, 0.2f } },
@@ -726,7 +726,7 @@ inline const Preset presetList[] {
 
     // A trance pluck: two detuned saw stacks, an octave apart, through a 24 dB low pass that snaps open on every
     // note. A dotted echo and a plate reverb: made for fast patterns.
-    { "Pluck", "Trance Pluck", { 2, 2, 0, 0 },
+    { "Pluck", "Trance Pluck", { 2, 7, 0, 0 },
       { { 0, 3, 14.0f,  0.0f, 0.90f, 1, 1800.0f, 0.35f, 0, 0.0f, 1, 0.4f },
         { 0, 3, 14.0f, 12.0f, 0.50f, 0,  900.0f, 0.2f },
         { 2, 1,  0.0f,  0.0f, 0.00f, 0,  900.0f, 0.2f } },
@@ -738,7 +738,7 @@ inline const Preset presetList[] {
 
     // A bell for arpeggios: sines and a triangle at the octave, the double octave and the fifth above, ringing
     // and fading. A hall reverb and a dotted echo.
-    { "Pluck", "Arp Bell", { 3, 2, 0, 0 },
+    { "Pluck", "Arp Bell", { 3, 7, 0, 0 },
       { { 2, 1,  0.0f, 12.0f, 0.50f, 0, 4000.0f, 0.1f },
         { 3, 1,  0.0f, 24.0f, 0.20f, 0, 4000.0f, 0.1f },
         { 2, 1,  0.0f, 19.0f, 0.10f, 0, 4000.0f, 0.1f } },
@@ -793,7 +793,7 @@ inline const Preset presetList[] {
 
     // A tine electric piano: a sine with a triangle an octave up and a bell overtone. The cutoff follows the
     // keyboard and the touch: harder playing is brighter. A chorus and a small room.
-    { "Keys", "Electric Piano", { 1, 0, 2, 0 },
+    { "Keys", "Electric Piano", { 1, 0, 7, 0 },
       { { 2, 1,  0.0f,  0.0f, 0.55f, 1, 4000.0f, 0.1f, 0, 0.0f, 0, 0.5f },
         { 3, 1,  0.0f, 12.0f, 0.22f, 0, 4000.0f, 0.1f },
         { 2, 1,  0.0f, 19.0f, 0.07f, 0, 4000.0f, 0.1f } },
@@ -829,7 +829,7 @@ inline const Preset presetList[] {
 
     // A reedy electric piano: a triangle with a square an octave up and a sine below, through a low pass that
     // follows the keyboard. A little drive and a chorus give it the grit.
-    { "Keys", "Wurli Keys", { 0, 0, 1, 1 },
+    { "Keys", "Wurli Keys", { 0, 0, 5, 1 },
       { { 3, 1,  0.0f,   0.0f, 0.50f, 1, 2200.0f, 0.2f, 0, 0.0f, 0, 0.4f },
         { 1, 1,  0.0f,  12.0f, 0.12f, 0, 2200.0f, 0.2f },
         { 2, 1,  0.0f, -12.0f, 0.15f, 0,  900.0f, 0.2f } },
@@ -894,22 +894,22 @@ inline const Preset presetList[] {
     // A high-passed saw stack with a long swell: a rising sweep for transitions.
     // A triangle LFO on the cutoff adds an extra sweep, and the envelope rises
     // over three seconds.
-    { "FX", "Riser FX", { 3, 4, 4, 0 },
+    { "FX", "Riser FX", { 3, 4, 8, 0 },
       { { 4, 5, 40.0f,  0.0f, 0.4f, 2,  300.0f, 0.5f, 5, 0.00f },
         { 3, 3, 30.0f, 12.0f, 0.3f, 2,  400.0f, 0.5f },
         { 2, 1,  0.0f,  0.0f, 0.0f, 0,  400.0f, 0.5f } },
-      3.0f, 2.0f, 1.0f, 0.5f, 0.28f,
+      3.0f, 2.0f, 1.0f, 0.5f, 0.21f,
       {}, { { true, 0, 0, 0.2f, 4, { { "osc1_position", 0.5f } }, true } }, { 0, 1, 2 },
       {},
       { { true, 0.0f, 3.0f, 2.0f, 1.0f, 0.5f, { { "osc1_cutoff", 0.5f } } } } },
 
     // Slow, wide, dark drone for ambient textures. The wavetable position drifts
     // slowly, so the drone keeps evolving.
-    { "FX", "Sci-fi Drone", { 5, 4, 4, 0 },
+    { "FX", "Sci-fi Drone", { 5, 4, 6, 0 },
       { { 4, 3, 25.0f, -12.0f, 0.5f,  1, 600.0f, 0.45f, 0, 0.60f },
         { 1, 1,  0.0f, -24.0f, 0.35f, 1, 600.0f, 0.45f },
         { 2, 1,  0.0f,  12.0f, 0.2f,  0, 600.0f, 0.45f } },
-      2.0f, 2.0f, 1.0f, 3.0f, 0.37f,
+      2.0f, 2.0f, 1.0f, 3.0f, 0.30f,
       { 1.0f, 1.0f, 1.0f, 0.0f, 0.2f }, {}, { 0, 1, 2 },
       { { true, 0.3f, 0.95f, { { "osc1_position", 0.4f } } } },
       { { true, 1.5f, 2.0f, 2.0f, 1.0f, 3.0f, { { "osc2_cutoff", 0.3f } } } } },
