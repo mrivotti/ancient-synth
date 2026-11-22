@@ -1619,13 +1619,14 @@ private:
     };
 
     // One effect on the effects tab: its title, a preset dropdown, and its knobs in a row.
+    struct EffectChoice { juce::String id, label; juce::StringArray items; };
+
     struct EffectPanel : juce::Component
     {
         EffectPanel (AncientSynthProcessor& processor, const juce::String& title, juce::Colour colour,
                      const juce::StringArray& presetNames, std::function<void (int)> applyPreset,
                      const std::vector<std::pair<juce::String, juce::String>>& knobSpecs,
-                     const juce::String& choiceId = {}, const juce::String& choiceLabel = {},
-                     const juce::StringArray& choiceItems = {})
+                     const std::vector<EffectChoice>& choiceSpecs = {})
             : accent (colour), titleBox (title, colour, 14.0f), apply (std::move (applyPreset))
         {
             presetLabel.setText ("PRESET", juce::dontSendNotification);
@@ -1650,20 +1651,22 @@ private:
                 addAndMakeVisible (*knobs.back());
             }
 
-            // An optional dropdown for a setting that isn't a knob, such as the delay's tempo sync.
-            if (choiceId.isNotEmpty())
+            // Optional dropdowns for settings that aren't knobs, such as the delay's tempo sync.
+            for (const auto& spec : choiceSpecs)
             {
-                choiceLabelText.setText (choiceLabel, juce::dontSendNotification);
-                choiceLabelText.setFont (ancient::theme::mono (11.0f));
-                choiceLabelText.setColour (juce::Label::textColourId, ancient::theme::text);
-                choiceBox.addItemList (choiceItems, 1);
-                choiceBox.setColour (juce::ComboBox::backgroundColourId, ancient::theme::box.brighter (0.05f));
-                choiceBox.setColour (juce::ComboBox::textColourId, ancient::theme::text);
-                choiceBox.setColour (juce::ComboBox::outlineColourId, ancient::theme::boxOutline.brighter (0.2f));
-                choiceBox.setColour (juce::ComboBox::arrowColourId, colour);
-                choiceAttachment = std::make_unique<ComboAttachment> (processor.apvts, choiceId, choiceBox);
-                addAndMakeVisible (choiceLabelText);
-                addAndMakeVisible (choiceBox);
+                auto row = std::make_unique<ChoiceRow>();
+                row->label.setText (spec.label, juce::dontSendNotification);
+                row->label.setFont (ancient::theme::mono (11.0f));
+                row->label.setColour (juce::Label::textColourId, ancient::theme::text);
+                row->box.addItemList (spec.items, 1);
+                row->box.setColour (juce::ComboBox::backgroundColourId, ancient::theme::box.brighter (0.05f));
+                row->box.setColour (juce::ComboBox::textColourId, ancient::theme::text);
+                row->box.setColour (juce::ComboBox::outlineColourId, ancient::theme::boxOutline.brighter (0.2f));
+                row->box.setColour (juce::ComboBox::arrowColourId, colour);
+                row->attachment = std::make_unique<ComboAttachment> (processor.apvts, spec.id, row->box);
+                addAndMakeVisible (row->label);
+                addAndMakeVisible (row->box);
+                choices.push_back (std::move (row));
             }
         }
 
@@ -1686,11 +1689,11 @@ private:
             presetBox.setBounds (presetRow.reduced (4, 0));
             b.removeFromTop (12);
 
-            if (choiceBox.getNumItems() > 0)
+            for (auto& row : choices)
             {
                 auto choiceRow = b.removeFromTop (26);
-                choiceLabelText.setBounds (choiceRow.removeFromLeft (70));
-                choiceBox.setBounds (choiceRow.reduced (4, 0));
+                row->label.setBounds (choiceRow.removeFromLeft (70));
+                row->box.setBounds (choiceRow.reduced (4, 0));
                 b.removeFromTop (8);
             }
 
@@ -1710,9 +1713,13 @@ private:
         std::function<void (int)> apply;
         juce::Label presetLabel;
         juce::ComboBox presetBox;
-        juce::Label choiceLabelText;
-        juce::ComboBox choiceBox;
-        std::unique_ptr<ComboAttachment> choiceAttachment;
+        struct ChoiceRow
+        {
+            juce::Label label;
+            juce::ComboBox box;
+            std::unique_ptr<ComboAttachment> attachment;
+        };
+        std::vector<std::unique_ptr<ChoiceRow>> choices;
         std::vector<std::unique_ptr<Knob>> knobs;
     };
 
@@ -1752,15 +1759,18 @@ private:
                     setValue (*proc, "delay_sync", (float) preset.sync);
                     setValue (*proc, "delay_feedback", preset.feedback);
                     setValue (*proc, "delay_tone", preset.tone);
+                    setValue (*proc, "delay_mode", (float) preset.mode);
                 },
-                delayKnobs, "delay_sync", "SYNC", juce::StringArray (ancient::delaySyncNames, ancient::numDelaySyncs));
+                delayKnobs,
+                std::vector<EffectChoice> { { "delay_sync", "SYNC", juce::StringArray (ancient::delaySyncNames, ancient::numDelaySyncs) },
+                                            { "delay_mode", "MODE", { "Stereo", "Ping-Pong" } } });
 
             juce::StringArray chorusNames;
             for (const auto& preset : ancient::chorusPresets)
                 chorusNames.add (preset.name);
 
             const std::vector<std::pair<juce::String, juce::String>> chorusKnobs {
-                { "chorus_mix", "MIX" }, { "chorus_rate", "RATE" }, { "chorus_depth", "DEPTH" } };
+                { "chorus_mix", "MIX" }, { "chorus_rate", "RATE" }, { "chorus_depth", "DEPTH" }, { "chorus_feedback", "FEEDBACK" } };
             chorusPanel = std::make_unique<EffectPanel> (processor, "CHORUS", ancient::theme::purple, chorusNames,
                 [proc] (int index)
                 {
@@ -1768,8 +1778,10 @@ private:
                     setValue (*proc, "chorus_mix", preset.mix);
                     setValue (*proc, "chorus_rate", preset.rate);
                     setValue (*proc, "chorus_depth", preset.depth);
+                    setValue (*proc, "chorus_type", (float) preset.type);
+                    setValue (*proc, "chorus_feedback", preset.feedback);
                 },
-                chorusKnobs);
+                chorusKnobs, std::vector<EffectChoice> { { "chorus_type", "TYPE", { "Chorus", "Flanger", "Phaser" } } });
 
             juce::StringArray driveNames;
             for (const auto& preset : ancient::drivePresets)
@@ -1797,7 +1809,7 @@ private:
             // Four columns in signal order: drive, chorus, delay, reverb.
             // The panels sit at the top at a fixed height, rather than stretching down the whole tab.
             auto b = getLocalBounds().reduced (6);
-            b = b.removeFromTop (juce::jmin (b.getHeight(), 300));
+            b = b.removeFromTop (juce::jmin (b.getHeight(), 340));
             const int quarter = b.getWidth() / 4;
             drivePanel->setBounds (b.removeFromLeft (quarter).reduced (6, 0));
             chorusPanel->setBounds (b.removeFromLeft (quarter).reduced (6, 0));

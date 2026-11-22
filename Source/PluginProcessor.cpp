@@ -145,11 +145,14 @@ void applyPreset (juce::AudioProcessorValueTreeState& apvts, const ancient::Pres
         setParam (apvts, "delay_sync",     (float) delay.sync);
         setParam (apvts, "delay_feedback", delay.feedback);
         setParam (apvts, "delay_tone",     delay.tone);
+        setParam (apvts, "delay_mode",     (float) delay.mode);
 
         const auto& chorus = chorusPresets[preset.fx.chorus];
         setParam (apvts, "chorus_mix",     chorus.mix);
         setParam (apvts, "chorus_rate",    chorus.rate);
         setParam (apvts, "chorus_depth",   chorus.depth);
+        setParam (apvts, "chorus_type",    (float) chorus.type);
+        setParam (apvts, "chorus_feedback", chorus.feedback);
 
         const auto& drive = drivePresets[preset.fx.drive];
         setParam (apvts, "drive_mix",      drive.mix);
@@ -299,8 +302,8 @@ void AncientSynthProcessor::cacheParameters()
                                    raw (adsrSustainId (i)), raw (adsrReleaseId (i)) };
 
     fxParams = { raw ("drive_mix"), raw ("drive_amount"),
-                 raw ("chorus_mix"), raw ("chorus_rate"), raw ("chorus_depth"),
-                 raw ("delay_mix"), raw ("delay_time"), raw ("delay_sync"), raw ("delay_feedback"), raw ("delay_tone"),
+                 raw ("chorus_mix"), raw ("chorus_rate"), raw ("chorus_depth"), raw ("chorus_type"), raw ("chorus_feedback"),
+                 raw ("delay_mix"), raw ("delay_time"), raw ("delay_sync"), raw ("delay_feedback"), raw ("delay_tone"), raw ("delay_mode"),
                  raw ("reverb_mix"), raw ("reverb_size"), raw ("reverb_damping") };
 
     voiceParams = { raw ("voice_mode"), raw ("glide"), raw ("vel_amp"), raw ("vel_cutoff") };
@@ -653,12 +656,14 @@ void AncientSynthProcessor::applyEffects (juce::AudioBuffer<float>& buffer)
 
     const float chorusMix = fx.chorusMix->load();
     if (chorusMix > 0.0f)
-        chorusFx.process (left, right, n, chorusMix, fx.chorusRate->load(), fx.chorusDepth->load());
+        chorusFx.process (left, right, n, chorusMix, fx.chorusRate->load(), fx.chorusDepth->load(),
+                          juce::roundToInt (fx.chorusType->load()), fx.chorusFeedback->load());
 
     const float delayMix = fx.delayMix->load();
     if (delayMix > 0.0f)
     {
-        delayFx.process (left, right, n, delayMix, delayTimeNow(), fx.delayFeedback->load(), fx.delayTone->load());
+        delayFx.process (left, right, n, delayMix, delayTimeNow(), fx.delayFeedback->load(), fx.delayTone->load(),
+                       fx.delayMode->load() > 0.5f);
         delayRunning = true;
     }
     else if (delayRunning)
