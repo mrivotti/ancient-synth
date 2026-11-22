@@ -245,11 +245,34 @@ namespace ancient::theme
         file.replaceWithText (juce::String (index));
     }
 
-    // Applies the saved skin the first time anything asks for colours.
+    // The size of all text, a user preference like the skin. It multiplies every size that goes through mono().
+    inline constexpr int numFontSizes = 3;
+    inline constexpr const char* fontSizeNames[numFontSizes] = { "Small", "Normal", "Large" };
+    inline constexpr float fontSizeScales[numFontSizes] = { 0.88f, 1.0f, 1.15f };
+    inline int fontSizeIndex = 1;
+    inline bool fontSizeLoaded = false;
+
+    inline juce::File fontSizeFile() { return skinFile().getSiblingFile ("fontsize.txt"); }
+
+    inline void saveFontSizeChoice (int index)
+    {
+        const auto file = fontSizeFile();
+        file.getParentDirectory().createDirectory();
+        file.replaceWithText (juce::String (index));
+    }
+
+    inline void applyFontSize (int index) { fontSizeIndex = juce::jlimit (0, numFontSizes - 1, index); fontSizeLoaded = true; }
+
+    // Applies the saved skin and font size the first time anything asks for colours or text.
     inline void ensureSkin()
     {
         if (currentSkin < 0)
             applySkin (loadSkinChoice());
+        if (! fontSizeLoaded)
+        {
+            const auto file = fontSizeFile();
+            applyFontSize (file.existsAsFile() ? file.loadFileAsString().trim().getIntValue() : 1);
+        }
     }
 
     // Waves are warm (amber, orange, gold); filters are cool (teal, cyan, pale aqua).
@@ -692,7 +715,7 @@ namespace ancient::theme
             name = k.font == serifFont ? juce::Font::getDefaultSerifFontName()
                  : k.font == sansFont  ? juce::Font::getDefaultSansSerifFontName()
                                        : juce::Font::getDefaultMonospacedFontName();
-        return juce::Font (juce::FontOptions (name, size * k.fontScale, bold && k.bold ? juce::Font::bold : juce::Font::plain));
+        return juce::Font (juce::FontOptions (name, size * k.fontScale * fontSizeScales[fontSizeIndex], bold && k.bold ? juce::Font::bold : juce::Font::plain));
     }
 
     // The styles that draw their whole button through drawPad and drawLamp below.

@@ -408,7 +408,7 @@ namespace
 class SettingsContent : public juce::Component
 {
 public:
-    explicit SettingsContent (std::function<void (int)> onSkin)
+    SettingsContent (std::function<void (int)> onSkin, std::function<void (int)> onFontSize)
     {
         setLookAndFeel (&laf);   // the pop-up is its own window, so it does not inherit the panel's look
         skinLabel.setText ("Skin", juce::dontSendNotification);
@@ -432,7 +432,29 @@ public:
                 box->dismiss();
         };
         addAndMakeVisible (skinBox);
-        setSize (260, 52);
+
+        fontLabel.setText ("Font", juce::dontSendNotification);
+        fontLabel.setColour (juce::Label::textColourId, ancient::theme::text);
+        addAndMakeVisible (fontLabel);
+
+        for (int i = 0; i < ancient::theme::numFontSizes; ++i)
+            fontBox.addItem (ancient::theme::fontSizeNames[i], i + 1);
+        fontBox.setSelectedId (ancient::theme::fontSizeIndex + 1, juce::dontSendNotification);
+        fontBox.setColour (juce::ComboBox::backgroundColourId, ancient::theme::box.brighter (0.05f));
+        fontBox.setColour (juce::ComboBox::textColourId, ancient::theme::text);
+        fontBox.setColour (juce::ComboBox::outlineColourId, ancient::theme::boxOutline.brighter (0.2f));
+        fontBox.setColour (juce::ComboBox::arrowColourId, ancient::theme::phosphor);
+        fontBox.onChange = [this, onFontSize = std::move (onFontSize)]
+        {
+            const int index = fontBox.getSelectedId() - 1;
+            if (index < 0)
+                return;
+            onFontSize (index);
+            if (auto* box = findParentComponentOfClass<juce::CallOutBox>())
+                box->dismiss();
+        };
+        addAndMakeVisible (fontBox);
+        setSize (260, 92);
     }
 
     ~SettingsContent() override
@@ -454,14 +476,18 @@ public:
     void resized() override
     {
         auto r = getLocalBounds().reduced (10);
-        skinLabel.setBounds (r.removeFromLeft (60));
-        skinBox.setBounds (r);
+        auto skinRow = r.removeFromTop (32);
+        skinLabel.setBounds (skinRow.removeFromLeft (60));
+        skinBox.setBounds (skinRow);
+        r.removeFromTop (6);
+        fontLabel.setBounds (r.removeFromLeft (60));
+        fontBox.setBounds (r);
     }
 
 private:
     ancient::theme::LookAndFeel laf;
-    juce::Label skinLabel;
-    juce::ComboBox skinBox;
+    juce::Label skinLabel, fontLabel;
+    juce::ComboBox skinBox, fontBox;
 };
 }
 
@@ -472,9 +498,19 @@ void AncientSynthPanel::showSettings()
         {
             if (safe != nullptr && safe->onSkinChosen)
                 safe->onSkinChosen (index);
+        },
+        [safe = juce::Component::SafePointer<AncientSynthPanel> (this)] (int index)
+        {
+            if (safe != nullptr && safe->onFontSizeChosen)
+                safe->onFontSizeChosen (index);
         });
+    // Inside the editor, so the pop-up stays within the plugin window instead of spilling over its edges.
+    auto* editor = findParentComponentOfClass<juce::AudioProcessorEditor>();
+    auto area = settingsButton.getScreenBounds();
+    if (editor != nullptr)
+        area = editor->getLocalArea (nullptr, area);
     auto* look = &content->getLookAndFeel();
-    auto& box = juce::CallOutBox::launchAsynchronously (std::move (content), settingsButton.getScreenBounds(), nullptr);
+    auto& box = juce::CallOutBox::launchAsynchronously (std::move (content), area, editor);
     box.setLookAndFeel (look);
 }
 
@@ -640,6 +676,19 @@ void AncientSynthEditor::buildPanel()
             if (safe == nullptr)
                 return;
             ancient::theme::applySkin (index);
+            safe->buildPanel();
+            safe->panel->grabKeyboardFocus();
+        });
+    };
+
+    panel->onFontSizeChosen = [safe = juce::Component::SafePointer<AncientSynthEditor> (this)] (int index)
+    {
+        ancient::theme::saveFontSizeChoice (index);
+        juce::MessageManager::callAsync ([safe, index]
+        {
+            if (safe == nullptr)
+                return;
+            ancient::theme::applyFontSize (index);
             safe->buildPanel();
             safe->panel->grabKeyboardFocus();
         });
