@@ -594,7 +594,7 @@ void AncientSynthPanel::resized()
     area.removeFromBottom (10);
 
     // Panels run flush to the edges of the section, with a gap only between neighbours.
-    constexpr int panelGap = 12;
+    static constexpr int panelGap = 12;   // static, so the generic lambda below uses it without a capture (MSVC insists)
     auto placeRow = [] (auto& panels, juce::Rectangle<int> row)
     {
         const int n = (int) panels.size();
