@@ -102,10 +102,8 @@ AncientSynthPanel::AncientSynthPanel (AncientSynthProcessor& p)
             });
 
         std::vector<std::unique_ptr<juce::Component>> controls;
-        controls.push_back (std::make_unique<ParamRow> (p.apvts, ancient::randomRateId (i), "RATE", c,
-                                                        [] (double v) { return juce::String (v, 2) + " Hz"; }));
-        controls.push_back (std::make_unique<ParamRow> (p.apvts, ancient::randomSmoothId (i), "SMOOTH", c,
-                                                        [] (double v) { return juce::String (juce::roundToInt (v * 100.0)) + "%"; }));
+        controls.push_back (std::make_unique<ParamRow> (p.apvts, ancient::randomRateId (i), "RATE", c));
+        controls.push_back (std::make_unique<ParamRow> (p.apvts, ancient::randomSmoothId (i), "SMOOTH", c));
         controls.push_back (std::make_unique<ChoiceRow> (p.apvts, ancient::randomKeyId (i), "PHASE"));
 
         randomPanels.push_back (std::make_unique<SourcePanel> (p, s, ancient::sourceName (s), std::move (tile),
@@ -165,16 +163,11 @@ AncientSynthPanel::AncientSynthPanel (AncientSynthProcessor& p)
         hold->onStateChange = [proc, i, btn = hold.get()] { proc->setAdsrGate (i, btn->isDown()); };
 
         std::vector<std::unique_ptr<juce::Component>> controls;
-        controls.push_back (std::make_unique<ParamRow> (p.apvts, ancient::adsrDelayId (i), "DELAY", c,
-                                                        [] (double v) { return juce::String (v, 2) + " s"; }));
-        controls.push_back (std::make_unique<ParamRow> (p.apvts, ancient::adsrAttackId (i), "ATTACK", c,
-                                                        [] (double v) { return juce::String (v, 2) + " s"; }));
-        controls.push_back (std::make_unique<ParamRow> (p.apvts, ancient::adsrDecayId (i), "DECAY", c,
-                                                        [] (double v) { return juce::String (v, 2) + " s"; }));
-        controls.push_back (std::make_unique<ParamRow> (p.apvts, ancient::adsrSustainId (i), "SUSTAIN", c,
-                                                        [] (double v) { return juce::String (juce::roundToInt (v * 100.0)) + "%"; }));
-        controls.push_back (std::make_unique<ParamRow> (p.apvts, ancient::adsrReleaseId (i), "RELEASE", c,
-                                                        [] (double v) { return juce::String (v, 2) + " s"; }));
+        controls.push_back (std::make_unique<ParamRow> (p.apvts, ancient::adsrDelayId (i), "DELAY", c));
+        controls.push_back (std::make_unique<ParamRow> (p.apvts, ancient::adsrAttackId (i), "ATTACK", c));
+        controls.push_back (std::make_unique<ParamRow> (p.apvts, ancient::adsrDecayId (i), "DECAY", c));
+        controls.push_back (std::make_unique<ParamRow> (p.apvts, ancient::adsrSustainId (i), "SUSTAIN", c));
+        controls.push_back (std::make_unique<ParamRow> (p.apvts, ancient::adsrReleaseId (i), "RELEASE", c));
 
         adsrPanels.push_back (std::make_unique<SourcePanel> (p, s, ancient::sourceName (s), std::move (tile),
                                                              std::move (controls), std::move (hold)));

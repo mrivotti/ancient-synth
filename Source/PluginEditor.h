@@ -160,9 +160,10 @@ private:
             return nameAndValueArea().removeFromTop (nameRowHeight);
         }
 
+        // The value has the whole width too when there are no chips, so its unit isn't cut off.
         juce::Rectangle<int> valueArea() const
         {
-            auto area = nameAndValueArea();
+            auto area = assignedShown ? nameAndValueArea() : getLocalBounds().reduced (4, 8);
             return area.removeFromBottom (valueRowHeight);
         }
 
@@ -1407,7 +1408,7 @@ private:
     struct ParamRow : juce::Component
     {
         ParamRow (juce::AudioProcessorValueTreeState& state, const juce::String& paramId, const juce::String& caption,
-                  juce::Colour colour, std::function<juce::String (double)> format)
+                  juce::Colour colour)
         {
             nameLabel.setText (caption, juce::dontSendNotification);
             nameLabel.setFont (ancient::theme::mono (11.0f));
@@ -1420,8 +1421,6 @@ private:
             slider.setColour (juce::Slider::textBoxTextColourId, ancient::theme::text);
             slider.setColour (juce::Slider::textBoxBackgroundColourId, ancient::theme::background);
             slider.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
-            if (format)
-                slider.textFromValueFunction = format;
             attachment = std::make_unique<SliderAttachment> (state, paramId, slider);
 
             addAndMakeVisible (nameLabel);
