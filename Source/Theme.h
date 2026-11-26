@@ -30,7 +30,7 @@ namespace ancient::theme
     enum KnobStyle   { tickKnob, dialKnob, glowKnob, bubbleKnob, sunKnob, bladeKnob, lensKnob, gaugeKnob };
     enum ButtonStyle { padButton, softButton, pillButton, chiselButton, slashButton, glassButton, stampButton };
     enum FontKind    { monoFont, serifFont, sansFont };
-    enum PatternKind { flatPattern, paperPattern, dunePattern, saberPattern, glassPattern, waterPattern };
+    enum PatternKind { flatPattern, paperPattern, desertPattern, emberPattern, glassPattern, waterPattern };
 
     inline const Skin skins[] =
     {
@@ -47,9 +47,9 @@ namespace ancient::theme
           0xff050805, 0xff1b2a20, 1.0f,
           tickKnob, padButton, monoFont, 1.2f, flatPattern, 0.0f, nullptr, true, 0.0f, 0.0f },
 
-        // Dune: carved sandstone and hammered brass under a low orange sun. Slabs with cut corners and engraved rules,
+        // Desert: carved sandstone and hammered brass under a low orange sun. Slabs with cut corners and engraved rules,
         // brass sundial knobs ringed with jewels, chiselled buttons, and an engraver's capitals.
-        { "Dune",
+        { "Desert",
           0xff1a0f08, 0xff2b1a0e, 0xff7a5028, 0xfff2d9a8,
           0xffff9a3c, 0xffe8b04a, 0xffe0603f, 0xff4fb8ff, 0xffc79ad0, 0xff6f9fd8,
           { 0xffe8b04a, 0xffd48a3a, 0xfff0cf80 },
@@ -59,10 +59,10 @@ namespace ancient::theme
           { 0xff9cc47a, 0xff739e58, 0xffc4e0a8 },
           { 0xffff9a3c, 0xffe07a22, 0xffffc280, 0xffc9611a },
           0xff140a05, 0xff3d2614, 0.0f,
-          sunKnob, chiselButton, sansFont, 1.0f, dunePattern, 0.0f, "Copperplate,Copperplate Gothic Light,Optima,Gill Sans,Trebuchet MS", false, 10.0f, 0.0f },
+          sunKnob, chiselButton, sansFont, 1.0f, desertPattern, 0.0f, "Copperplate,Copperplate Gothic Light,Optima,Gill Sans,Trebuchet MS", false, 10.0f, 0.0f },
 
-        // Sith: near-black with a blood-red saber, ember orange, dark-side violet and cold steel.
-        { "Sith",
+        // Ember: near-black with blood red, ember orange, violet and cold steel.
+        { "Ember",
           0xff0a0506, 0xff170a0c, 0xff5a1a1e, 0xfff0d8d8,
           0xffff2a35, 0xffff8a3a, 0xffff4a5a, 0xffb060ff, 0xff8a3aff, 0xff7a7aa0,
           { 0xffff3a3a, 0xffd82a2a, 0xffff7a6a },
@@ -72,7 +72,7 @@ namespace ancient::theme
           { 0xffff8a3a, 0xffd86a22, 0xffffb078 },
           { 0xffff5a2a, 0xffd83a1a, 0xffff8a68, 0xffa82a14 },
           0xff050203, 0xff2a1014, 0.0f,
-          bladeKnob, slashButton, sansFont, 1.3f, saberPattern, 0.0f, "DIN Condensed,Bahnschrift,Arial Narrow,Impact", true, -14.0f, 0.0f },
+          bladeKnob, slashButton, sansFont, 1.3f, emberPattern, 0.0f, "DIN Condensed,Bahnschrift,Arial Narrow,Impact", true, -14.0f, 0.0f },
 
         // Glass: frosted panes over a pale, bright ground with soft coloured light blooming behind them.
         { "Glass",
@@ -124,7 +124,7 @@ namespace ancient::theme
 
     inline const Skin& skin() { return skins[juce::jlimit (0, numSkins - 1, currentSkin)]; }
 
-    // True when panels and buttons have plain square corners (the CRT, Sith, Glass and Paper skins).
+    // True when panels and buttons have plain square corners (the CRT, Ember, Glass and Paper skins).
     inline bool squareCorners() { return skin().radius <= 0.0f && skin().chamfer == 0.0f && skin().notch <= 0.0f; }
 
     // A rectangle with its top left and bottom right corners cut off, like a carved tablet.
@@ -284,7 +284,7 @@ namespace ancient::theme
     inline juce::Colour adsrColour (int i)      { return juce::Colour (skin().adsr[i % 3]); }
     inline juce::Colour macroColour (int i)     { return juce::Colour (skin().macro[i % 4]); }
 
-    // A panel surface: flat on CRT; a ruled-paper gradient on Paper; a sunlit slope with sand ripples on Dune.
+    // A panel surface: flat on CRT; a ruled-paper gradient on Paper; a sunlit slope with sand ripples on Desert.
     // `base` is the flat colour the panel would have had.
     inline void fillSurface (juce::Graphics& g, juce::Rectangle<float> b, juce::Colour base)
     {
@@ -383,9 +383,9 @@ namespace ancient::theme
                 g.fillRect (b.getX(), b.getY() + 1.0f, b.getWidth(), 1.2f);
             }
         }
-        else if (kind == saberPattern)
+        else if (kind == emberPattern)
         {
-            // Obsidian: black glass with a carbon-fibre weave, a catch-light along the top, and the dark side glowing
+            // Obsidian: black glass with a carbon-fibre weave, a catch-light along the top, and a red light glowing
             // through from the foot.
             const auto glow = phosphor;
             g.setGradientFill (juce::ColourGradient (base.interpolatedWith (glow, 0.07f).brighter (0.1f), b.getX(), b.getY(),
@@ -600,9 +600,9 @@ namespace ancient::theme
             return;
         }
 
-        if (kind == saberPattern)
+        if (kind == emberPattern)
         {
-            // The dark side: black, with a red haze rising from below, long slashes of light that cut across the
+            // Black, with a red haze rising from below, long slashes of light that cut across the
             // window, and embers drifting up.
             g.setGradientFill (juce::ColourGradient (juce::Colour (0xff030102), 0.0f, 0.0f,
                                                      juce::Colour (0xff1c0508), 0.0f, b.getHeight(), false));
@@ -638,7 +638,7 @@ namespace ancient::theme
             return;
         }
 
-        // Dune: a violet dusk over a burning horizon, stars, two small moons, a low sun half-sunk behind the farthest
+        // Desert: a violet dusk over a burning horizon, stars, two small moons, a low sun half-sunk behind the farthest
         // ridge, and four ridges of sand, each darker and nearer.
         juce::ColourGradient sky (juce::Colour (0xff140a1e), 0.0f, 0.0f, juce::Colour (0xff9a4416), 0.0f, b.getHeight() * 0.74f, false);
         sky.addColour (0.45, juce::Colour (0xff3a1a22));
@@ -674,18 +674,18 @@ namespace ancient::theme
         {
             const float base = b.getHeight() * (0.70f + 0.075f * (float) layer);
             const float amp = 30.0f - 5.0f * (float) layer;
-            juce::Path dune;
-            dune.startNewSubPath (0.0f, b.getHeight());
+            juce::Path ridge;
+            ridge.startNewSubPath (0.0f, b.getHeight());
             for (float x = 0.0f; x <= b.getWidth() + 8.0f; x += 8.0f)
-                dune.lineTo (x, base + amp * std::sin (x * 0.0035f * (float) (layer + 1) + (float) layer * 2.0f)
+                ridge.lineTo (x, base + amp * std::sin (x * 0.0035f * (float) (layer + 1) + (float) layer * 2.0f)
                                     + 0.4f * amp * std::sin (x * 0.012f + (float) layer));
-            dune.lineTo (b.getWidth(), b.getHeight());
-            dune.closeSubPath();
+            ridge.lineTo (b.getWidth(), b.getHeight());
+            ridge.closeSubPath();
             g.setGradientFill (juce::ColourGradient (juce::Colour (ridgeTop[layer]), 0.0f, base - amp,
                                                      juce::Colour (ridgeFoot[layer]), 0.0f, base + 70.0f, false));
-            g.fillPath (dune);
+            g.fillPath (ridge);
             g.setColour (juce::Colour (0xffff9a3c).withAlpha (0.20f - 0.04f * (float) layer));   // low sunlight on each crest
-            g.strokePath (dune, juce::PathStrokeType (1.2f));
+            g.strokePath (ridge, juce::PathStrokeType (1.2f));
 
             // Blown sand streaking off the crest, in the haze before the next ridge.
             g.setColour (juce::Colour (0xffffb060).withAlpha (0.05f));
@@ -737,7 +737,7 @@ namespace ancient::theme
         }
     }
 
-    // A small indicator set in a button: a jewel (Dune), a red diamond (Sith), a glowing bead (Glass), an ink dot (Paper).
+    // A small indicator set in a button: a jewel (Desert), a red diamond (Ember), a glowing bead (Glass), an ink dot (Paper).
     inline void drawLamp (juce::Graphics& g, juce::Rectangle<float> r, bool on, juce::Colour accent)
     {
         switch (skin().button)
@@ -803,7 +803,7 @@ namespace ancient::theme
         }
     }
 
-    // The body of a button: carved stone on Dune, a dark blade on Sith, lit glass on Glass, a printed stamp on Paper.
+    // The body of a button: carved stone on Desert, a dark blade on Ember, lit glass on Glass, a printed stamp on Paper.
     // On or pressed, it is lit in the accent colour.
     inline void drawPad (juce::Graphics& g, juce::Rectangle<float> b, bool on, juce::Colour accent, bool highlighted)
     {
@@ -1003,7 +1003,7 @@ namespace ancient::theme
                         juce::Justification::centred, false);
         }
 
-        // Paper and Dune: the same pad, rounded (a pill if the skin asks for one), with a round lamp. Pills also glow when on.
+        // Paper and Desert: the same pad, rounded (a pill if the skin asks for one), with a round lamp. Pills also glow when on.
         void drawRoundToggle (juce::Graphics& g, juce::ToggleButton& button, bool on, bool highlighted)
         {
             const auto accent = button.findColour (juce::ToggleButton::tickColourId);
@@ -1129,7 +1129,7 @@ namespace ancient::theme
             const float r = skin().button == pillButton ? b.getHeight() * 0.5f : 4.0f;
             if (usesPads())
             {
-                // A slot in the same shape as the buttons: sunken on Dune and Sith, frosted on Glass, ruled on Paper.
+                // A slot in the same shape as the buttons: sunken on Desert and Ember, frosted on Glass, ruled on Paper.
                 const auto slot = buttonPath (b);
                 const bool light = skin().button == glassButton;
                 g.setGradientFill (juce::ColourGradient (light ? juce::Colours::white.withAlpha (0.85f) : (skin().button == stampButton ? box_.findColour (juce::ComboBox::backgroundColourId) : juce::Colours::black.withAlpha (0.45f)),
@@ -1286,7 +1286,7 @@ namespace ancient::theme
                                            centre.getPointOnCircumference (cap * 0.9f, angle)), 2.5f);
         }
 
-        // Dune: a thick glowing arc and a bright dot, with no cap.
+        // Desert: a thick glowing arc and a bright dot, with no cap.
         void drawGlowKnob (juce::Graphics& g, int x, int y, int width, int height,
                            float sliderPos, float startAngle, float endAngle, juce::Slider& slider)
         {
@@ -1319,7 +1319,7 @@ namespace ancient::theme
             g.fillEllipse (juce::Rectangle<float> (radius * 0.3f, radius * 0.3f).withCentre (centre));
         }
 
-        // Sith: a blade of light. The value is a glowing arc that thickens towards its white-hot tip, over a black
+        // Ember: a blade of light. The value is a glowing arc that thickens towards its white-hot tip, over a black
         // obsidian cap with a red rim light and a sharp pointer.
         void drawBladeKnob (juce::Graphics& g, int x, int y, int width, int height,
                             float sliderPos, float startAngle, float endAngle, juce::Slider& slider)
@@ -1495,7 +1495,7 @@ namespace ancient::theme
             g.drawEllipse (face, 0.8f);
         }
 
-        // Dune: a brass sundial. A ring of jewels lit up to the value, and a toothed brass disc with a dark wedge
+        // Desert: a brass sundial. A ring of jewels lit up to the value, and a toothed brass disc with a dark wedge
         // pointing at the position.
         void drawSunKnob (juce::Graphics& g, int x, int y, int width, int height,
                           float sliderPos, float startAngle, float endAngle, juce::Slider& slider)
@@ -1652,7 +1652,7 @@ namespace ancient::theme
         }
     };
 
-    // The frame of a header chip. CRT: a square box with a double border. Paper and Dune: a rounded card with an accent rule
+    // The frame of a header chip. CRT: a square box with a double border. Paper and Desert: a rounded card with an accent rule
     // along its foot.
     inline void drawHeaderFrame (juce::Graphics& g, juce::Rectangle<float> b, juce::Colour accent)
     {
