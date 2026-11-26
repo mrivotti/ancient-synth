@@ -24,10 +24,10 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(JUCE)
 
 juce_add_plugin(AncientSynth
-    COMPANY_NAME "Ancient Audio"
+    COMPANY_NAME "Ancient Bug"
     COMPANY_WEBSITE "https://audio.ancientbug.com"
-    BUNDLE_ID "com.ancientaudio.ancientsynth"
-    PLUGIN_MANUFACTURER_CODE AnAu
+    BUNDLE_ID "com.ancientbug.ancientsynth"
+    PLUGIN_MANUFACTURER_CODE AnBg
     PLUGIN_CODE Asyn
     PRODUCT_NAME "Ancient Synth"
     FORMATS VST3 AU Standalone

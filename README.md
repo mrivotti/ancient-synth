@@ -182,7 +182,7 @@ Preset levels are set for a three-note chord, so playing six notes at full veloc
 
 ## License
 
-Copyright (C) 2026 Mario.
+Copyright (C) 2026 Ancient Bug.
 
 Ancient Synth is free software, licensed under the **GNU Affero General Public License, version 3** (AGPLv3). The full text is in [`LICENSE`](LICENSE).
 
@@ -233,7 +233,7 @@ The AU is built on macOS only. To install on macOS, copy the VST3 bundle to `~/L
 
 ## Notes
 
-- **Identifiers:** the vendor is Ancient Audio (manufacturer code `AnAu`, plugin code `Asyn`, bundle ID `com.ancientaudio.ancientsynth`). Hosts save them in their projects, so don't change them. Projects saved with version 0.4.0 or earlier used other identifiers and won't find this version.
+- **Identifiers:** the vendor is Ancient Bug (manufacturer code `AnBg`, plugin code `Asyn`, bundle ID `com.ancientbug.ancientsynth`). Hosts save them in their projects, so don't change them. Projects saved with version 0.4.0 or earlier used other identifiers and won't find this version.
 - **Automation:** the knobs can be automated. The modulation amounts are saved with the project but not offered for automation.
 - **Timing:** modulation and cutoff and resonance changes move in steps of 32 samples (under 1 ms at 48 kHz), not every sample.
 
