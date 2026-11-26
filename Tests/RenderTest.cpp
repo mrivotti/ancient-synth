@@ -1632,6 +1632,7 @@ void testPitchLock()
     {
         AncientSynthProcessor proc;
         makeSine (proc);
+        setParam (proc, "mpe_mode", 1);
         setParam (proc, "pitch_lock", lock);
         setParam (proc, "amp_sustain", 1.0f);
         const int wheel = 8192 + (int) std::lround (semitones / 48.0 * 8192.0);
@@ -1682,6 +1683,7 @@ void testMpeChannelReset()
     {
         AncientSynthProcessor proc;
         proc.loadPreset (1);
+        setParam (proc, "mpe_mode", 1);
         setParam (proc, "mpe_slide", 1.0f);
         setParam (proc, "amp_release", 0.05f);   // so the first note is gone before the second is measured
         for (const char* id : { "reverb_mix", "delay_mix", "chorus_mix", "drive_mix" })
@@ -2337,6 +2339,26 @@ void testStandardMidi()
         const double after = frequencyOf (a.left, 2 * second, 3 * second - second / 4);
         check (std::abs (before - 440.0) < 4.0, "no bend: A4 plays at 440 Hz (" + std::to_string (before) + ")");
         check (std::abs (after - 440.0 * std::pow (2.0, 2.0 / 12.0)) < 5.0, "wheel up: two semitones higher, 494 Hz (" + std::to_string (after) + ")");
+    }
+
+    {   // MPE starts in Auto: a keyboard on channel 2 is an ordinary one until a controller asks for MPE.
+        auto bentPitch = [&] (bool askForMpe)
+        {
+            AncientSynthProcessor proc;
+            makeSine (proc);
+            std::vector<Event> events;
+            if (askForMpe)   // the MPE Configuration Message: RPN 6 on channel 1, fifteen member channels
+                events = { { 0, true, 101, 0, 1, 1 }, { 0, true, 100, 6, 1, 1 }, { 0, true, 6, 15, 1, 1 } };
+            events.push_back ({ 100, true, 69, 0, 0, 2 });
+            events.push_back ({ 200, true, 0, 8192 + 8192 / 24, 2, 2 });   // a 24th of the way up
+            const auto a = render (proc, 512, 2 * second, events);
+            return frequencyOf (a.left, second / 2, 2 * second - 2000);
+        };
+        const double ordinary = bentPitch (false), mpe = bentPitch (true);
+        check (std::abs (ordinary - 440.0 * std::pow (2.0, (2.0 / 24.0) / 12.0)) < 1.0,
+               "channel 2 without MPE: the bend range is two semitones (" + std::to_string (ordinary).substr (0, 5) + " Hz)");
+        check (std::abs (mpe - 440.0 * std::pow (2.0, 2.0 / 12.0)) < 4.0,
+               "after the controller asks for MPE: the range is 48 semitones (" + std::to_string (mpe).substr (0, 5) + " Hz)");
     }
 
     {   // Sustain pedal: the note rings after its key goes up, and stops when the pedal lifts.
