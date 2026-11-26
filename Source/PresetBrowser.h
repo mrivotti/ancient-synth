@@ -328,6 +328,10 @@ private:
     }
 
     //==========================================================================
+    // The dialogs and the menu answer later, and the editor may have been closed by then. Their callbacks
+    // check this before touching the browser.
+    juce::Component::SafePointer<PresetBrowser> safeThis() { return this; }
+
     void promptSave()
     {
         const auto current = synth.getCurrentPreset();
@@ -345,9 +349,9 @@ private:
         dialog->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey, 0, 0));
         dialog->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey, 0, 0));
 
-        dialog->enterModalState (true, juce::ModalCallbackFunction::create ([this] (int result)
+        dialog->enterModalState (true, juce::ModalCallbackFunction::create ([this, safe = safeThis()] (int result)
         {
-            if (result != 1 || dialog == nullptr)
+            if (safe == nullptr || result != 1 || dialog == nullptr)
                 return;
 
             const auto name = ancient::PresetLibrary::cleanName (dialog->getTextEditorContents ("name"));
@@ -373,9 +377,9 @@ private:
         juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, "Replace the preset?",
                                             "There is already a saved preset called \"" + name + "\". Replace it with this sound?",
                                             "Replace", "Cancel", this,
-                                            juce::ModalCallbackFunction::create ([this, name, type] (int result)
+                                            juce::ModalCallbackFunction::create ([this, safe = safeThis(), name, type] (int result)
                                             {
-                                                if (result == 1)
+                                                if (safe != nullptr && result == 1)
                                                     save (name, type);
                                             }));
     }
@@ -407,9 +411,9 @@ private:
         dialog->addButton ("Rename", 1, juce::KeyPress (juce::KeyPress::returnKey, 0, 0));
         dialog->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey, 0, 0));
 
-        dialog->enterModalState (true, juce::ModalCallbackFunction::create ([this, entry] (int result)
+        dialog->enterModalState (true, juce::ModalCallbackFunction::create ([this, safe = safeThis(), entry] (int result)
         {
-            if (result != 1 || dialog == nullptr)
+            if (safe == nullptr || result != 1 || dialog == nullptr)
                 return;
 
             const auto newName = dialog->getTextEditorContents ("name");
@@ -444,9 +448,9 @@ private:
         juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::WarningIcon, "Delete the preset?",
                                             "Delete \"" + entry.name + "\"? Its file is removed, and this can't be undone.",
                                             "Delete", "Cancel", this,
-                                            juce::ModalCallbackFunction::create ([this, entry] (int result)
+                                            juce::ModalCallbackFunction::create ([this, safe = safeThis(), entry] (int result)
                                             {
-                                                if (result != 1)
+                                                if (safe == nullptr || result != 1)
                                                     return;
 
                                                 if (! synth.library.remove (entry))
@@ -479,8 +483,11 @@ private:
             menu.addItem (6, "Save a copy as a new preset...");
         }
 
-        menu.showMenuAsync (juce::PopupMenu::Options(), [this, entry, index] (int choice)
+        menu.showMenuAsync (juce::PopupMenu::Options(), [this, safe = safeThis(), entry, index] (int choice)
         {
+            if (safe == nullptr)
+                return;
+
             switch (choice)
             {
                 case 1: load (index); break;
