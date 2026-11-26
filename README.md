@@ -1,6 +1,17 @@
 # Ancient Synth
 
-A polyphonic synth plugin (VST3, AU and standalone) built with JUCE. It has three waves per voice, each with its own unison, detune, pitch and level, six built-in wavetables with a Position knob to morph through them, three shared filters that the waves are routed to, plus a shared volume ADSR, nine modulation sources (three LFOs, three Random and three ADSR) that you can drag onto any knob, and a preset list. The look matches [ancient-fx](../ancient-fx): an old, glitching CRT terminal.
+A polyphonic synth plugin (VST3, AU and standalone) built with JUCE. It has three waves per voice, each with its own unison, detune, pitch and level, six built-in wavetables with a Position knob to morph through them, three shared filters that the waves are routed to, plus a shared volume ADSR, thirteen modulation sources (three LFOs, three Random, three ADSR and four macros) that you can drag onto the sound's knobs, MPE support, four effects and a preset browser. The default look is an old, glitching CRT terminal, with five other skins.
+
+![The Ancient Synth window](docs/screenshot.png)
+
+## Download and install
+
+Ready-built VST3 plugins for macOS (11 or later, Apple Silicon or Intel), Windows and Linux are on the [releases page](https://github.com/mrivotti/ancient-synth/releases) and at [audio.ancientbug.com](https://audio.ancientbug.com). The AU plugin and the standalone app are not in the downloads: [build them from source](#build).
+
+1. Unzip the download. `Ancient Synth.vst3` is the plugin.
+2. Move it to your VST3 folder: `~/Library/Audio/Plug-Ins/VST3/` on macOS, `C:\Program Files\Common Files\VST3\` on Windows, `~/.vst3/` on Linux.
+3. macOS only: the builds are not notarized, so macOS may say it can't verify the plugin. Allow it under System Settings, Privacy & Security, or run `xattr -dr com.apple.quarantine "$HOME/Library/Audio/Plug-Ins/VST3/Ancient Synth.vst3"`.
+4. Rescan plugins in your DAW.
 
 ## Sound engine
 
@@ -46,7 +57,7 @@ All three default to off (12 dB, 0, 0), so existing patches sound the same. Acid
 
 ## Modulation
 
-The **modulation** column on the right has nine sources, switched with the tabs at the top: LFO 1 to 3, RND 1 to 3 and ADSR 1 to 3. Each has its own panel. The LFOs are described here: Each has a shape (Sine, Triangle, Saw or Square) and a rate, set by its **Mode**:
+The **modulation** column on the right has thirteen sources in four groups, each with its own tabs: LFO 1 to 3, RND 1 to 3, ADSR 1 to 3 and Macro 1 to 4. Each group shows one panel at a time. Each LFO has a shape (Sine, Triangle, Saw or Square) and a rate, set by its **Mode**:
 
 - **Hz:** the rate in cycles per second, 0.05 to 20 Hz. This is the default.
 - **Seconds:** the length of one cycle, 0.05 to 20 seconds.
@@ -56,28 +67,33 @@ The three start at different rates and shapes.
 
 - **Phase:** Free (the default) runs one LFO for every note, wherever it happens to be. Per note gives every note its own LFO, which starts at the beginning of its cycle when the note starts, so each note gets the same vibrato, tremolo or wobble from the start. Per note counts the cycle from the note, even in Tempo mode. The tile shows the newest note's LFO. Vibrato Lead, Tremolo Strings, Fold Shriek and Riser FX use it.
 
-- **Assign:** drag an LFO's tile onto any knob. The knob outlines while you hover, and gets a 50% amount on drop.
-- **Amount:** each LFO's ASSIGNED list shows the knobs it's on, with a bipolar slider from -100% to +100%. Negative values invert the sweep. The `x` button removes an assignment.
-- **Stacking:** a knob can have more than one LFO. Their contributions add up, and the total is clamped to the knob's range.
-- **Live position:** every knob moves to show where it's actually playing, including the LFO movement. Drag a knob to set its stored value.
+- **Assign:** drag a source's tile onto a knob. The knob outlines while you hover, and gets a 50% amount on drop.
+- **Amount:** each source's ASSIGNED list shows the knobs it's on, with a bipolar slider from -100% to +100%. Negative values invert the sweep. The `x` button removes an assignment.
+- **Stacking:** a knob can have more than one source. Their contributions add up, and the total is clamped to the knob's range.
+- **Live position:** every knob moves to show where it's actually playing, including the modulation. Drag a knob to set its stored value.
 - **Random:** picks a new value from -1 to 1 at its RATE. SMOOTH glides toward each value; at 0 the value steps. **Phase:** Free (the default) shares one Random between all notes. Per note gives every note its own, starting from a value of its own, so the notes of a chord drift apart instead of moving together.
 - **ADSR:** a shape that runs while a note is held, or while you hold its HOLD button. Every note has its own copy, so overlapping and legato notes each start their envelope from the beginning, and chords don't share one. The tile shows the newest note's. It waits through DELAY, rises through ATTACK, falls to SUSTAIN over DECAY, and releases when you let go. Each trigger starts the delay again. Its output runs from 0 to 1, so an amount on it moves a knob by up to that much, in the direction of the amount.
+- **Macros:** four knobs, 0 to 1, that you turn yourself, each moving every knob it is assigned to. They can be automated and learned to a MIDI controller. Loading a factory preset sets them to 0.
 - **Non-destructive:** the sources are added when the synth reads its settings. A knob's stored value never changes, so removing an assignment returns the knob to where you left it.
 
 Knobs that can be modulated are the voices, detune, pitch, level and Position of each wave, the cutoff and resonance of each filter, the volume ADSR and master, and the MPE knobs. The sources' own rates, shapes and times, and the dropdowns, can't be modulated.
+
+## MIDI learn
+
+Right-click a knob and choose **MIDI learn**, then move a control on your keyboard or controller: that CC now moves the knob. One CC moves one knob. Right-click again to forget it. The CCs the synth uses itself (bank select, mod wheel, data entry, sustain pedal, RPN and the channel mode messages) can't be learned. The map is saved with the project, not in presets.
 
 ## MPE
 
 The synth accepts MPE (MIDI Polyphonic Expression) controllers such as ROLI Seaboard or LinnStrument. Each note gets its own MIDI channel, so every note can bend, press and slide independently:
 
-- **Zones:** the synth turns MPE on when the controller sends an MPE Configuration Message (RPN 6) on channel 1 (lower zone) or channel 16 (upper zone). Member channels are then used per note; channel 1 or 16 still plays normal notes.
+- **Zones:** the **MPE** mode box at the bottom right starts on **Auto**: the synth turns MPE on when the controller sends an MPE Configuration Message (RPN 6) on channel 1 (lower zone) or channel 16 (upper zone). Member channels are then used per note; channel 1 or 16 still plays normal notes. For a controller that doesn't send that message, set the box to **On**, which treats channels 2 to 16 as member channels.
 - **Pitch bend:** per note, using the bend range the controller sets with RPN 0 (48 semitones by default).
 - **Pitch Lock:** a dead zone around the centre of the bend, up to half a semitone at full, for MPE notes. Bend inside the zone is ignored, so a note played slightly off sounds in tune. Past the zone the pitch follows the bend, minus the zone, so it doesn't jump. Every preset sets it to suit its sound: firm for fixed-pitch instruments (Electric Piano, Marimba, Organ, Sub Bass, Glass Bell: 0.6 to 0.7), moderate for most basses, pads and plucks (0.4 to 0.6), light for expressive solo leads and brass (0.1 to 0.3), and none for effects that need free pitch (Riser FX, Laser Zap, Falling Sweep) and the Default patch. Loading a preset sets it, and you can change it with the knob in the MPE panel.
 - **Pressure:** channel pressure opens the filter cutoff by up to two octaves.
 - **Slide:** CC74 moves the filter cutoff by up to an octave, up or down, and the resonance by up to half its range. Slide is the vertical axis on the MPE display.
 - **Morph:** pressure moves the Position of every wavetable wave up toward the end of its table, by up to the Morph depth. Off by default.
 
-Five knobs in the bottom row set how far each input reaches: **Bend**, **Press**, **Slide** and **Morph**, plus **Pitch Lock**, which is described below. Each runs from 0 (off) to 1 (full). They are saved with the project and can be automated. A preset sets them too.
+Five knobs in the MPE panel set how far each input reaches: **Bend**, **Press**, **Slide** and **Morph**, plus **Pitch Lock**, which is described below. Each runs from 0 (off) to 1 (full). They are saved with the project and can be automated. A preset sets them too.
 
 Pressure and slide only affect filters that are on, and morph only affects wavetable waves.
 
@@ -141,7 +157,11 @@ Saved presets are ordinary files, one per preset, named `<name>.ancientpreset` a
 
 ### Loading and automation
 
-Loading a preset (or a saved state) fades the output out over a few milliseconds, sets every parameter while it is silent, and fades back in, so the audio never plays half of the old sound with half of the new. A preset only changes the parameters whose values differ, so the host isn't sent a change for values that stay the same. The 279 modulation amounts (how much each source moves each knob) are saved with the project but are not offered to the host for automation; the synth's controls are.
+Loading a preset (or a saved state) fades the output out over a few milliseconds, sets every parameter while it is silent, and fades back in, so the audio never plays half of the old sound with half of the new. A preset only changes the parameters whose values differ, so the host isn't sent a change for values that stay the same. The 481 modulation amounts (how much each source moves each knob) are saved with the project but are not offered to the host for automation; the synth's controls are.
+
+## Window and settings
+
+The window can be dragged to any size from 40% to 200%. **Settings**, at the top right, chooses the skin (CRT, Desert, Ember, Glass, Water or Paper) and the font size; every copy of the plugin shares them.
 
 ## Effects
 
@@ -162,15 +182,24 @@ Preset levels are set for a three-note chord, so playing six notes at full veloc
 
 ## License
 
+Copyright (C) 2026 Mario.
+
 Ancient Synth is free software, licensed under the **GNU Affero General Public License, version 3** (AGPLv3). The full text is in [`LICENSE`](LICENSE).
 
 In short: you may use, study, change and share it, including commercially, as long as anything you distribute that is based on it is also released under the AGPLv3, with its complete source code available to the people who receive it. If you run a modified version as a network service, the same applies to the people who use that service.
 
 It is built with the [JUCE](https://juce.com) framework, which is itself dual-licensed under the AGPLv3 and a commercial licence. Ancient Synth uses JUCE under the AGPLv3, which is why Ancient Synth is released under it. Distributing a closed-source or differently licensed version would need a commercial JUCE licence. Other software that JUCE bundles has its own licences, which JUCE lists in its repository.
 
-## Build (macOS)
+VST is a registered trademark of Steinberg Media Technologies GmbH.
 
-Requirements: CMake 3.22+ and the Xcode command line tools. JUCE 9.0.5 is fetched from GitHub on the first build, so you need network access then.
+## Build
+
+Requirements: CMake 3.22+ and a C++17 compiler (the Xcode command line tools on macOS, Visual Studio 2022 on Windows). JUCE 9.0.5 is fetched from GitHub on the first build, so you need network access then. On Linux, install the development packages first (Debian and Ubuntu names):
+
+```sh
+sudo apt-get install libasound2-dev libx11-dev libxext-dev libxrandr-dev libxinerama-dev \
+    libxcursor-dev libxi-dev libxcomposite-dev libfreetype-dev libfontconfig1-dev libgl1-mesa-dev
+```
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -183,7 +212,7 @@ Outputs are in `build/AncientSynth_artefacts/Release/`:
 - `AU/Ancient Synth.component`
 - `Standalone/Ancient Synth.app`
 
-To install, copy the VST3 bundle to `~/Library/Audio/Plug-Ins/VST3/` and the AU bundle to `~/Library/Audio/Plug-Ins/Components/`, then rescan plugins in your DAW.
+The AU is built on macOS only. To install on macOS, copy the VST3 bundle to `~/Library/Audio/Plug-Ins/VST3/` and the AU bundle to `~/Library/Audio/Plug-Ins/Components/`, then rescan plugins in your DAW.
 
 ## Layout
 
@@ -198,15 +227,15 @@ To install, copy the VST3 bundle to `~/Library/Audio/Plug-Ins/VST3/` and the AU 
 | `Source/PresetBrowser.h` | The preset browser down the left of the window: search, previous and next, the tree, and save, rename and delete |
 | `Source/Graphs.h` | The wave, filter and envelope graphs |
 | `Source/Presets.h` | The preset table |
+| `Source/Effects.h` | Drive, chorus, flanger, phaser, delay, reverb and the output limiter, and the effect presets |
 | `Source/Wavetables.h` | The built-in wavetables: frame generation, band limits and table lookup. No JUCE dependency |
 | `Source/Theme.h` | Colours, fonts, the look and feel, and the title and scanline overlay |
 
 ## Notes
 
 - **Identifiers:** the vendor is Ancient Audio (manufacturer code `AnAu`, plugin code `Asyn`, bundle ID `com.ancientaudio.ancientsynth`). Hosts save them in their projects, so don't change them. Projects saved with version 0.4.0 or earlier used other identifiers and won't find this version.
-- **Automation:** every modulation amount is a parameter, so a DAW's generic device view lists them as well as the knobs.
-- **LFO timing:** the LFO updates once per audio block, roughly every 10 ms at typical buffer sizes. Very fast LFO rates can sound slightly stepped.
-- **Filter smoothing:** cutoff and resonance are not smoothed per sample, so fast automation can zipper.
+- **Automation:** the knobs can be automated. The modulation amounts are saved with the project but not offered for automation.
+- **Timing:** modulation and cutoff and resonance changes move in steps of 32 samples (under 1 ms at 48 kHz), not every sample.
 
 ## Loudness and tests
 
@@ -225,4 +254,4 @@ Add `--loudness --target=-16` to print each preset's loudness and the master tha
 
     Tests/run-pluginval.sh
 
-It runs at the highest strictness (10) with three random seeds, since the parameter fuzzing is random, and takes about a minute. Set `STRICTNESS`, `SEEDS` or `SKIP_GUI_TESTS=1` to change that. The plugin passes at strictness 10 on macOS. CI runs the same script on every push and pull request, without the GUI tests, and keeps the built VST3 as a download.
+It runs at the highest strictness (10) with three random seeds, since the parameter fuzzing is random, and takes about a minute. Set `STRICTNESS`, `SEEDS` or `SKIP_GUI_TESTS=1` to change that. The plugin passes at strictness 10 on macOS. CI runs the same script on every push to `main` and every pull request, without the GUI tests, and keeps the built VST3 as a download.

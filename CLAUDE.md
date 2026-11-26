@@ -1,6 +1,6 @@
 # Ancient Synth
 
-A JUCE (version 9) polyphonic synth plugin: VST3, AU and Standalone. See `README.md` for the features and `REVIEW.md` for the review list (it has not been kept up to date).
+A JUCE (version 9) polyphonic synth plugin: VST3, AU and Standalone. See `README.md` for the features.
 
 ## Build
 
@@ -49,7 +49,7 @@ User preferences (skin, font size) are small files in the user's application-dat
 
 ## Releases
 
-- Push an annotated tag `vX.Y.Z`; the Release workflow builds macOS arm64, macOS Intel, Windows and Linux. The GitHub Release is published only when all four pass. MSVC (Windows) is the one that catches portability bugs, for example a generic lambda using a local `constexpr` needs it `static`.
+- Push an annotated tag `vX.Y.Z`; the Release workflow builds macOS arm64, macOS Intel, Windows and Linux. The GitHub Release is published only when all four and the tests pass. MSVC (Windows) is the one that catches portability bugs, for example a generic lambda using a local `constexpr` needs it `static`.
 - Keep `VERSION` in `CMakeLists.txt` equal to the tag, and keep the three plugins on the same number.
-- Check the runs with `../ancient-audio-site/deploy/release-status.sh [--wait] [fx|glitch|synth]`.
+- Check the runs with `gh run list`.
 - Moving a published tag needs a force push: ask first.
