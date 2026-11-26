@@ -43,6 +43,9 @@ if [[ ! -x "$binary" ]]; then
     mkdir -p "$tools"
     curl -fsSL -o "$tools/pluginval.zip" \
         "https://github.com/Tracktion/pluginval/releases/download/$version/pluginval_macOS.zip"
+    if [[ "$version" == "v1.0.4" ]]; then
+        echo "3c4c533bda0c5059eea3ddaea752d757ee2025041f0f47e6bcb0e87f6082b29f  $tools/pluginval.zip" | shasum -a 256 -c -
+    fi
     unzip -q -o "$tools/pluginval.zip" -d "$tools"
     rm -f "$tools/pluginval.zip"
 fi
