@@ -2290,6 +2290,38 @@ void testFilterTypeMigration()
     }
 }
 
+// Knob values read as short text with a unit, and typed text reads back to the same value.
+void testValueText()
+{
+    std::printf ("Value text\n");
+
+    AncientSynthProcessor proc;
+    std::string tooLong, unstable;
+    for (auto* parameter : proc.getParameters())
+        if (auto* p = dynamic_cast<juce::AudioParameterFloat*> (parameter))
+            for (int step = 0; step <= 100; ++step)
+            {
+                const float position = (float) step / 100.0f;
+                const auto text = parameter->getText (position, 0);
+                if (text.length() > 9)
+                    tooLong = (p->paramID + " " + text).toStdString();
+                if (parameter->getText (parameter->getValueForText (text), 0) != text)
+                    unstable = (p->paramID + " " + text).toStdString();
+            }
+    check (tooLong.empty(), "every knob value is short " + tooLong);
+    check (unstable.empty(), "every value's text reads back to itself " + unstable);
+
+    auto shows = [&] (const char* id, float value)
+    {
+        auto* p = proc.apvts.getParameter (id);
+        juce::AudioProcessorParameter* base = p;
+        return base->getText (p->convertTo0to1 (value), 0).toStdString();
+    };
+    check (shows ("osc1_cutoff", 900.0f) == "900 Hz" && shows ("osc1_cutoff", 1250.0f) == "1.25 kHz", "cutoff reads in Hz and kHz");
+    check (shows ("amp_attack", 0.01f) == "10 ms" && shows ("amp_release", 1.5f) == "1.50 s", "times read in ms and s");
+    check (shows ("master", 0.23f) == "23%" && shows ("osc2_pitch", -12.0f) == "-12 st", "levels in percent, pitch in semitones");
+}
+
 void testWindowResize()
 {
     std::printf ("Window resize\n");
@@ -2666,6 +2698,7 @@ int main (int argc, char** argv)
     testFm();
     testRingMod();
     testRemoveAssignment();
+    testValueText();
     testWindowResize();
     testMidiLearn();
     testMacros();

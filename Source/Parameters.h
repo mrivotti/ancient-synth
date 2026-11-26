@@ -177,6 +177,55 @@ inline std::vector<ModTarget> modTargets()
     return targets;
 }
 
+//==============================================================================
+// How a knob's value reads, in the synth and in the host, and how typed text is read back.
+enum class Unit { percent, hertz, frequency, seconds, milliseconds, semitones, cents, plain };
+
+inline juce::String valueText (Unit unit, float v)
+{
+    auto whole = [] (float x) { return juce::String (juce::roundToInt (x)); };
+
+    switch (unit)
+    {
+        case Unit::percent:      return whole (v * 100.0f) + "%";
+        case Unit::hertz:        return juce::String (v, 2) + " Hz";
+        case Unit::frequency:    return v < 999.5f ? whole (v) + " Hz" : juce::String (v / 1000.0f, 2) + " kHz";
+        case Unit::seconds:      return v < 0.9995f ? whole (v * 1000.0f) + " ms" : juce::String (v, 2) + " s";
+        case Unit::milliseconds: return whole (v) + " ms";
+        case Unit::semitones:    return (v >= 0.5f ? "+" : "") + whole (v) + " st";
+        case Unit::cents:        return juce::String (v, 1) + " ct";
+        case Unit::plain:        break;
+    }
+    return juce::String (v, 2);
+}
+
+// A number typed without its unit is read in the unit shown for large values: percent, Hz, seconds.
+inline float valueFromText (Unit unit, const juce::String& text)
+{
+    const auto t = text.trim().toLowerCase();
+    const float v = t.getFloatValue();
+
+    switch (unit)
+    {
+        case Unit::percent:      return v * 0.01f;
+        case Unit::frequency:    return t.containsChar ('k') ? v * 1000.0f : v;
+        case Unit::seconds:      return t.endsWith ("ms") ? v * 0.001f : v;
+        case Unit::hertz:
+        case Unit::milliseconds:
+        case Unit::semitones:
+        case Unit::cents:
+        case Unit::plain:        break;
+    }
+    return v;
+}
+
+inline juce::AudioParameterFloatAttributes shownAs (Unit unit)
+{
+    return juce::AudioParameterFloatAttributes()
+        .withStringFromValueFunction ([unit] (float v, int) { return valueText (unit, v); })
+        .withValueFromStringFunction ([unit] (const juce::String& t) { return valueFromText (unit, t); });
+}
+
 inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
 {
     using namespace juce;
@@ -203,26 +252,26 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
         layout.add (std::make_unique<AudioParameterChoice> (pid (oscId (o, "table")), name + "Table",
                                                             StringArray { wt::tableNames, wt::numTables }, 0));
         layout.add (std::make_unique<AudioParameterFloat> (pid (oscId (o, "position")), name + "Position",
-                                                           NormalisableRange<float> (0.0f, 1.0f), 0.0f));
+                                                           NormalisableRange<float> (0.0f, 1.0f), 0.0f, shownAs (Unit::percent)));
         layout.add (std::make_unique<AudioParameterInt> (pid (oscId (o, "voices")), name + "Voices",
                                                          1, maxUnison, defaultVoices[o]));
         layout.add (std::make_unique<AudioParameterFloat> (pid (oscId (o, "detune")), name + "Detune",
                                                            NormalisableRange<float> (0.0f, 100.0f),
-                                                           defaultDetune[o]));
+                                                           defaultDetune[o], shownAs (Unit::cents)));
         layout.add (std::make_unique<AudioParameterFloat> (pid (oscId (o, "pitch")), name + "Pitch",
-                                                           NormalisableRange<float> (-24.0f, 24.0f, 1.0f), defaultPitch[o]));
+                                                           NormalisableRange<float> (-24.0f, 24.0f, 1.0f), defaultPitch[o], shownAs (Unit::semitones)));
         layout.add (std::make_unique<AudioParameterFloat> (pid (oscId (o, "level")), name + "Level",
                                                            NormalisableRange<float> (0.0f, 1.0f),
-                                                           defaultLevel[o]));
+                                                           defaultLevel[o], shownAs (Unit::percent)));
 
         // FM and ring mod: another wave bends this wave's phase (FM), or multiplies it (Ring), at audio rate. Both use
         // the same source wave. Source Off (or this wave itself) turns them off. (The ID is "fm_source" from before Ring.)
         layout.add (std::make_unique<AudioParameterChoice> (pid (oscId (o, "fm_source")), name + "Mod Source",
                                                             StringArray { "Off", "Wave 1", "Wave 2", "Wave 3" }, 0));
         layout.add (std::make_unique<AudioParameterFloat> (pid (oscId (o, "fm")), name + "FM",
-                                                           NormalisableRange<float> (0.0f, 1.0f), 0.0f));
+                                                           NormalisableRange<float> (0.0f, 1.0f), 0.0f, shownAs (Unit::percent)));
         layout.add (std::make_unique<AudioParameterFloat> (pid (oscId (o, "ring")), name + "Ring",
-                                                           NormalisableRange<float> (0.0f, 1.0f), 0.0f));
+                                                           NormalisableRange<float> (0.0f, 1.0f), 0.0f, shownAs (Unit::percent)));
 
         layout.add (std::make_unique<AudioParameterChoice> (pid (oscRouteId (o)), name + "Route",
                                                             StringArray { "Filter 1", "Filter 2", "Filter 3" }, o));
@@ -238,28 +287,28 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
         // Key tracking: how far the cutoff follows the note. 1 moves it an octave for every octave played,
         // from middle C; 0 leaves it where it is.
         layout.add (std::make_unique<AudioParameterFloat> (pid (oscId (o, "keytrack")), "Filter " + String (o + 1) + " Key Track",
-                                                           NormalisableRange<float> (0.0f, 1.0f), 0.0f));
+                                                           NormalisableRange<float> (0.0f, 1.0f), 0.0f, shownAs (Unit::percent)));
         // Drive: saturates the signal on its way into the filter.
         layout.add (std::make_unique<AudioParameterFloat> (pid (oscId (o, "drive")), "Filter " + String (o + 1) + " Drive",
-                                                           NormalisableRange<float> (0.0f, 1.0f), 0.0f));
+                                                           NormalisableRange<float> (0.0f, 1.0f), 0.0f, shownAs (Unit::percent)));
         layout.add (std::make_unique<AudioParameterFloat> (pid (oscId (o, "cutoff")), name + "Cutoff",
                                                            NormalisableRange<float> (20.0f, 20000.0f, 0.0f, 0.3f),
-                                                           900.0f));
+                                                           900.0f, shownAs (Unit::frequency)));
         layout.add (std::make_unique<AudioParameterFloat> (pid (oscId (o, "resonance")), name + "Resonance",
-                                                           NormalisableRange<float> (0.0f, 1.0f), 0.3f));
+                                                           NormalisableRange<float> (0.0f, 1.0f), 0.3f, shownAs (Unit::percent)));
     }
 
     // Shared amplitude envelope and master output.
     layout.add (std::make_unique<AudioParameterFloat> (pid ("amp_attack"), "Amp Attack",
-                                                       NormalisableRange<float> (0.001f, 5.0f, 0.0f, 0.3f), 0.01f));
+                                                       NormalisableRange<float> (0.001f, 5.0f, 0.0f, 0.3f), 0.01f, shownAs (Unit::seconds)));
     layout.add (std::make_unique<AudioParameterFloat> (pid ("amp_decay"), "Amp Decay",
-                                                       NormalisableRange<float> (0.001f, 5.0f, 0.0f, 0.3f), 0.3f));
+                                                       NormalisableRange<float> (0.001f, 5.0f, 0.0f, 0.3f), 0.3f, shownAs (Unit::seconds)));
     layout.add (std::make_unique<AudioParameterFloat> (pid ("amp_sustain"), "Amp Sustain",
-                                                       NormalisableRange<float> (0.0f, 1.0f), 0.8f));
+                                                       NormalisableRange<float> (0.0f, 1.0f), 0.8f, shownAs (Unit::percent)));
     layout.add (std::make_unique<AudioParameterFloat> (pid ("amp_release"), "Amp Release",
-                                                       NormalisableRange<float> (0.001f, 10.0f, 0.0f, 0.3f), 0.5f));
+                                                       NormalisableRange<float> (0.001f, 10.0f, 0.0f, 0.3f), 0.5f, shownAs (Unit::seconds)));
     layout.add (std::make_unique<AudioParameterFloat> (pid ("master"), "Master",
-                                                       NormalisableRange<float> (0.0f, 1.0f), 0.5f));
+                                                       NormalisableRange<float> (0.0f, 1.0f), 0.5f, shownAs (Unit::percent)));
 
     // How notes are played. Poly gives every note a voice. Mono plays one note at a time, the last one held,
     // and starts its envelopes again for every note. Legato is Mono, but a note played while another is
@@ -268,14 +317,14 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
     layout.add (std::make_unique<AudioParameterChoice> (pid ("voice_mode"), "Voice Mode",
                                                         StringArray { "Poly", "Mono", "Legato" }, 0));
     layout.add (std::make_unique<AudioParameterFloat> (pid ("glide"), "Glide",
-                                                       NormalisableRange<float> (0.0f, 2.0f, 0.0f, 0.4f), 0.0f));
+                                                       NormalisableRange<float> (0.0f, 2.0f, 0.0f, 0.4f), 0.0f, shownAs (Unit::seconds)));
 
     // How much velocity matters: Vel Amp is how much it sets the volume (1 is fully, as it always was), and
     // Vel Cutoff how far it moves the filters' cutoffs, up to two octaves up (hard) or down (soft).
     layout.add (std::make_unique<AudioParameterFloat> (pid ("vel_amp"), "Velocity to Volume",
-                                                       NormalisableRange<float> (0.0f, 1.0f), 1.0f));
+                                                       NormalisableRange<float> (0.0f, 1.0f), 1.0f, shownAs (Unit::percent)));
     layout.add (std::make_unique<AudioParameterFloat> (pid ("vel_cutoff"), "Velocity to Cutoff",
-                                                       NormalisableRange<float> (-1.0f, 1.0f), 0.0f));
+                                                       NormalisableRange<float> (-1.0f, 1.0f), 0.0f, shownAs (Unit::percent)));
 
     // One amount parameter per modulation source and modulatable target.
     for (int s = 0; s < numSources; ++s)
@@ -285,21 +334,21 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
                                                                NormalisableRange<float> (-1.0f, 1.0f), 0.0f,
                                                                // The amounts belong to the synth's own modulation: they are
                                                                // saved with the project but kept out of the host's automation.
-                                                               AudioParameterFloatAttributes().withAutomatable (false)));
+                                                               shownAs (Unit::percent).withAutomatable (false)));
 
     // The macros: plain knobs, automatable and MIDI-learnable. Each is a source with its amount on every target.
     for (int i = 0; i < numMacros; ++i)
         layout.add (std::make_unique<AudioParameterFloat> (pid (macroId (i)), "Macro " + String (i + 1),
-                                                           NormalisableRange<float> (0.0f, 1.0f), 0.0f));
+                                                           NormalisableRange<float> (0.0f, 1.0f), 0.0f, shownAs (Unit::percent)));
 
     // The Random sources: how often each picks a value, and how far it glides toward it.
     for (int i = 0; i < numRandoms; ++i)
     {
         const String name = "Random " + String (i + 1) + " ";
         layout.add (std::make_unique<AudioParameterFloat> (pid (randomRateId (i)), name + "Rate",
-                                                           NormalisableRange<float> (0.05f, 20.0f, 0.0f, 0.3f), 2.0f));
+                                                           NormalisableRange<float> (0.05f, 20.0f, 0.0f, 0.3f), 2.0f, shownAs (Unit::hertz)));
         layout.add (std::make_unique<AudioParameterFloat> (pid (randomSmoothId (i)), name + "Smooth",
-                                                           NormalisableRange<float> (0.0f, 1.0f), 0.0f));
+                                                           NormalisableRange<float> (0.0f, 1.0f), 0.0f, shownAs (Unit::percent)));
         layout.add (std::make_unique<AudioParameterChoice> (pid (randomKeyId (i)), name + "Phase",
                                                             StringArray { "Free", "Per note" }, 0));
     }
@@ -309,15 +358,15 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
     {
         const String name = "ADSR " + String (i + 1) + " ";
         layout.add (std::make_unique<AudioParameterFloat> (pid (adsrDelayId (i)), name + "Delay",
-                                                           NormalisableRange<float> (0.0f, 10.0f, 0.0f, 0.3f), 0.0f));
+                                                           NormalisableRange<float> (0.0f, 10.0f, 0.0f, 0.3f), 0.0f, shownAs (Unit::seconds)));
         layout.add (std::make_unique<AudioParameterFloat> (pid (adsrAttackId (i)), name + "Attack",
-                                                           NormalisableRange<float> (0.001f, 5.0f, 0.0f, 0.3f), 0.05f));
+                                                           NormalisableRange<float> (0.001f, 5.0f, 0.0f, 0.3f), 0.05f, shownAs (Unit::seconds)));
         layout.add (std::make_unique<AudioParameterFloat> (pid (adsrDecayId (i)), name + "Decay",
-                                                           NormalisableRange<float> (0.001f, 5.0f, 0.0f, 0.3f), 0.3f));
+                                                           NormalisableRange<float> (0.001f, 5.0f, 0.0f, 0.3f), 0.3f, shownAs (Unit::seconds)));
         layout.add (std::make_unique<AudioParameterFloat> (pid (adsrSustainId (i)), name + "Sustain",
-                                                           NormalisableRange<float> (0.0f, 1.0f), 0.6f));
+                                                           NormalisableRange<float> (0.0f, 1.0f), 0.6f, shownAs (Unit::percent)));
         layout.add (std::make_unique<AudioParameterFloat> (pid (adsrReleaseId (i)), name + "Release",
-                                                           NormalisableRange<float> (0.001f, 10.0f, 0.0f, 0.3f), 0.5f));
+                                                           NormalisableRange<float> (0.001f, 10.0f, 0.0f, 0.3f), 0.5f, shownAs (Unit::seconds)));
     }
 
     // The LFOs: a rate and a shape each.
@@ -328,7 +377,7 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
     {
         const String name = "LFO " + String (l + 1) + " ";
         layout.add (std::make_unique<AudioParameterFloat> (pid (lfoRateId (l)), name + "Rate",
-                                                           NormalisableRange<float> (0.05f, 20.0f, 0.0f, 0.3f), defaultRate[l]));
+                                                           NormalisableRange<float> (0.05f, 20.0f, 0.0f, 0.3f), defaultRate[l], shownAs (Unit::plain)));
         layout.add (std::make_unique<AudioParameterChoice> (pid (lfoShapeId (l)), name + "Shape",
                                                             StringArray { "Sine", "Triangle", "Saw", "Square" }, defaultShape[l]));
         layout.add (std::make_unique<AudioParameterChoice> (pid (lfoModeId (l)), name + "Mode",
@@ -342,17 +391,17 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
 
     // MPE expression depth: how far each expression input reaches. 1 is full, 0 turns it off.
     layout.add (std::make_unique<AudioParameterFloat> (pid ("mpe_bend"), "MPE Bend",
-                                                       NormalisableRange<float> (0.0f, 1.0f), 1.0f));
+                                                       NormalisableRange<float> (0.0f, 1.0f), 1.0f, shownAs (Unit::percent)));
     layout.add (std::make_unique<AudioParameterFloat> (pid ("mpe_pressure"), "MPE Pressure",
-                                                       NormalisableRange<float> (0.0f, 1.0f), 1.0f));
+                                                       NormalisableRange<float> (0.0f, 1.0f), 1.0f, shownAs (Unit::percent)));
     layout.add (std::make_unique<AudioParameterFloat> (pid ("mpe_slide"), "MPE Slide",
-                                                       NormalisableRange<float> (0.0f, 1.0f), 1.0f));
+                                                       NormalisableRange<float> (0.0f, 1.0f), 1.0f, shownAs (Unit::percent)));
     // Pitch Lock: each preset sets it, like the other MPE depths.
     layout.add (std::make_unique<AudioParameterFloat> (pid ("pitch_lock"), "Pitch Lock",
-                                                       NormalisableRange<float> (0.0f, 1.0f), 0.0f));
+                                                       NormalisableRange<float> (0.0f, 1.0f), 0.0f, shownAs (Unit::percent)));
     // Morph: how far pressure moves each wavetable's Position. Off by default, so older presets sound the same.
     layout.add (std::make_unique<AudioParameterFloat> (pid ("mpe_morph"), "MPE Morph",
-                                                       NormalisableRange<float> (0.0f, 1.0f), 0.0f));
+                                                       NormalisableRange<float> (0.0f, 1.0f), 0.0f, shownAs (Unit::percent)));
 
     // Auto follows the controller's MPE Configuration Message. On treats channels 2-16 as MPE
     // channels without waiting for it, for controllers that never send one.
@@ -361,39 +410,39 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
 
     // Effects, after the synth: the reverb and the delay, each with a wet mix. Off by default.
     layout.add (std::make_unique<AudioParameterFloat> (pid ("reverb_mix"), "Reverb Mix",
-                                                       NormalisableRange<float> (0.0f, 1.0f), 0.0f));
+                                                       NormalisableRange<float> (0.0f, 1.0f), 0.0f, shownAs (Unit::percent)));
     layout.add (std::make_unique<AudioParameterFloat> (pid ("reverb_size"), "Reverb Size",
-                                                       NormalisableRange<float> (0.0f, 1.0f), 0.5f));
+                                                       NormalisableRange<float> (0.0f, 1.0f), 0.5f, shownAs (Unit::percent)));
     layout.add (std::make_unique<AudioParameterFloat> (pid ("reverb_damping"), "Reverb Damping",
-                                                       NormalisableRange<float> (0.0f, 1.0f), 0.5f));
+                                                       NormalisableRange<float> (0.0f, 1.0f), 0.5f, shownAs (Unit::percent)));
     layout.add (std::make_unique<AudioParameterFloat> (pid ("delay_mix"), "Delay Mix",
-                                                       NormalisableRange<float> (0.0f, 1.0f), 0.0f));
+                                                       NormalisableRange<float> (0.0f, 1.0f), 0.0f, shownAs (Unit::percent)));
     layout.add (std::make_unique<AudioParameterFloat> (pid ("delay_time"), "Delay Time",
-                                                       NormalisableRange<float> (1.0f, 2000.0f, 0.0f, 0.4f), 350.0f));
+                                                       NormalisableRange<float> (1.0f, 2000.0f, 0.0f, 0.4f), 350.0f, shownAs (Unit::milliseconds)));
     layout.add (std::make_unique<AudioParameterChoice> (pid ("delay_sync"), "Delay Sync",
                                                         StringArray { "Free", "1/4", "1/4 dotted", "1/8", "1/8 dotted", "1/8 triplet", "1/16", "1/16 dotted" }, 0));
     layout.add (std::make_unique<AudioParameterFloat> (pid ("delay_feedback"), "Delay Feedback",
-                                                       NormalisableRange<float> (0.0f, 0.95f), 0.4f));
+                                                       NormalisableRange<float> (0.0f, 0.95f), 0.4f, shownAs (Unit::percent)));
     layout.add (std::make_unique<AudioParameterFloat> (pid ("delay_tone"), "Delay Tone",
-                                                       NormalisableRange<float> (0.0f, 1.0f), 0.6f));
+                                                       NormalisableRange<float> (0.0f, 1.0f), 0.6f, shownAs (Unit::percent)));
     layout.add (std::make_unique<AudioParameterChoice> (pid ("delay_mode"), "Delay Mode",
                                                         StringArray { "Stereo", "Ping-Pong" }, 0));
 
     layout.add (std::make_unique<AudioParameterFloat> (pid ("chorus_mix"), "Chorus Mix",
-                                                       NormalisableRange<float> (0.0f, 1.0f), 0.0f));
+                                                       NormalisableRange<float> (0.0f, 1.0f), 0.0f, shownAs (Unit::percent)));
     layout.add (std::make_unique<AudioParameterFloat> (pid ("chorus_rate"), "Chorus Rate",
-                                                       NormalisableRange<float> (0.05f, 5.0f, 0.0f, 0.5f), 0.8f));
+                                                       NormalisableRange<float> (0.05f, 5.0f, 0.0f, 0.5f), 0.8f, shownAs (Unit::hertz)));
     layout.add (std::make_unique<AudioParameterFloat> (pid ("chorus_depth"), "Chorus Depth",
-                                                       NormalisableRange<float> (0.0f, 1.0f), 0.5f));
+                                                       NormalisableRange<float> (0.0f, 1.0f), 0.5f, shownAs (Unit::percent)));
     layout.add (std::make_unique<AudioParameterChoice> (pid ("chorus_type"), "Chorus Type",
                                                         StringArray { "Chorus", "Flanger", "Phaser" }, 0));
     layout.add (std::make_unique<AudioParameterFloat> (pid ("chorus_feedback"), "Chorus Feedback",
-                                                       NormalisableRange<float> (0.0f, 0.9f), 0.3f));
+                                                       NormalisableRange<float> (0.0f, 0.9f), 0.3f, shownAs (Unit::percent)));
 
     layout.add (std::make_unique<AudioParameterFloat> (pid ("drive_mix"), "Drive Mix",
-                                                       NormalisableRange<float> (0.0f, 1.0f), 0.0f));
+                                                       NormalisableRange<float> (0.0f, 1.0f), 0.0f, shownAs (Unit::percent)));
     layout.add (std::make_unique<AudioParameterFloat> (pid ("drive_amount"), "Drive Amount",
-                                                       NormalisableRange<float> (0.0f, 1.0f), 0.5f));
+                                                       NormalisableRange<float> (0.0f, 1.0f), 0.5f, shownAs (Unit::percent)));
 
     return layout;
 }
