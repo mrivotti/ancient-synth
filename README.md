@@ -203,7 +203,7 @@ To install, copy the VST3 bundle to `~/Library/Audio/Plug-Ins/VST3/` and the AU 
 
 ## Notes
 
-- **Placeholder identifiers:** the plugin code (`Ansy` / `Asyn`) and bundle ID (`com.ancientsynth.ancientsynth`) are placeholders. Change them in `CMakeLists.txt` before you distribute the plugin.
+- **Identifiers:** the vendor is Ancient Audio (manufacturer code `AnAu`, plugin code `Asyn`, bundle ID `com.ancientaudio.ancientsynth`). Hosts save them in their projects, so don't change them. Projects saved with version 0.4.0 or earlier used other identifiers and won't find this version.
 - **Automation:** every modulation amount is a parameter, so a DAW's generic device view lists them as well as the knobs.
 - **LFO timing:** the LFO updates once per audio block, roughly every 10 ms at typical buffer sizes. Very fast LFO rates can sound slightly stepped.
 - **Filter smoothing:** cutoff and resonance are not smoothed per sample, so fast automation can zipper.
