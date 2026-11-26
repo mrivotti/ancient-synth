@@ -1496,6 +1496,25 @@ void testVoiceModes()
                "Mono: the sustain pedal holds the note, and lifting it lets go");
     }
 
+    // A key pressed again while the pedal is down stays held when the pedal lifts, in every mode.
+    for (int mode = 0; mode < 3; ++mode)
+    {
+        auto pressedAgain = [&] (bool letGoAtEnd, int endAt)
+        {
+            AncientSynthProcessor proc;
+            makeSine (proc);
+            setParam (proc, "voice_mode", (float) mode);
+            std::vector<Event> events { { 0, true, 64, 127, 1 }, { 1000, true, 60 }, { 2000, false, 60 },
+                                        { 3000, true, 60 }, { 4000, true, 64, 0, 1 } };
+            if (letGoAtEnd)
+                events.push_back ({ 5000, false, 60 });
+            return soundingNotes (proc, endAt, events);
+        };
+        const std::string name = mode == 0 ? "Poly" : mode == 1 ? "Mono" : "Legato";
+        check (pressedAgain (false, 9600) == std::vector<int> { 60 }, name + ": a key pressed again under the pedal stays held when the pedal lifts");
+        check (pressedAgain (true, 9600).empty(), name + ": and lets go when the key does");
+    }
+
     // Mono starts the envelopes for every note; Legato carries on from the held one.
     auto swell = [&] (int mode, int what)
     {

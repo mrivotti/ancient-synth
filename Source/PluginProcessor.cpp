@@ -1020,6 +1020,13 @@ void AncientSynthProcessor::monoNoteOn (int note, float velocity, int channel)
     }
     heldNotes[(size_t) numHeldNotes++] = { note, velocity, channel };
 
+    // The key is down again, so a release of it that was waiting for the pedal no longer applies.
+    int stillWaiting = 0;
+    for (int i = 0; i < numPedalReleased; ++i)
+        if (pedalReleased[(size_t) i].note != note)
+            pedalReleased[(size_t) stillWaiting++] = pedalReleased[(size_t) i];
+    numPedalReleased = stillWaiting;
+
     SynthVoice* voice = (monoVoice >= 0 && voices[(size_t) monoVoice].isActive()) ? &voices[(size_t) monoVoice] : nullptr;
 
     if (voice == nullptr)
