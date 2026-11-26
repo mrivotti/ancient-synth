@@ -357,7 +357,7 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout
     // Auto follows the controller's MPE Configuration Message. On treats channels 2-16 as MPE
     // channels without waiting for it, for controllers that never send one.
     layout.add (std::make_unique<AudioParameterChoice> (pid ("mpe_mode"), "MPE Mode",
-                                                        StringArray { "Auto", "On" }, 1));
+                                                        StringArray { "Auto", "On" }, 0));
 
     // Effects, after the synth: the reverb and the delay, each with a wet mix. Off by default.
     layout.add (std::make_unique<AudioParameterFloat> (pid ("reverb_mix"), "Reverb Mix",
