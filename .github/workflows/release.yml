@@ -1,7 +1,6 @@
 name: Release
 
 # Push a tag like v0.3.0 to build every platform and publish a GitHub Release.
-# The download page is built from the published release.
 on:
   push:
     tags:
