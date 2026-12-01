@@ -6,7 +6,7 @@ if(NOT CMAKE_OSX_DEPLOYMENT_TARGET)
     set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version" FORCE)
 endif()
 
-project(AncientSynth VERSION 0.4.0 LANGUAGES C CXX)
+project(AncientSynth VERSION 0.5.0 LANGUAGES C CXX)
 
 # Windows: link the Visual C++ runtime into the plugin, so users don't have to install it.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
