@@ -161,7 +161,7 @@ Loading a preset (or a saved state) fades the output out over a few milliseconds
 
 ## Window and settings
 
-The window can be dragged to any size from 40% to 200%. **Settings**, at the top right, chooses the skin (CRT, Desert, Ember, Glass, Water or Paper) and the font size; every copy of the plugin shares them.
+The window can be dragged to any size from 40% to 200%. **Settings**, at the top right, chooses the skin (CRT, Desert, Stith, Glass, Water or Paper) and the font size; every copy of the plugin shares them.
 
 ## Effects
 

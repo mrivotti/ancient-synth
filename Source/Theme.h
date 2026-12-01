@@ -61,8 +61,8 @@ namespace ancient::theme
           0xff140a05, 0xff3d2614, 0.0f,
           sunKnob, chiselButton, sansFont, 1.0f, desertPattern, 0.0f, "Copperplate,Copperplate Gothic Light,Optima,Gill Sans,Trebuchet MS", false, 10.0f, 0.0f },
 
-        // Ember: near-black with blood red, ember orange, violet and cold steel.
-        { "Ember",
+        // Stith: near-black with blood red, ember orange, violet and cold steel.
+        { "Stith",
           0xff0a0506, 0xff170a0c, 0xff5a1a1e, 0xfff0d8d8,
           0xffff2a35, 0xffff8a3a, 0xffff4a5a, 0xffb060ff, 0xff8a3aff, 0xff7a7aa0,
           { 0xffff3a3a, 0xffd82a2a, 0xffff7a6a },
@@ -124,7 +124,7 @@ namespace ancient::theme
 
     inline const Skin& skin() { return skins[juce::jlimit (0, numSkins - 1, currentSkin)]; }
 
-    // True when panels and buttons have plain square corners (the CRT, Ember, Glass and Paper skins).
+    // True when panels and buttons have plain square corners (the CRT, Stith, Glass and Paper skins).
     inline bool squareCorners() { return skin().radius <= 0.0f && skin().chamfer == 0.0f && skin().notch <= 0.0f; }
 
     // A rectangle with its top left and bottom right corners cut off, like a carved tablet.
@@ -737,7 +737,7 @@ namespace ancient::theme
         }
     }
 
-    // A small indicator set in a button: a jewel (Desert), a red diamond (Ember), a glowing bead (Glass), an ink dot (Paper).
+    // A small indicator set in a button: a jewel (Desert), a red diamond (Stith), a glowing bead (Glass), an ink dot (Paper).
     inline void drawLamp (juce::Graphics& g, juce::Rectangle<float> r, bool on, juce::Colour accent)
     {
         switch (skin().button)
@@ -803,7 +803,7 @@ namespace ancient::theme
         }
     }
 
-    // The body of a button: carved stone on Desert, a dark blade on Ember, lit glass on Glass, a printed stamp on Paper.
+    // The body of a button: carved stone on Desert, a dark blade on Stith, lit glass on Glass, a printed stamp on Paper.
     // On or pressed, it is lit in the accent colour.
     inline void drawPad (juce::Graphics& g, juce::Rectangle<float> b, bool on, juce::Colour accent, bool highlighted)
     {
@@ -1129,7 +1129,7 @@ namespace ancient::theme
             const float r = skin().button == pillButton ? b.getHeight() * 0.5f : 4.0f;
             if (usesPads())
             {
-                // A slot in the same shape as the buttons: sunken on Desert and Ember, frosted on Glass, ruled on Paper.
+                // A slot in the same shape as the buttons: sunken on Desert and Stith, frosted on Glass, ruled on Paper.
                 const auto slot = buttonPath (b);
                 const bool light = skin().button == glassButton;
                 g.setGradientFill (juce::ColourGradient (light ? juce::Colours::white.withAlpha (0.85f) : (skin().button == stampButton ? box_.findColour (juce::ComboBox::backgroundColourId) : juce::Colours::black.withAlpha (0.45f)),
@@ -1319,7 +1319,7 @@ namespace ancient::theme
             g.fillEllipse (juce::Rectangle<float> (radius * 0.3f, radius * 0.3f).withCentre (centre));
         }
 
-        // Ember: a blade of light. The value is a glowing arc that thickens towards its white-hot tip, over a black
+        // Stith: a blade of light. The value is a glowing arc that thickens towards its white-hot tip, over a black
         // obsidian cap with a red rim light and a sharp pointer.
         void drawBladeKnob (juce::Graphics& g, int x, int y, int width, int height,
                             float sliderPos, float startAngle, float endAngle, juce::Slider& slider)
