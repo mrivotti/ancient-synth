@@ -27,7 +27,6 @@ Everything is in `Tests/RenderTest.cpp`, build target `AncientSynthTests` (not p
 - `--loudness --target=-16` measures K-weighted loudness per preset and prints the master that reaches the target. After anything that changes level (effects, envelopes, filters, wavetables), run it and patch the preset `master` values in `Presets.h`. Some masters are set by hand (Clav), so do not patch blindly. Master is capped at 1.0.
 - `--headroom` shows how hard the limiter works on a six-note chord.
 - `--dump-presets=file` writes every parameter of every preset, to prove a refactor changed nothing.
-- `--dump-wavs` renders the website audio examples.
 - `--snapshot=file.png [--tab=EFFECTS] [--preset=N] [--user=Name] [--search=text]` draws the editor offscreen. Look at the PNG before committing any layout change.
 - `Tests/run-pluginval.sh` validates the built VST3. Run it before pushing anything that touches the plugin.
 - Changing UI size constants needs the matching numbers in `testWindowResize`.
