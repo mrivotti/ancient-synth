@@ -127,5 +127,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # SHA256SUMS goes on the release next to the zips, so the hashes are published on GitHub,
+          # apart from the server that hosts the download page.
+          (cd dist && sha256sum *.zip > SHA256SUMS)
           ls -l dist
-          gh release create "${GITHUB_REF_NAME}" dist/*.zip --repo "${GITHUB_REPOSITORY}" --title "${GITHUB_REF_NAME}" --generate-notes
+          cat dist/SHA256SUMS
+          gh release create "${GITHUB_REF_NAME}" dist/*.zip dist/SHA256SUMS --repo "${GITHUB_REPOSITORY}" --title "${GITHUB_REF_NAME}" --generate-notes
