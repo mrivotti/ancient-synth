@@ -1,5 +1,9 @@
 # Ancient Synth
 
+**Ancient plugins:** [Ancient Synth](https://github.com/mrivotti/ancient-synth) · [Ancient FX](https://github.com/mrivotti/ancient-fx) · [Ancient Glitch](https://github.com/mrivotti/ancient-glitch)
+
+Improvements and new presets are more than welcome: open an issue or a pull request.
+
 A polyphonic synth plugin (VST3, AU and standalone) built with JUCE. It has three waves per voice, each with its own unison, detune, pitch and level, six built-in wavetables with a Position knob to morph through them, three shared filters that the waves are routed to, plus a shared volume ADSR, thirteen modulation sources (three LFOs, three Random, three ADSR and four macros) that you can drag onto the sound's knobs, MPE support, four effects and a preset browser. The default look is an old, glitching CRT terminal, with five other skins.
 
 ![The Ancient Synth window](docs/screenshot.png)
